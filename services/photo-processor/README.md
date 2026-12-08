@@ -1,6 +1,6 @@
 # JoyHeart photo processor
 
-This is a separate Node.js service. It is not part of the website's Cloudflare Worker and does not connect to Supabase or store photos. The website remains unchanged until a separately reviewed integration is enabled.
+This is a separate Node.js service used by the website's authenticated photo-upload API. It receives image bytes, validates and decodes the image, re-encodes it as WebP, and returns the normalized image and integrity metadata. It does not connect to Supabase or store photos.
 
 ## Runtime
 
@@ -19,7 +19,7 @@ The processing endpoint requires:
 - `PHOTO_PROCESSOR_SHARED_SECRET`: at least 32 random bytes, configured only as a server-side secret.
 - `X-Photo-Timestamp`: Unix timestamp in seconds or milliseconds.
 - `X-Photo-Nonce`: a fresh cryptographically random value of 32–128 hexadecimal characters for every request.
-- `X-Photo-Signature`: lowercase or uppercase hex HMAC-SHA256 of `timestamp + "." + nonce + "." + raw request bytes`, using the shared secret.
+- `X-Photo-Signature`: HMAC-SHA256 over the timestamp, nonce and raw request bytes, using the shared secret.
 
 Requests older than five minutes are rejected. Nonces are tracked in a bounded in-memory replay cache for five minutes, and duplicate signed requests are rejected. The service limits simultaneous image conversions to two and returns HTTP 429 when busy. The response is a WebP binary with dimensions, source MIME type, sizes and SHA-256 in response headers. Never expose the shared secret in browser code or `NEXT_PUBLIC_*` variables.
 
@@ -42,8 +42,12 @@ curl http://localhost:8080/health
 
 Run tests with `npm test`.
 
-## Deployment and cutover
+## Website integration and deployment requirements
 
-Build and deploy this service independently using the included Dockerfile. Configure the same high-entropy shared secret in the service and the website's server-side environment. Do not add the service URL or secret to client-side variables.
+The website upload route calls `PHOTO_PROCESSOR_URL` at `/v1/normalize` and signs each request with `PHOTO_PROCESSOR_SHARED_SECRET`. For uploads to work in a deployed environment, deploy this container as a private HTTPS service and configure both variables in the website's server-side runtime environment. Configure the same high-entropy secret in the processor service. Do not add the secret to client-side variables, logs, source code, or this repository.
 
-The current website upload route is deliberately not changed by this service-only stage. After a real deployed service passes the JPEG, PNG, WebP, corrupt-file, oversized-file and authentication tests, a separate reviewed change can route processing through it. The existing authentication, profile permission checks, five-photo limit, moderation registration and private Supabase storage remain in the website route.
+The processor must be reachable from the website server, accept HTTPS requests, and expose `/health` for an operational check. Keep request body limits and service concurrency limits enabled. The in-memory replay cache is per process; if running multiple replicas, use a shared replay store or route signed requests consistently to one replica before increasing replica count.
+
+The GitHub workflow validates service tests and builds the Docker image. It does not deploy the container. Deployment, setting production secrets, and changing production service configuration require a separate approved release step.
+
+The website continues to enforce verified-account authentication, profile permission checks, the five-photo limit, private Supabase storage, metadata registration and staff moderation.
