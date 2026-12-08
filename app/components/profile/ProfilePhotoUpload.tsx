@@ -23,7 +23,7 @@ function formatSize(bytes: number) {
   return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function uploadPhoto(file: File, onProgress: (percent: number) => void) {
+function uploadPhoto(file: File, idempotencyKey: string, onProgress: (percent: number) => void) {
   return new Promise<{ photoId: string; moderationStatus: string }>((resolve, reject) => {
     const body = new FormData();
     body.set("photo", file);
@@ -32,6 +32,7 @@ function uploadPhoto(file: File, onProgress: (percent: number) => void) {
     request.withCredentials = true;
     request.timeout = 90_000;
     request.setRequestHeader("Accept", "application/json");
+    request.setRequestHeader("Idempotency-Key", idempotencyKey);
     request.upload.onprogress = (event) => {
       if (event.lengthComputable) onProgress(Math.min(99, Math.round((event.loaded / event.total) * 100)));
     };
@@ -67,6 +68,7 @@ export default function ProfilePhotoUpload({ profileReady }: { profileReady: boo
   const [uploadProgress, setUploadProgress] = useState(0);
   const [uploadStage, setUploadStage] = useState("");
   const [retryFile, setRetryFile] = useState<File | null>(null);
+  const [retryUploadId, setRetryUploadId] = useState<string | null>(null);
   const refreshInFlight = useRef(false);
 
   const refresh = useCallback(async (showLoading = true) => {
@@ -110,7 +112,7 @@ export default function ProfilePhotoUpload({ profileReady }: { profileReady: boo
     };
   }, [refresh]);
 
-  async function upload(file: File) {
+  async function upload(file: File, existingUploadId?: string) {
     setNotice("");
     setFailed(false);
     if (!supabase) { setFailed(true); setNotice("Photo uploads are temporarily unavailable."); return; }
@@ -122,16 +124,19 @@ export default function ProfilePhotoUpload({ profileReady }: { profileReady: boo
       setFailed(true); setNotice("Choose a valid JPG, PNG or WebP photo smaller than 5 MB."); return;
     }
 
+    const uploadId = existingUploadId ?? crypto.randomUUID();
     setBusy(true);
     setRetryFile(file);
+    setRetryUploadId(uploadId);
     setUploadProgress(0);
     setUploadStage("Uploading your photo…");
     try {
-      await uploadPhoto(file, (percent) => {
+      await uploadPhoto(file, uploadId, (percent) => {
         setUploadProgress(percent);
         if (percent >= 100) setUploadStage("Securing and processing your photo…");
       });
       setRetryFile(null);
+      setRetryUploadId(null);
       setUploadStage("");
       setNotice("Your photo was securely processed and uploaded privately. It is now waiting for JoyHeart's safety review.");
       await refresh(false);
@@ -211,7 +216,7 @@ export default function ProfilePhotoUpload({ profileReady }: { profileReady: boo
         ))}
       </ul>}
       {failed && retryFile && !busy && (
-        <button type="button" className="profile-photo-retry" onClick={() => void upload(retryFile)}>Retry photo upload</button>
+        <button type="button" className="profile-photo-retry" onClick={() => retryUploadId && void upload(retryFile, retryUploadId)}>Retry photo upload</button>
       )}
       {notice && <p className={failed ? "profile-form-notice error" : "profile-form-notice success"} role="status">{notice}</p>}
       <p className="profile-photo-count">{activeCount} of {MAX_PHOTOS} active photos</p>
