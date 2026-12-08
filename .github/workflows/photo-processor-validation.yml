@@ -6,7 +6,7 @@ on:
       - "services/photo-processor/**"
       - ".github/workflows/photo-processor-validation.yml"
   push:
-    branches: [main]
+    branches: [main, "feature/**"]
     paths:
       - "services/photo-processor/**"
       - ".github/workflows/photo-processor-validation.yml"
