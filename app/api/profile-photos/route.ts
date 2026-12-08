@@ -189,6 +189,10 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Choose one photo to upload." }, { status: 400 });
   }
   const file = form.get("photo") as File;
+  const idempotencyKey = request.headers.get("idempotency-key") ?? "";
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) {
+    return NextResponse.json({ error: "The upload request is missing a valid retry identifier." }, { status: 400 });
+  }
   if (file.size < 1 || file.size > PHOTO_MAX_BYTES) {
     return NextResponse.json({ error: "Each photo must be between 1 byte and 5 MB." }, { status: 413 });
   }
@@ -240,6 +244,21 @@ export async function POST(request: NextRequest) {
   try { admin = createSupabaseAdminClient(); }
   catch { return NextResponse.json({ error: "Secure photo uploads are not configured on the Worker yet." }, { status: 503 }); }
 
+  // A retry reuses the same private object path. If the first response was lost
+  // after registration, return the existing row instead of creating a duplicate.
+  const storagePath = `${user.id}/${idempotencyKey}.webp`;
+  const { data: existingPhoto, error: existingPhotoError } = await admin.from("profile_photos")
+    .select("id,moderation_status")
+    .eq("user_id", user.id)
+    .eq("storage_path", storagePath)
+    .maybeSingle();
+  if (existingPhotoError) return NextResponse.json({ error: "We could not verify the previous upload. Please retry shortly." }, { status: 503 });
+  if (existingPhoto) {
+    return NextResponse.json({ success: true, photoId: existingPhoto.id, moderationStatus: existingPhoto.moderation_status, alreadyUploaded: true }, {
+      status: 200, headers: { "Cache-Control": "no-store" },
+    });
+  }
+
   const { count, error: countError } = await admin.from("profile_photos")
     .select("id", { count: "exact", head: true })
     .eq("user_id", user.id)
@@ -247,11 +266,24 @@ export async function POST(request: NextRequest) {
   if (countError) return NextResponse.json({ error: "We could not check your photo limit. Please try again." }, { status: 503 });
   if ((count ?? 0) >= 5) return NextResponse.json({ error: "You can add up to five active photos. Remove one before adding another." }, { status: 409 });
 
-  const storagePath = `${user.id}/${crypto.randomUUID()}.webp`;
   const { error: uploadError } = await admin.storage.from(BUCKET).upload(storagePath, validated.bytes, {
     contentType: "image/webp", cacheControl: "0", upsert: false,
   });
-  if (uploadError) return NextResponse.json({ error: "The private photo could not be stored. Please try again." }, { status: 503 });
+  if (uploadError) {
+    // Concurrent retries can race the first request between object creation and
+    // metadata registration. Recheck once; never overwrite an existing object.
+    const { data: racedPhoto, error: racedPhotoError } = await admin.from("profile_photos")
+      .select("id,moderation_status")
+      .eq("user_id", user.id)
+      .eq("storage_path", storagePath)
+      .maybeSingle();
+    if (!racedPhotoError && racedPhoto) {
+      return NextResponse.json({ success: true, photoId: racedPhoto.id, moderationStatus: racedPhoto.moderation_status, alreadyUploaded: true }, {
+        status: 200, headers: { "Cache-Control": "no-store" },
+      });
+    }
+    return NextResponse.json({ error: "The private photo could not be stored. Please retry shortly." }, { status: 503 });
+  }
 
   const { data: photoId, error: registerError } = await admin.rpc("joyheart_register_profile_photo", {
     p_user_id: user.id,
