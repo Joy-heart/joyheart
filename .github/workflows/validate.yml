@@ -72,7 +72,9 @@ jobs:
           node -e "const report = require('./npm-audit.json'); const total = report.metadata?.vulnerabilities?.total ?? 0; console.log(JSON.stringify({summary: report.metadata?.vulnerabilities ?? {}, advisories: Object.entries(report.vulnerabilities ?? {}).map(([name, item]) => ({name, severity: item.severity, range: item.range, via: item.via, fixAvailable: item.fixAvailable}))}, null, 2)); if (total !== 0) process.exit(1);"
 
       - name: Check vinext compatibility
+        if: always()
         run: npm run check:compatibility
 
       - name: Build production application
+        if: always()
         run: npm run build
