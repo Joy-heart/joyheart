@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - phase-2/review-fixes
+      - "feature/**"
     paths:
       - "supabase/migrations/**"
       - "supabase/tests/**"
