@@ -69,7 +69,7 @@ jobs:
 
       - name: Enforce zero dependency vulnerabilities
         run: |
-          node -e "const report = require('./npm-audit.json'); const total = report.metadata?.vulnerabilities?.total ?? 0; console.log(JSON.stringify(report.metadata?.vulnerabilities ?? {})); if (total !== 0) process.exit(1);"
+          node -e "const report = require('./npm-audit.json'); const total = report.metadata?.vulnerabilities?.total ?? 0; console.log(JSON.stringify({summary: report.metadata?.vulnerabilities ?? {}, advisories: Object.entries(report.vulnerabilities ?? {}).map(([name, item]) => ({name, severity: item.severity, range: item.range, via: item.via, fixAvailable: item.fixAvailable}))}, null, 2)); if (total !== 0) process.exit(1);"
 
       - name: Check vinext compatibility
         run: npm run check:compatibility
