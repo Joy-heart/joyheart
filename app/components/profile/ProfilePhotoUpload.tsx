@@ -131,14 +131,20 @@ export default function ProfilePhotoUpload({ profileReady }: { profileReady: boo
     setUploadProgress(0);
     setUploadStage("Uploading your photo…");
     try {
-      await uploadPhoto(file, uploadId, (percent) => {
+      const uploaded = await uploadPhoto(file, uploadId, (percent) => {
         setUploadProgress(percent);
         if (percent >= 100) setUploadStage("Securing and processing your photo…");
       });
       setRetryFile(null);
       setRetryUploadId(null);
       setUploadStage("");
-      setNotice("Your photo was securely processed and uploaded privately. It is now waiting for JoyHeart's safety review.");
+      setNotice(uploaded.moderationStatus === "approved"
+        ? "Your photo is uploaded and approved."
+        : uploaded.moderationStatus === "rejected"
+          ? "This photo has already been reviewed. Check the review note below."
+          : uploaded.moderationStatus === "removed"
+            ? "This earlier upload was already removed. Choose a photo to upload again."
+            : "Your photo was securely processed and uploaded privately. It is now waiting for JoyHeart's safety review.");
       await refresh(false);
     } catch (error) {
       setFailed(true);
