@@ -106,6 +106,9 @@ export function describeReviewSubmitError(message: string) {
   if (/could not find the function|schema cache/i.test(message)) {
     return "Submission is not available until the reviewed profile migration is applied. Your details stay saved as a draft.";
   }
+  if (/verify your email|banned|deleted account|active account/i.test(message)) {
+    return "Verify your email and use an active account before submitting. A deleted or banned account cannot submit a profile.";
+  }
   return message || "We could not submit your profile.";
 }
 

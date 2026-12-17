@@ -62,6 +62,17 @@ begin
     raise exception 'Authentication required' using errcode = '42501';
   end if;
 
+  if not exists (
+    select 1
+    from auth.users account
+    where account.id = v_actor
+      and account.email_confirmed_at is not null
+      and account.deleted_at is null
+      and (account.banned_until is null or account.banned_until <= pg_catalog.now())
+  ) then
+    raise exception 'Verify your email and use an active account before submitting' using errcode = '42501';
+  end if;
+
   select p.publication_status
     into v_status
   from public.profiles p
@@ -153,7 +164,7 @@ revoke all on function public.joyheart_submit_profile_for_review() from public, 
 grant execute on function public.joyheart_submit_profile_for_review() to authenticated;
 
 comment on function public.joyheart_submit_profile_for_review() is
-  'Owner may move only their own complete draft to pending_review. Requires profile fields, an adult private date of birth, a pending or approved photo, and all six compatibility answers. It never publishes a profile. Rejected photos do not qualify.';
+  'Owner may move only their own complete draft to pending_review. Requires a confirmed email, an account that is not deleted or banned, profile fields, an adult private date of birth, a pending or approved photo, and all six compatibility answers. It never publishes a profile. Rejected photos do not qualify.';
 
 -- Return type changes require a drop. Compare with 20261110100000 before replacing.
 -- Preserved from that production function, unchanged:
@@ -171,6 +182,330 @@ comment on function public.joyheart_submit_profile_for_review() is
 -- Added return column: profiles.region, the member-chosen broad region only.
 -- Not returned: date of birth, personality answers, email, storage paths,
 -- addresses, or coordinates.
+-- ISO names let a saved preference of "Kenya" match a profile stored as KE.
+-- The table is private. It contains no coordinates or addresses.
+create table if not exists private.joyheart_iso_countries (
+  code text primary key,
+  name text not null
+);
+revoke all on table private.joyheart_iso_countries from public, anon, authenticated;
+insert into private.joyheart_iso_countries(code, name) values
+  ('AF', 'Afghanistan'),
+  ('AX', 'Åland Islands'),
+  ('AL', 'Albania'),
+  ('DZ', 'Algeria'),
+  ('AS', 'American Samoa'),
+  ('AD', 'Andorra'),
+  ('AO', 'Angola'),
+  ('AI', 'Anguilla'),
+  ('AQ', 'Antarctica'),
+  ('AG', 'Antigua and Barbuda'),
+  ('AR', 'Argentina'),
+  ('AM', 'Armenia'),
+  ('AW', 'Aruba'),
+  ('AU', 'Australia'),
+  ('AT', 'Austria'),
+  ('AZ', 'Azerbaijan'),
+  ('BS', 'Bahamas'),
+  ('BH', 'Bahrain'),
+  ('BD', 'Bangladesh'),
+  ('BB', 'Barbados'),
+  ('BY', 'Belarus'),
+  ('BE', 'Belgium'),
+  ('BZ', 'Belize'),
+  ('BJ', 'Benin'),
+  ('BM', 'Bermuda'),
+  ('BT', 'Bhutan'),
+  ('BO', 'Bolivia, Plurinational State of'),
+  ('BQ', 'Bonaire, Sint Eustatius and Saba'),
+  ('BA', 'Bosnia and Herzegovina'),
+  ('BW', 'Botswana'),
+  ('BV', 'Bouvet Island'),
+  ('BR', 'Brazil'),
+  ('IO', 'British Indian Ocean Territory'),
+  ('BN', 'Brunei Darussalam'),
+  ('BG', 'Bulgaria'),
+  ('BF', 'Burkina Faso'),
+  ('BI', 'Burundi'),
+  ('CV', 'Cabo Verde'),
+  ('KH', 'Cambodia'),
+  ('CM', 'Cameroon'),
+  ('CA', 'Canada'),
+  ('KY', 'Cayman Islands'),
+  ('CF', 'Central African Republic'),
+  ('TD', 'Chad'),
+  ('CL', 'Chile'),
+  ('CN', 'China'),
+  ('CX', 'Christmas Island'),
+  ('CC', 'Cocos (Keeling) Islands'),
+  ('CO', 'Colombia'),
+  ('KM', 'Comoros'),
+  ('CG', 'Congo'),
+  ('CD', 'Congo, Democratic Republic of the'),
+  ('CK', 'Cook Islands'),
+  ('CR', 'Costa Rica'),
+  ('CI', 'Côte d''Ivoire'),
+  ('HR', 'Croatia'),
+  ('CU', 'Cuba'),
+  ('CW', 'Curaçao'),
+  ('CY', 'Cyprus'),
+  ('CZ', 'Czechia'),
+  ('DK', 'Denmark'),
+  ('DJ', 'Djibouti'),
+  ('DM', 'Dominica'),
+  ('DO', 'Dominican Republic'),
+  ('EC', 'Ecuador'),
+  ('EG', 'Egypt'),
+  ('SV', 'El Salvador'),
+  ('GQ', 'Equatorial Guinea'),
+  ('ER', 'Eritrea'),
+  ('EE', 'Estonia'),
+  ('SZ', 'Eswatini'),
+  ('ET', 'Ethiopia'),
+  ('FK', 'Falkland Islands (Malvinas)'),
+  ('FO', 'Faroe Islands'),
+  ('FJ', 'Fiji'),
+  ('FI', 'Finland'),
+  ('FR', 'France'),
+  ('GF', 'French Guiana'),
+  ('PF', 'French Polynesia'),
+  ('TF', 'French Southern Territories'),
+  ('GA', 'Gabon'),
+  ('GM', 'Gambia'),
+  ('GE', 'Georgia'),
+  ('DE', 'Germany'),
+  ('GH', 'Ghana'),
+  ('GI', 'Gibraltar'),
+  ('GR', 'Greece'),
+  ('GL', 'Greenland'),
+  ('GD', 'Grenada'),
+  ('GP', 'Guadeloupe'),
+  ('GU', 'Guam'),
+  ('GT', 'Guatemala'),
+  ('GG', 'Guernsey'),
+  ('GN', 'Guinea'),
+  ('GW', 'Guinea-Bissau'),
+  ('GY', 'Guyana'),
+  ('HT', 'Haiti'),
+  ('HM', 'Heard Island and McDonald Islands'),
+  ('VA', 'Holy See'),
+  ('HN', 'Honduras'),
+  ('HK', 'Hong Kong'),
+  ('HU', 'Hungary'),
+  ('IS', 'Iceland'),
+  ('IN', 'India'),
+  ('ID', 'Indonesia'),
+  ('IR', 'Iran, Islamic Republic of'),
+  ('IQ', 'Iraq'),
+  ('IE', 'Ireland'),
+  ('IM', 'Isle of Man'),
+  ('IL', 'Israel'),
+  ('IT', 'Italy'),
+  ('JM', 'Jamaica'),
+  ('JP', 'Japan'),
+  ('JE', 'Jersey'),
+  ('JO', 'Jordan'),
+  ('KZ', 'Kazakhstan'),
+  ('KE', 'Kenya'),
+  ('KI', 'Kiribati'),
+  ('KP', 'Korea, Democratic People''s Republic of'),
+  ('KR', 'Korea, Republic of'),
+  ('KW', 'Kuwait'),
+  ('KG', 'Kyrgyzstan'),
+  ('LA', 'Lao People''s Democratic Republic'),
+  ('LV', 'Latvia'),
+  ('LB', 'Lebanon'),
+  ('LS', 'Lesotho'),
+  ('LR', 'Liberia'),
+  ('LY', 'Libya'),
+  ('LI', 'Liechtenstein'),
+  ('LT', 'Lithuania'),
+  ('LU', 'Luxembourg'),
+  ('MO', 'Macao'),
+  ('MG', 'Madagascar'),
+  ('MW', 'Malawi'),
+  ('MY', 'Malaysia'),
+  ('MV', 'Maldives'),
+  ('ML', 'Mali'),
+  ('MT', 'Malta'),
+  ('MH', 'Marshall Islands'),
+  ('MQ', 'Martinique'),
+  ('MR', 'Mauritania'),
+  ('MU', 'Mauritius'),
+  ('YT', 'Mayotte'),
+  ('MX', 'Mexico'),
+  ('FM', 'Micronesia, Federated States of'),
+  ('MD', 'Moldova, Republic of'),
+  ('MC', 'Monaco'),
+  ('MN', 'Mongolia'),
+  ('ME', 'Montenegro'),
+  ('MS', 'Montserrat'),
+  ('MA', 'Morocco'),
+  ('MZ', 'Mozambique'),
+  ('MM', 'Myanmar'),
+  ('NA', 'Namibia'),
+  ('NR', 'Nauru'),
+  ('NP', 'Nepal'),
+  ('NL', 'Netherlands, Kingdom of the'),
+  ('NC', 'New Caledonia'),
+  ('NZ', 'New Zealand'),
+  ('NI', 'Nicaragua'),
+  ('NE', 'Niger'),
+  ('NG', 'Nigeria'),
+  ('NU', 'Niue'),
+  ('NF', 'Norfolk Island'),
+  ('MK', 'North Macedonia'),
+  ('MP', 'Northern Mariana Islands'),
+  ('NO', 'Norway'),
+  ('OM', 'Oman'),
+  ('PK', 'Pakistan'),
+  ('PW', 'Palau'),
+  ('PS', 'Palestine, State of'),
+  ('PA', 'Panama'),
+  ('PG', 'Papua New Guinea'),
+  ('PY', 'Paraguay'),
+  ('PE', 'Peru'),
+  ('PH', 'Philippines'),
+  ('PN', 'Pitcairn'),
+  ('PL', 'Poland'),
+  ('PT', 'Portugal'),
+  ('PR', 'Puerto Rico'),
+  ('QA', 'Qatar'),
+  ('RE', 'Réunion'),
+  ('RO', 'Romania'),
+  ('RU', 'Russian Federation'),
+  ('RW', 'Rwanda'),
+  ('BL', 'Saint Barthélemy'),
+  ('SH', 'Saint Helena, Ascension and Tristan da Cunha'),
+  ('KN', 'Saint Kitts and Nevis'),
+  ('LC', 'Saint Lucia'),
+  ('MF', 'Saint Martin (French part)'),
+  ('PM', 'Saint Pierre and Miquelon'),
+  ('VC', 'Saint Vincent and the Grenadines'),
+  ('WS', 'Samoa'),
+  ('SM', 'San Marino'),
+  ('ST', 'Sao Tome and Principe'),
+  ('SA', 'Saudi Arabia'),
+  ('SN', 'Senegal'),
+  ('RS', 'Serbia'),
+  ('SC', 'Seychelles'),
+  ('SL', 'Sierra Leone'),
+  ('SG', 'Singapore'),
+  ('SX', 'Sint Maarten (Dutch part)'),
+  ('SK', 'Slovakia'),
+  ('SI', 'Slovenia'),
+  ('SB', 'Solomon Islands'),
+  ('SO', 'Somalia'),
+  ('ZA', 'South Africa'),
+  ('GS', 'South Georgia and the South Sandwich Islands'),
+  ('SS', 'South Sudan'),
+  ('ES', 'Spain'),
+  ('LK', 'Sri Lanka'),
+  ('SD', 'Sudan'),
+  ('SR', 'Suriname'),
+  ('SJ', 'Svalbard and Jan Mayen'),
+  ('SE', 'Sweden'),
+  ('CH', 'Switzerland'),
+  ('SY', 'Syrian Arab Republic'),
+  ('TW', 'Taiwan, Province of China'),
+  ('TJ', 'Tajikistan'),
+  ('TZ', 'Tanzania, United Republic of'),
+  ('TH', 'Thailand'),
+  ('TL', 'Timor-Leste'),
+  ('TG', 'Togo'),
+  ('TK', 'Tokelau'),
+  ('TO', 'Tonga'),
+  ('TT', 'Trinidad and Tobago'),
+  ('TN', 'Tunisia'),
+  ('TR', 'Türkiye'),
+  ('TM', 'Turkmenistan'),
+  ('TC', 'Turks and Caicos Islands'),
+  ('TV', 'Tuvalu'),
+  ('UG', 'Uganda'),
+  ('UA', 'Ukraine'),
+  ('AE', 'United Arab Emirates'),
+  ('GB', 'United Kingdom of Great Britain and Northern Ireland'),
+  ('UM', 'United States Minor Outlying Islands'),
+  ('US', 'United States of America'),
+  ('UY', 'Uruguay'),
+  ('UZ', 'Uzbekistan'),
+  ('VU', 'Vanuatu'),
+  ('VE', 'Venezuela, Bolivarian Republic of'),
+  ('VN', 'Viet Nam'),
+  ('VG', 'Virgin Islands (British)'),
+  ('VI', 'Virgin Islands (U.S.)'),
+  ('WF', 'Wallis and Futuna'),
+  ('EH', 'Western Sahara'),
+  ('YE', 'Yemen'),
+  ('ZM', 'Zambia'),
+  ('ZW', 'Zimbabwe')
+on conflict (code) do update set name = excluded.name;
+
+create or replace function private.joyheart_country_code(p_value text)
+returns text
+language sql
+stable
+security definer
+set search_path = ''
+as $
+  select case
+    when p_value is null or btrim(p_value) = '' then null
+    else coalesce(
+      (select country.code from private.joyheart_iso_countries country where country.code = upper(btrim(p_value))),
+      (select country.code from private.joyheart_iso_countries country where lower(country.name) = lower(btrim(p_value)) limit 1)
+    )
+  end;
+$;
+alter function private.joyheart_country_code(text) owner to postgres;
+revoke all on function private.joyheart_country_code(text) from public, anon, authenticated;
+
+-- Same eligibility rules as 20261110100000. Only the country comparison now
+-- treats an ISO code and its English name as the same country. An empty
+-- preference list remains worldwide. Blocks, passes, matches, age, gender
+-- and the launch flag are unchanged.
+create or replace function private.joyheart_can_discover_pair(p_actor uuid, p_candidate uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $
+ select private.joyheart_discovery_is_open()
+ and p_actor is not null and p_candidate is not null and p_actor <> p_candidate
+ and private.joyheart_is_match_eligible(p_actor)
+ and private.joyheart_is_match_eligible(p_candidate)
+ and exists (
+   select 1 from public.profiles a
+   join public.profiles c on c.user_id = p_candidate
+   join public.member_discovery_preferences ap on ap.user_id = a.user_id
+   join public.member_discovery_preferences cp on cp.user_id = c.user_id
+   where a.user_id = p_actor
+   and ap.discovery_enabled is true and cp.discovery_enabled is true
+   and c.age between ap.preferred_age_min and ap.preferred_age_max
+   and a.age between cp.preferred_age_min and cp.preferred_age_max
+   and (cardinality(ap.preferred_countries) = 0 or exists (
+     select 1 from unnest(ap.preferred_countries) preference
+     where private.joyheart_country_code(preference) is not null
+       and private.joyheart_country_code(preference) = private.joyheart_country_code(c.country)
+   ))
+   and (cardinality(cp.preferred_countries) = 0 or exists (
+     select 1 from unnest(cp.preferred_countries) preference
+     where private.joyheart_country_code(preference) is not null
+       and private.joyheart_country_code(preference) = private.joyheart_country_code(a.country)
+   ))
+   and (cardinality(ap.relationship_intentions) = 0 or c.relationship_intention = any(ap.relationship_intentions))
+   and (cardinality(cp.relationship_intentions) = 0 or a.relationship_intention = any(cp.relationship_intentions))
+   and private.joyheart_preference_accepts(a.seeking, c.gender)
+   and private.joyheart_preference_accepts(c.seeking, a.gender)
+   and not exists (select 1 from public.profile_blocks b where (b.blocker_id = p_actor and b.blocked_id = p_candidate) or (b.blocker_id = p_candidate and b.blocked_id = p_actor))
+   and not exists (select 1 from public.profile_interactions i where i.actor_id = p_actor and i.target_id = p_candidate)
+   and not exists (select 1 from public.profile_interactions i where i.actor_id = p_candidate and i.target_id = p_actor and i.action = 'pass')
+   and not exists (select 1 from public.profile_matches m where m.member_low = least(p_actor, p_candidate) and m.member_high = greatest(p_actor, p_candidate))
+ );
+$;
+alter function private.joyheart_can_discover_pair(uuid, uuid) owner to postgres;
+revoke all on function private.joyheart_can_discover_pair(uuid, uuid) from public, anon, authenticated;
+
 do $deps$
 declare
   v_unexpected text;
@@ -197,10 +532,17 @@ end
 $deps$;
 
 -- The public wrapper depends on the private function, so drop the wrapper first.
+drop function if exists public.joyheart_discover_candidates(integer, text, text, text);
 drop function if exists public.joyheart_discover_candidates(integer);
+drop function if exists private.joyheart_discover_candidates(integer, text, text, text);
 drop function if exists private.joyheart_discover_candidates(integer);
 
-create or replace function private.joyheart_discover_candidates(p_limit integer default 20)
+create or replace function private.joyheart_discover_candidates(
+  p_limit integer default 20,
+  p_country text default '',
+  p_region text default '',
+  p_city text default ''
+)
 returns table(candidate_id uuid,display_name text,age smallint,country text,region text,city text,bio text,interests text[],relationship_intention text,compatibility_score integer,compatibility_reasons text[])
 language plpgsql stable security definer set search_path = '' as $$
 declare v_actor uuid:=auth.uid(); v_limit integer:=least(greatest(coalesce(p_limit,20),1),30);
@@ -227,6 +569,18 @@ begin
   join public.member_discovery_preferences cp on cp.user_id=c.user_id
   left join public.member_personality_answers ca on ca.user_id=c.user_id
   where private.joyheart_can_discover_pair(a.user_id,c.user_id)
+    and (
+      btrim(coalesce(p_country, '')) = ''
+      or private.joyheart_country_code(p_country) = private.joyheart_country_code(c.country)
+    )
+    and (
+      btrim(coalesce(p_region, '')) = ''
+      or position(lower(btrim(p_region)) in lower(coalesce(c.region, ''))) > 0
+    )
+    and (
+      btrim(coalesce(p_city, '')) = ''
+      or position(lower(btrim(p_city)) in lower(coalesce(c.city, ''))) > 0
+    )
  ), scored as (
   select x.*,
    least(100,
@@ -250,18 +604,23 @@ begin
 end;
 $$;
 
-alter function private.joyheart_discover_candidates(integer) owner to postgres;
-revoke all on function private.joyheart_discover_candidates(integer) from public, anon;
-grant execute on function private.joyheart_discover_candidates(integer) to authenticated;
+alter function private.joyheart_discover_candidates(integer, text, text, text) owner to postgres;
+revoke all on function private.joyheart_discover_candidates(integer, text, text, text) from public, anon;
+grant execute on function private.joyheart_discover_candidates(integer, text, text, text) to authenticated;
 
-create or replace function public.joyheart_discover_candidates(p_limit integer default 20)
+create or replace function public.joyheart_discover_candidates(
+  p_limit integer default 20,
+  p_country text default '',
+  p_region text default '',
+  p_city text default ''
+)
 returns table(candidate_id uuid,display_name text,age smallint,country text,region text,city text,bio text,interests text[],relationship_intention text,compatibility_score integer,compatibility_reasons text[])
 language sql stable security invoker set search_path = '' as $$
-  select * from private.joyheart_discover_candidates(p_limit);
+  select * from private.joyheart_discover_candidates(p_limit, p_country, p_region, p_city);
 $$;
 
-revoke all on function public.joyheart_discover_candidates(integer) from public, anon;
-grant execute on function public.joyheart_discover_candidates(integer) to authenticated;
+revoke all on function public.joyheart_discover_candidates(integer, text, text, text) from public, anon;
+grant execute on function public.joyheart_discover_candidates(integer, text, text, text) to authenticated;
 
-comment on function public.joyheart_discover_candidates(integer) is
-  'Returns capped public profile fields, including optional broad region, only when global discovery is explicitly enabled. Private preferences and answers are never returned.';
+comment on function public.joyheart_discover_candidates(integer, text, text, text) is
+  'Returns capped public profile fields, including optional broad region, only when global discovery is explicitly enabled. Empty country, region and city arguments stay worldwide and are applied before the limit. Private preferences and answers are never returned.';

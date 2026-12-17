@@ -184,6 +184,9 @@ test("mocked profile journey saves details, answers, and review without publishi
     photoStatuses: ["pending"],
     answerKeys: PERSONALITY_QUESTION_KEYS,
     today: "2026-12-17",
+    emailConfirmed: true,
+    accountDeleted: false,
+    accountBanned: false,
   });
   assert.deepEqual(decision, { ok: true, status: "pending_review", changed: true });
   const submitted = await supabase.rpc("joyheart_submit_profile_for_review");

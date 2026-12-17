@@ -17,11 +17,14 @@ export type ReviewSubmissionInput = {
   photoStatuses: string[];
   answerKeys: string[];
   today?: string;
+  emailConfirmed: boolean;
+  accountDeleted: boolean;
+  accountBanned: boolean;
 };
 
 export type ReviewSubmissionDecision =
   | { ok: true; status: "pending_review" | "published"; changed: boolean }
-  | { ok: false; reason: "unauthenticated" | "unauthorized" | "missing-profile" | "not-draft" | "incomplete-profile" | "missing-photo" | "missing-compatibility" };
+  | { ok: false; reason: "unauthenticated" | "unauthorized" | "ineligible-account" | "missing-profile" | "not-draft" | "incomplete-profile" | "missing-photo" | "missing-compatibility" };
 
 function trimmedLength(value: string | null, min: number, max: number) {
   const length = (value ?? "").trim().length;
@@ -47,6 +50,9 @@ export function hasQualifyingUpload(photoStatuses: string[]) {
  */
 export function reviewSubmissionDecision(input: ReviewSubmissionInput): ReviewSubmissionDecision {
   if (!input.actorId) return { ok: false, reason: "unauthenticated" };
+  if (input.emailConfirmed !== true || input.accountDeleted === true || input.accountBanned === true) {
+    return { ok: false, reason: "ineligible-account" };
+  }
   if (!input.profileUserId || input.profileUserId !== input.actorId) {
     return { ok: false, reason: input.profileUserId ? "unauthorized" : "missing-profile" };
   }

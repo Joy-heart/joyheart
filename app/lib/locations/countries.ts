@@ -268,6 +268,40 @@ export function isCountryCode(value: string | null | undefined) {
   return BY_CODE.has(String(value ?? "").trim().toUpperCase());
 }
 
+/** A typed country name or ISO code. Unknown text is rejected, not stored. */
+export function countryCodeFromInput(value: string | null | undefined): string | null {
+  const trimmed = String(value ?? "").trim();
+  if (!trimmed) return null;
+  if (trimmed.length === 2 && BY_CODE.has(trimmed.toUpperCase())) return trimmed.toUpperCase();
+  const lower = trimmed.toLowerCase();
+  for (const [code, name] of ISO_COUNTRIES) {
+    if (name.toLowerCase() === lower) return code;
+  }
+  return null;
+}
+
+/** True only when both values are the same ISO country, whether typed as a name or a code. */
+export function countriesReferToSamePlace(left: string | null | undefined, right: string | null | undefined) {
+  const a = countryCodeFromInput(left);
+  const b = countryCodeFromInput(right);
+  return Boolean(a && b && a === b);
+}
+
+export function displayCountryPreference(value: string) {
+  const code = countryCodeFromInput(value);
+  return code ? (BY_CODE.get(code) ?? value.trim()) : value.trim();
+}
+
+export function normalizeCountryPreferences(values: string[]): { ok: true; codes: string[] } | { ok: false; unknown: string } {
+  const codes: string[] = [];
+  for (const value of values) {
+    const code = countryCodeFromInput(value);
+    if (!code) return { ok: false, unknown: value.trim() || value };
+    if (!codes.includes(code)) codes.push(code);
+  }
+  return { ok: true, codes };
+}
+
 /** Match a stored country code or a display name. Never treats empty as a country. */
 export function countryMatches(stored: string | null | undefined, filter: string | null | undefined) {
   const wanted = String(filter ?? "").trim().toLowerCase();

@@ -9,7 +9,7 @@ import { canDiscoverPair, memberEligible, mutualLikeCreatesMatch, type MemberFix
 import { interpretOwnDiscoveryQueries } from "../app/lib/discovery/own-completion.ts";
 import { reviewSubmissionDecision } from "../app/lib/profile/review-submission.ts";
 import { readOwnAnswerKeys, allCompatibilityQuestionsAnswered } from "../app/lib/profile/own-answers.ts";
-import { isCountryCode, countryMatches, ISO_COUNTRIES } from "../app/lib/locations/countries.ts";
+import { isCountryCode, countryMatches, countryCodeFromInput, countriesReferToSamePlace, displayCountryPreference, normalizeCountryPreferences, ISO_COUNTRIES } from "../app/lib/locations/countries.ts";
 import { regionsForCountry, validateRegion } from "../app/lib/locations/regions.ts";
 import { isAllowedPhotoMime, photoIsPubliclyVisible, photoStatusLabel } from "../app/lib/photos/photo-status.ts";
 
@@ -359,6 +359,9 @@ function readySubmission(overrides: Partial<Parameters<typeof reviewSubmissionDe
     photoStatuses: ["pending"],
     answerKeys,
     today: "2026-12-17",
+    emailConfirmed: true,
+    accountDeleted: false,
+    accountBanned: false,
     ...overrides,
   });
 }
@@ -376,6 +379,11 @@ test("direct submission without a photo or without compatibility answers fails",
   const missingAnswers = readySubmission({ answerKeys: ["communication"] });
   assert.equal(missingAnswers.ok, false);
   if (!missingAnswers.ok) assert.equal(missingAnswers.reason, "missing-compatibility");
+  const unverified = readySubmission({ emailConfirmed: false });
+  assert.equal(unverified.ok, false);
+  if (!unverified.ok) assert.equal(unverified.reason, "ineligible-account");
+  assert.equal(readySubmission({ accountDeleted: true }).ok, false);
+  assert.equal(readySubmission({ accountBanned: true }).ok, false);
 });
 
 test("an unauthorized member cannot submit another profile, and this path never publishes", () => {
@@ -456,6 +464,27 @@ test("existing matching and blocking rules still hide ineligible pairs", () => {
   assert.equal(canDiscoverPair(a, b, { ...open, passes: [[b.id, a.id]] }), false);
   assert.equal(canDiscoverPair(a, b, { ...open, likes: [[b.id, a.id]] }), true);
   assert.equal(mutualLikeCreatesMatch(a, b, { ...open, blocks: [[b.id, a.id]] }, true, true), false);
+  assert.equal(canDiscoverPair(a, { ...b, country: "KE" }, { ...open, }), true);
+  assert.equal(canDiscoverPair({ ...a, preferredCountries: ["Kenya"] }, { ...b, country: "KE" }, open), true);
+  assert.equal(canDiscoverPair({ ...a, preferredCountries: ["KE"] }, { ...b, country: "Kenya" }, open), true);
+  assert.equal(canDiscoverPair({ ...a, country: "UG", preferredCountries: ["Uganda"] }, { ...b, country: "KE", preferredCountries: ["Kenya"] }, open), false);
+  assert.equal(canDiscoverPair({ ...a, preferredCountries: [] }, { ...b, country: "UG" }, open), true);
+});
+
+test("country preferences store ISO codes and still recognise saved names", () => {
+  assert.equal(countryCodeFromInput("Kenya"), "KE");
+  assert.equal(countryCodeFromInput("ke"), "KE");
+  assert.equal(countryCodeFromInput("Uganda"), "UG");
+  assert.equal(countryCodeFromInput("Not a country"), null);
+  assert.equal(countriesReferToSamePlace("Kenya", "KE"), true);
+  assert.equal(countriesReferToSamePlace("Uganda", "KE"), false);
+  assert.equal(displayCountryPreference("KE"), "Kenya");
+  assert.equal(displayCountryPreference("Uganda"), "Uganda");
+  assert.deepEqual(normalizeCountryPreferences(["Kenya", "UG", "Kenya"]), { ok: true, codes: ["KE", "UG"] });
+  const unknown = normalizeCountryPreferences(["Atlantis"]);
+  assert.equal(unknown.ok, false);
+  if (!unknown.ok) assert.equal(unknown.unknown, "Atlantis");
+  assert.deepEqual(normalizeCountryPreferences([]), { ok: true, codes: [] });
 });
 
 test("review migration source keeps submission and discovery restrictions", () => {
@@ -471,15 +500,24 @@ test("review migration source keeps submission and discovery restrictions", () =
   assert.doesNotMatch(submit, /p_user_id/);
   assert.match(sql, /private\.joyheart_can_discover_pair/);
   assert.match(sql, /joyheart_discovery_is_open\(\)/);
-  assert.doesNotMatch(sql, /create or replace function private\.joyheart_can_discover_pair/);
-  assert.doesNotMatch(sql, /create or replace function private\.joyheart_is_match_eligible/);
-  const production = fs.readFileSync(new URL("../supabase/migrations/20261110100000_joyheart_private_discovery_ranking.sql", import.meta.url), "utf8");
-  assert.match(production, /profile_blocks/);
-  assert.match(production, /action='pass'/);
-  assert.match(production, /profile_matches/);
-  assert.match(production, /preferred_age_min/);
-  assert.match(production, /joyheart_preference_accepts/);
+  assert.match(sql, /email_confirmed_at is not null/);
+  assert.match(sql, /account\.deleted_at is null/);
+  assert.match(sql, /banned_until/);
+  assert.match(sql, /p_country text default ''/);
+  assert.match(sql, /p_region text default ''/);
+  assert.match(sql, /p_city text default ''/);
+  const located = sql.slice(sql.lastIndexOf("where private.joyheart_can_discover_pair"), sql.lastIndexOf("limit v_limit"));
+  assert.match(located, /p_country/);
+  assert.match(located, /p_region/);
+  assert.match(located, /p_city/);
+  assert.match(sql, /joyheart_country_code/);
+  assert.match(sql, /profile_blocks/);
+  assert.match(sql, /action\s*=\s*'pass'/);
+  assert.match(sql, /profile_matches/);
+  assert.match(sql, /preferred_age_min/);
+  assert.match(sql, /joyheart_preference_accepts/);
   assert.match(sql, /unexpected dependents/);
+  assert.doesNotMatch(sql, /create or replace function private\.joyheart_is_match_eligible/);
   assert.doesNotMatch(sql, /member_discovery',true|enabled\s*=\s*true|drop policy|disable row level security/i);
   assert.match(sql, /optional broad region/i);
   assert.doesNotMatch(sql, /latitude|longitude|date_of_birth,|storage_path/);
@@ -567,6 +605,7 @@ test("profile journey reaches review without publishing, and a missing migration
     actorId, profileUserId: actorId, publicationStatus: "draft", displayName: "Amina", country: "KE",
     gender: "Woman", seeking: "Men", relationshipIntention: "Serious relationship", age: 29,
     dateOfBirth: "1997-04-02", photoStatuses: ["pending"], answerKeys, today: "2026-12-17",
+    emailConfirmed: true, accountDeleted: false, accountBanned: false,
   });
   assert.deepEqual(decision, { ok: true, status: "pending_review", changed: true });
   assert.match(describeReviewSubmitError("Could not find the function public.joyheart_submit_profile_for_review in the schema cache"), /stay saved as a draft/);

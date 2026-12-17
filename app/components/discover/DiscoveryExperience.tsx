@@ -70,7 +70,20 @@ export default function DiscoveryExperience() {
     setLoading(true);
     setError(false);
     setNotice("");
-    const { data, error: requestError } = await supabase.rpc("joyheart_discover_candidates", { p_limit: 20 });
+    const located = await supabase.rpc("joyheart_discover_candidates", {
+      p_limit: 20,
+      p_country: safeFilters.country.trim(),
+      p_region: safeFilters.region.trim(),
+      p_city: safeFilters.city.trim(),
+    });
+    let data = located.data;
+    let requestError = located.error;
+    const unsupported = requestError && /could not find the function|schema cache|PGRST202/i.test(requestError.message ?? "");
+    if (unsupported) {
+      const legacy = await supabase.rpc("joyheart_discover_candidates", { p_limit: 20 });
+      data = legacy.data;
+      requestError = legacy.error;
+    }
     const { data: authData, error: authError } = await supabase.auth.getUser();
     const memberId = authError ? null : authData.user?.id ?? null;
     if (!memberId) {
@@ -111,9 +124,12 @@ export default function DiscoveryExperience() {
       setItems((data ?? []) as DiscoveryCandidate[]);
     }
     setLoading(false);
-  }, []);
+  }, [safeFilters.country, safeFilters.region, safeFilters.city]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    const handle = window.setTimeout(() => { void load(); }, 250);
+    return () => window.clearTimeout(handle);
+  }, [load]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);

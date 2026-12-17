@@ -171,9 +171,21 @@ export const supabase = {
     if (name === "joyheart_discover_candidates") {
       writeDb(db);
       if (scenario() === "discovery-closed") return { data: [], error: null };
+      const country = String(args?.p_country ?? "").trim().toLowerCase();
+      const region = String(args?.p_region ?? "").trim().toLowerCase();
+      const city = String(args?.p_city ?? "").trim().toLowerCase();
       const blocked = new Set(db.calls.filter((call) => call.name === "joyheart_block_member").map((call) => String((call.args as { p_target_id?: string } | undefined)?.p_target_id ?? "")));
       const passed = new Set(db.calls.filter((call) => call.name === "joyheart_record_interaction" && (call.args as { p_action?: string } | undefined)?.p_action === "pass").map((call) => String((call.args as { p_target_id?: string }).p_target_id ?? "")));
-      return { data: candidates.filter((candidate) => !blocked.has(candidate.candidate_id) && !passed.has(candidate.candidate_id)), error: null };
+      return {
+        data: candidates.filter((candidate) => {
+          if (blocked.has(candidate.candidate_id) || passed.has(candidate.candidate_id)) return false;
+          if (country && !`${candidate.country} ${candidate.country === "KE" ? "kenya" : ""} ${candidate.country === "US" ? "united states" : ""}`.toLowerCase().includes(country)) return false;
+          if (region && !candidate.region.toLowerCase().includes(region)) return false;
+          if (city && !candidate.city.toLowerCase().includes(city)) return false;
+          return true;
+        }),
+        error: null,
+      };
     }
     if (name === "joyheart_record_interaction" || name === "joyheart_block_member") {
       writeDb(db);

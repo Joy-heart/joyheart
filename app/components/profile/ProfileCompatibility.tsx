@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/app/lib/supabase/client";
 import { nextProfileStep, countPhotos } from "@/app/lib/profile/completion";
 import { allCompatibilityQuestionsAnswered, readOwnAnswerKeys } from "@/app/lib/profile/own-answers";
+import { displayCountryPreference, normalizeCountryPreferences } from "@/app/lib/locations/countries";
 
 type Preferences = {
   preferred_age_min: number;
@@ -89,7 +90,7 @@ export default function ProfileCompatibility() {
       if (prefResult.data) {
         const p = prefResult.data as Preferences;
         setPreferences(p);
-        setCountries(p.preferred_countries.join(", "));
+        setCountries(p.preferred_countries.map((item) => displayCountryPreference(String(item))).join(", "));
         setLanguages(p.preferred_languages.join(", "));
       }
       const ownAnswers = readOwnAnswerKeys(user.id, answerResult.data, false);
@@ -138,9 +139,14 @@ export default function ProfileCompatibility() {
     try {
       const { data: { user }, error: authError } = await supabase.auth.getUser();
       if (authError || !user?.email_confirmed_at) throw new Error("Please verify your email and sign in again.");
+      const countryList = splitList(countries, 30);
+      const normalizedCountries = normalizeCountryPreferences(countryList);
+      if (!normalizedCountries.ok) {
+        throw new Error(`"${normalizedCountries.unknown}" is not a recognised country. Use the country name or its two-letter code.`);
+      }
       const next = {
         ...preferences,
-        preferred_countries: splitList(countries, 30),
+        preferred_countries: normalizedCountries.codes,
         preferred_languages: splitList(languages, 20),
       };
       if (!Number.isInteger(next.preferred_age_min) || !Number.isInteger(next.preferred_age_max)

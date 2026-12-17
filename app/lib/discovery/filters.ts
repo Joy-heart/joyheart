@@ -102,7 +102,23 @@ export function readAgeField(text: string): AgeFieldResult {
   return { ok: true, value };
 }
 
-/** Apply a typed age range only when both fields are valid. Otherwise keep the previous range. */
+/** Location filters run before the result cap.
+ * Filtering the already-limited page can hide an eligible person who ranked just outside it.
+ */
+export function discoveryPageAfterLocation<T extends DiscoveryCandidate>(
+  ranked: T[] | null | undefined,
+  filters: Pick<DiscoveryFilters, "country" | "region" | "city"> | null | undefined,
+  limit = 20,
+): T[] {
+  const safeLimit = Math.min(30, Math.max(1, Math.trunc(Number(limit)) || 20));
+  const located = applyDiscoveryFilters(ranked, {
+    ...DEFAULT_DISCOVERY_FILTERS,
+    country: filters?.country ?? "",
+    region: filters?.region ?? "",
+    city: filters?.city ?? "",
+  });
+  return located.slice(0, safeLimit);
+}
 export function commitAgeDraft(minText: string, maxText: string, current: DiscoveryFilters) {
   const min = readAgeField(minText);
   const max = readAgeField(maxText);

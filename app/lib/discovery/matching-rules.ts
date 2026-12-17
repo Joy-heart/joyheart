@@ -1,4 +1,4 @@
-/** Pure mirror of server matching rules for tests. The database remains the authority. */
+import { countriesReferToSamePlace } from "../locations/countries.ts";
 
 export type MemberFixture = {
   id: string;
@@ -45,8 +45,7 @@ export function memberEligible(member: MemberFixture) {
 
 function countryAllowed(preferred: string[], country: string) {
   if (preferred.length === 0) return true;
-  const value = country.trim().toLowerCase();
-  return preferred.some((item) => item.trim().toLowerCase() === value);
+  return preferred.some((item) => countriesReferToSamePlace(item, country));
 }
 
 export function canDiscoverPair(actor: MemberFixture, candidate: MemberFixture, ctx: PairContext) {
