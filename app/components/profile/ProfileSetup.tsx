@@ -138,7 +138,12 @@ export default function ProfileSetup({ initialProfile }: { initialProfile: Profi
       if (saveResult.error) throw saveResult.error;
       setSavedStatus(initialProfile?.publication_status ?? "draft");
       setProfileSaved(true);
-      setNotice("Your profile details have been saved as a private draft. You can review them before publishing.");
+      if (!existingProfile) {
+        setNotice("Your profile is saved. Photos still waiting for safety review stay hidden. Opening Discovery.");
+        window.location.assign("/discover?welcome=1");
+        return;
+      }
+      setNotice("Changes saved.");
     } catch (error) {
       setFailed(true);
       const message = error instanceof Error ? error.message : "";
@@ -248,7 +253,7 @@ export default function ProfileSetup({ initialProfile }: { initialProfile: Profi
           <button className="button button-primary profile-save-button" type="submit" disabled={busy}>
             {busy ? "Saving your profile…" : "Save profile details"}
           </button>
-          <p className="profile-draft-note">Your profile stays a draft. Saving does not publish it or make it visible in discovery.</p>
+          <p className="profile-draft-note">The first time these required details save, you go to Discovery. Later edits stay on this page. Other members only see a published profile and approved photos.</p>
           {savedStatus === "published" && <p className="profile-draft-note">Your current profile is published. Saving changes here does not change its publication status.</p>}
         </form>
       </section>

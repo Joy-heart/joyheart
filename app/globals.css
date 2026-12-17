@@ -1969,9 +1969,11 @@ a:focus-visible {
 .discovery-filter-footer { display: flex; justify-content: space-between; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 14px; }
 .discovery-filter-footer p, .discovery-filter-note, .discovery-hint { color: var(--joy-muted); font-size: .88rem; line-height: 1.55; }
 .discovery-stage { position: relative; min-height: 620px; display: grid; place-items: center; }
-.discovery-swipe-card { position: relative; width: min(420px, 100%); min-height: 560px; border-radius: 28px; overflow: hidden; background: #fff; border: 1px solid var(--joy-border); box-shadow: 0 28px 70px rgba(58, 25, 40, 0.16); touch-action: none; user-select: none; transition: transform .18s ease; }
+.discovery-swipe-card { position: relative; z-index: 1; width: min(420px, 100%); min-height: 560px; border-radius: 28px; overflow: hidden; background: #fff; border: 1px solid var(--joy-border); box-shadow: 0 28px 70px rgba(58, 25, 40, 0.16); touch-action: none; user-select: none; transition: transform .22s ease; }
+.discovery-swipe-card:focus-visible { outline: 3px solid var(--joy-rose); outline-offset: 4px; }
 .discovery-swipe-card.is-dragging { transition: none; }
-.discovery-swipe-next { position: absolute; transform: scale(.96) translateY(18px); opacity: .55; z-index: 0; pointer-events: none; }
+.discovery-swipe-next { position: absolute; z-index: 0; transform: scale(.94) translateY(22px); opacity: .72; pointer-events: none; }
+.discovery-welcome { margin: 0; }
 .discovery-swipe-photo { width: 100%; height: 320px; object-fit: cover; background: linear-gradient(160deg, #f7e5ea, #fff7f2); display: block; }
 .discovery-swipe-body { padding: 18px 20px 20px; }
 .discovery-swipe-heading { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
@@ -1990,15 +1992,25 @@ a:focus-visible {
 .discovery-details-actions { margin-top: 16px; }
 .discovery-match-panel h2 { margin: 6px 0 10px; color: var(--joy-burgundy); font: 500 2rem Georgia, serif; }
 @media (max-width: 640px) {
-  .discovery-stage { min-height: 0; }
-  .discovery-swipe-card { min-height: 0; }
-  .discovery-swipe-photo { height: 240px; }
+  .discovery-stage { min-height: 0; padding-bottom: 8px; }
+  .discovery-swipe-card { width: 100%; min-height: 0; border-radius: 22px; }
+  .discovery-swipe-photo { height: min(46vh, 280px); }
+  .discovery-swipe-next { transform: scale(.97) translateY(10px); }
   .discovery-toolbar { align-items: flex-start; }
+  .discovery-toolbar h1 { font-size: 2.1rem; }
+  .discovery-controls { position: sticky; bottom: 0; z-index: 2; width: 100%; padding: 10px 0 calc(10px + env(safe-area-inset-bottom)); background: linear-gradient(180deg, transparent, var(--joy-ivory) 28%); }
+  .discovery-control { flex: 1; min-height: 56px; font-size: 1rem; }
+  .discovery-details, .discovery-match { align-items: end; padding: 0; }
+  .discovery-details-panel, .discovery-match-panel { width: 100%; border-radius: 22px 22px 0 0; max-height: 88vh; overflow: auto; padding-bottom: calc(18px + env(safe-area-inset-bottom)); }
 }
 @media (prefers-color-scheme: dark) {
   .discovery-experience { color-scheme: dark; }
-  .discovery-filters, .discovery-swipe-card, .discovery-details-panel, .discovery-match-panel, .discovery-control { background: #2a2329; color: #fff8f4; }
+  .discovery-filters, .discovery-swipe-card, .discovery-details-panel, .discovery-match-panel, .discovery-control { background: #2a2329; color: #fff8f4; border-color: rgba(229, 189, 131, .28); }
   .discovery-filter-grid input, .discovery-filter-grid select { background: #342b31; color: #fff8f4; border-color: rgba(229, 189, 131, .28); }
   .discovery-swipe-heading h2, .discovery-toolbar h1, .discovery-match-panel h2 { color: #f3c6d1; }
-  .discovery-location, .discovery-toolbar-copy, .discovery-filter-note, .discovery-hint { color: #d8c7cd; }
+  .discovery-location, .discovery-toolbar-copy, .discovery-filter-note, .discovery-hint, .discovery-bio { color: #d8c7cd; }
+  .discovery-control.like { background: #8d3054; color: #fff8f4; }
+  .discovery-control.pass, .discovery-control.details { color: #f3c6d1; background: #342b31; }
+  .discovery-controls { background: linear-gradient(180deg, transparent, #241c22 28%); }
+  .discovery-interests span { background: #3d2a33; color: #f3c6d1; }
 }

@@ -1,14 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { supabase } from "@/app/lib/supabase/client";
 import {
   applyDiscoveryFilters,
+  decideSwipe,
   DEFAULT_DISCOVERY_FILTERS,
   explainCompatibility,
   filterSummary,
+  filtersAreReversed,
   intentionOptions,
+  normalizeDiscoveryFilters,
   type DiscoveryCandidate,
   type DiscoveryFilters,
 } from "@/app/lib/discovery/filters";
@@ -25,14 +28,24 @@ export default function DiscoveryExperience() {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [matched, setMatched] = useState<DiscoveryCandidate | null>(null);
+  const [welcome, setWelcome] = useState(false);
   const [dragX, setDragX] = useState(0);
   const [dragging, setDragging] = useState(false);
-  const pointer = useRef<{ id: number; startX: number } | null>(null);
+  const [canUndo, setCanUndo] = useState(false);
+  const pointer = useRef<{ id: number; startX: number; startY: number } | null>(null);
   const lastAction = useRef<{ candidate: DiscoveryCandidate; action: "like" | "pass"; matched: boolean } | null>(null);
+  const returnFocus = useRef<HTMLElement | null>(null);
+  const cardRef = useRef<HTMLElement | null>(null);
+  const detailsCloseRef = useRef<HTMLButtonElement | null>(null);
+  const matchCloseRef = useRef<HTMLButtonElement | null>(null);
+  const detailsTitleId = useId();
+  const matchTitleId = useId();
 
-  const visible = useMemo(() => applyDiscoveryFilters(items, filters), [items, filters]);
+  const safeFilters = useMemo(() => normalizeDiscoveryFilters(filters), [filters]);
+  const visible = useMemo(() => applyDiscoveryFilters(items, safeFilters), [items, safeFilters]);
   const current = visible[0] ?? null;
-  const next = visible[1] ?? null;
+  const next = visible[1] && visible[1].display_name ? visible[1] : null;
+  const reversed = filtersAreReversed(safeFilters);
 
   const load = useCallback(async () => {
     if (!supabase) {
@@ -57,16 +70,47 @@ export default function DiscoveryExperience() {
 
   useEffect(() => { void load(); }, [load]);
 
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("welcome") === "1") setWelcome(true);
+  }, []);
+
+  function rememberFocus() {
+    returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : cardRef.current;
+  }
+
+  function restoreFocus() {
+    const target = returnFocus.current ?? cardRef.current;
+    window.requestAnimationFrame(() => target?.focus());
+  }
+
+  useEffect(() => {
+    if (!detailsOpen && !matched) return;
+    const closeButton = matched ? matchCloseRef.current : detailsCloseRef.current;
+    closeButton?.focus();
+    function onKey(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      if (matched) setMatched(null);
+      else setDetailsOpen(false);
+      restoreFocus();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [detailsOpen, matched]);
+
   async function respond(candidate: DiscoveryCandidate, action: "like" | "pass") {
     if (!supabase || busy) return;
     setBusy(true);
     setNotice("");
+    setDragX(action === "like" ? 360 : -360);
     const { data, error: actionError } = await supabase.rpc("joyheart_record_interaction", {
       p_target_id: candidate.candidate_id,
       p_action: action,
     });
     setBusy(false);
     setDragX(0);
+    setDragging(false);
     if (actionError) {
       setNotice(actionError.message.includes("unavailable for discovery")
         ? "This profile is no longer available. Refresh your recommendations."
@@ -76,13 +120,16 @@ export default function DiscoveryExperience() {
     const result = (Array.isArray(data) ? data[0] : data) as MatchResult | null;
     const didMatch = action === "like" && Boolean(result?.matched);
     lastAction.current = { candidate, action, matched: didMatch };
+    setCanUndo(action === "like" && !didMatch);
     setItems((currentItems) => currentItems.filter((item) => item.candidate_id !== candidate.candidate_id));
     setDetailsOpen(false);
     if (didMatch) {
+      rememberFocus();
       setMatched(candidate);
       setNotice("");
     } else {
       setNotice(action === "like" ? "Like sent. We'll let you know if it's mutual." : "Passed. You won't see this profile again.");
+      cardRef.current?.focus();
     }
   }
 
@@ -106,6 +153,7 @@ export default function DiscoveryExperience() {
     }
     setItems((currentItems) => [last.candidate, ...currentItems.filter((item) => item.candidate_id !== last.candidate.candidate_id)]);
     lastAction.current = null;
+    setCanUndo(false);
     setNotice("Last like undone.");
   }
 
@@ -121,36 +169,53 @@ export default function DiscoveryExperience() {
     }
     setItems((currentItems) => currentItems.filter((item) => item.candidate_id !== current.candidate_id));
     setDetailsOpen(false);
+    restoreFocus();
     setNotice("Member blocked. They will not appear in Discovery.");
   }
 
   function onPointerDown(event: React.PointerEvent) {
-    if (!current || busy) return;
-    pointer.current = { id: event.pointerId, startX: event.clientX };
+    if (!current || busy || event.button > 0) return;
+    pointer.current = { id: event.pointerId, startX: event.clientX, startY: event.clientY };
     setDragging(true);
     event.currentTarget.setPointerCapture(event.pointerId);
   }
 
   function onPointerMove(event: React.PointerEvent) {
     if (!pointer.current || pointer.current.id !== event.pointerId) return;
-    setDragX(event.clientX - pointer.current.startX);
+    const dx = event.clientX - pointer.current.startX;
+    const dy = event.clientY - pointer.current.startY;
+    if (Math.abs(dy) > Math.abs(dx) && Math.abs(dx) < 24) return;
+    setDragX(dx);
   }
 
-  function onPointerUp(event: React.PointerEvent) {
+  function finishPointer(event: React.PointerEvent) {
     if (!pointer.current || pointer.current.id !== event.pointerId || !current) return;
     const delta = event.clientX - pointer.current.startX;
     pointer.current = null;
     setDragging(false);
-    if (Math.abs(delta) > 110) {
-      void respond(current, delta > 0 ? "like" : "pass");
-    } else {
-      setDragX(0);
+    const decision = decideSwipe(delta);
+    if (decision) void respond(current, decision);
+    else setDragX(0);
+  }
+
+  function onCardKeyDown(event: React.KeyboardEvent) {
+    if (!current || busy) return;
+    if (event.key === "ArrowRight") {
+      event.preventDefault();
+      void respond(current, "like");
+    } else if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      void respond(current, "pass");
+    } else if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      rememberFocus();
+      setDetailsOpen(true);
     }
   }
 
   const rotation = Math.max(-12, Math.min(12, dragX / 18));
-  const likeOpacity = Math.min(1, Math.max(0, dragX / 120));
-  const passOpacity = Math.min(1, Math.max(0, -dragX / 120));
+  const likeOpacity = Math.min(1, Math.max(0, dragX / 100));
+  const passOpacity = Math.min(1, Math.max(0, -dragX / 100));
 
   return (
     <section className="discovery-experience" aria-live="polite">
@@ -158,27 +223,33 @@ export default function DiscoveryExperience() {
         <div>
           <p className="safety-eyebrow">Thoughtful connections</p>
           <h1>Discover</h1>
-          <p className="discovery-toolbar-copy">Meet people with intention. Swipe right to like, left to pass.</p>
+          <p className="discovery-toolbar-copy">Meet people with intention. Swipe right to like, left to pass, or use the buttons.</p>
         </div>
         <div className="discovery-toolbar-actions">
-          <button type="button" className="member-action secondary" onClick={() => setFiltersOpen((open) => !open)}>
+          <button type="button" className="member-action secondary" onClick={() => setFiltersOpen((open) => !open)} aria-expanded={filtersOpen}>
             {filtersOpen ? "Hide filters" : "Filters"}
           </button>
-          <button type="button" className="member-action secondary" onClick={() => void undoLast()} disabled={busy || !lastAction.current}>
+          <button type="button" className="member-action secondary" onClick={() => void undoLast()} disabled={busy || !canUndo}>
             Undo last like
           </button>
           <Link className="member-action secondary" href="/matches">Matches</Link>
         </div>
       </div>
 
+      {welcome && (
+        <p className="profile-form-notice success" role="status">
+          Welcome to Discovery. Your profile details are saved. Photos still awaiting safety review stay hidden from other members, and you do not need an approved photo to look around.
+        </p>
+      )}
+
       {filtersOpen && (
         <div className="discovery-filters">
           <div className="discovery-filter-grid">
             <label>Age from
-              <input type="number" min={18} max={120} value={filters.ageMin} onChange={(event) => setFilters((currentFilters) => ({ ...currentFilters, ageMin: Number(event.target.value) || 18 }))} />
+              <input type="number" min={18} max={120} value={filters.ageMin} onChange={(event) => setFilters((currentFilters) => normalizeDiscoveryFilters({ ...currentFilters, ageMin: Number(event.target.value) }))} />
             </label>
             <label>Age to
-              <input type="number" min={18} max={120} value={filters.ageMax} onChange={(event) => setFilters((currentFilters) => ({ ...currentFilters, ageMax: Number(event.target.value) || 99 }))} />
+              <input type="number" min={18} max={120} value={filters.ageMax} onChange={(event) => setFilters((currentFilters) => normalizeDiscoveryFilters({ ...currentFilters, ageMax: Number(event.target.value) }))} />
             </label>
             <label>Country
               <input value={filters.country} onChange={(event) => setFilters((currentFilters) => ({ ...currentFilters, country: event.target.value }))} placeholder="Any country" />
@@ -194,10 +265,10 @@ export default function DiscoveryExperience() {
             </label>
           </div>
           <div className="discovery-filter-footer">
-            <p>{visible.length} of {items.length} loaded profiles match {filterSummary(filters)}.</p>
+            <p>{reversed ? "That age range has no overlap, so nobody is shown." : `${visible.length} of ${items.length} loaded profiles match ${filterSummary(safeFilters)}.`} Filters never add people the server did not return.</p>
             <button type="button" className="member-action secondary" onClick={() => setFilters(DEFAULT_DISCOVERY_FILTERS)}>Reset filters</button>
           </div>
-          <p className="discovery-filter-note">Filters refine the profiles already returned by JoyHeart's secure ranking. Saved age, country, intention and mutual preferences still apply on the server. Precise locations are never shown.</p>
+          <p className="discovery-filter-note">Saved age, country, intention and mutual preferences still apply on the server. Precise locations are never shown.</p>
         </div>
       )}
 
@@ -216,12 +287,12 @@ export default function DiscoveryExperience() {
       ) : !current ? (
         <div className="member-panel">
           <div className="member-empty">
-            <div className="empty-mark">♡</div>
+            <div className="empty-mark" aria-hidden="true">♡</div>
             <h2>{items.length === 0 ? "Your discovery space is being prepared" : "No profiles match these filters"}</h2>
             <p>
               {items.length === 0
-                ? "Member discovery is still safely closed while launch checks finish, or no eligible members match your saved preferences. Your private preferences are saved. No unapproved photos or private details are shown."
-                : "Try widening the age range, clearing a country, or resetting filters. The people already loaded are the only ones currently available to you."}
+                ? "Discovery stays closed until JoyHeart opens the global launch gate, or until someone matches your saved preferences. Nothing private is shown, and unapproved photos stay hidden."
+                : "Try widening the age range, clearing a country, or resetting filters. Only people already approved for you are in this list."}
             </p>
             <div className="discovery-empty-actions">
               {items.length > 0 && <button type="button" className="member-action" onClick={() => setFilters(DEFAULT_DISCOVERY_FILTERS)}>Reset filters</button>}
@@ -233,27 +304,40 @@ export default function DiscoveryExperience() {
         <div className="discovery-stage">
           {next && (
             <article className="discovery-swipe-card discovery-swipe-next" aria-hidden="true">
-              <div className="discovery-swipe-photo" />
+              <img
+                className="discovery-swipe-photo"
+                src={`/api/profile-photos/member/${encodeURIComponent(next.candidate_id)}`}
+                alt=""
+                loading="lazy"
+                referrerPolicy="no-referrer"
+              />
               <div className="discovery-swipe-body">
-                <h2>{next.display_name}</h2>
+                <h2>{next.display_name}, {next.age}</h2>
+                <p className="discovery-location">Next profile</p>
               </div>
             </article>
           )}
           <article
+            ref={cardRef}
             className={`discovery-swipe-card${dragging ? " is-dragging" : ""}`}
             style={{ transform: `translateX(${dragX}px) rotate(${rotation}deg)` }}
+            tabIndex={0}
+            role="group"
+            aria-label={`${current.display_name}, ${current.age}. Arrow right likes, arrow left passes, Enter opens details.`}
+            aria-keyshortcuts="ArrowLeft ArrowRight Enter"
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
-            onPointerUp={onPointerUp}
-            onPointerCancel={onPointerUp}
+            onPointerUp={finishPointer}
+            onPointerCancel={finishPointer}
+            onKeyDown={onCardKeyDown}
           >
-            <span className="discovery-stamp like" style={{ opacity: likeOpacity }}>Like</span>
-            <span className="discovery-stamp pass" style={{ opacity: passOpacity }}>Pass</span>
+            <span className="discovery-stamp like" style={{ opacity: likeOpacity }} aria-hidden="true">Like</span>
+            <span className="discovery-stamp pass" style={{ opacity: passOpacity }} aria-hidden="true">Pass</span>
             <img
               className="discovery-swipe-photo"
               src={`/api/profile-photos/member/${encodeURIComponent(current.candidate_id)}`}
               alt={`${current.display_name}'s approved profile photo`}
-              loading="lazy"
+              draggable={false}
               referrerPolicy="no-referrer"
               onError={(event) => { event.currentTarget.style.opacity = "0"; }}
             />
@@ -276,20 +360,20 @@ export default function DiscoveryExperience() {
           </article>
 
           <div className="discovery-controls">
-            <button type="button" className="discovery-control pass" disabled={busy} onClick={() => void respond(current, "pass")} aria-label="Pass">Pass</button>
-            <button type="button" className="discovery-control details" onClick={() => setDetailsOpen(true)} aria-label="Profile details">Details</button>
-            <button type="button" className="discovery-control like" disabled={busy} onClick={() => void respond(current, "like")} aria-label="Like">{busy ? "…" : "Like"}</button>
+            <button type="button" className="discovery-control pass" disabled={busy} onClick={() => void respond(current, "pass")} aria-label={`Pass on ${current.display_name}`}>Pass</button>
+            <button type="button" className="discovery-control details" onClick={() => { rememberFocus(); setDetailsOpen(true); }} aria-label={`Details for ${current.display_name}`} aria-haspopup="dialog">Details</button>
+            <button type="button" className="discovery-control like" disabled={busy} onClick={() => void respond(current, "like")} aria-label={`Like ${current.display_name}`}>{busy ? "Saving" : "Like"}</button>
           </div>
-          <p className="discovery-hint">Drag the card, or use the buttons. Only approved photos are shown.</p>
+          <p className="discovery-hint">Drag the card, or use Pass and Like. Keyboard: Left to pass, Right to like, Enter for details. Only approved photos are requested.</p>
         </div>
       )}
 
       {detailsOpen && current && (
-        <div className="discovery-details" role="dialog" aria-modal="true" aria-labelledby="discovery-details-title">
+        <div className="discovery-details" role="dialog" aria-modal="true" aria-labelledby={detailsTitleId}>
           <div className="discovery-details-panel">
             <div className="discovery-details-heading">
-              <h2 id="discovery-details-title">{current.display_name}, {current.age}</h2>
-              <button type="button" className="member-action secondary" onClick={() => setDetailsOpen(false)}>Close</button>
+              <h2 id={detailsTitleId}>{current.display_name}, {current.age}</h2>
+              <button ref={detailsCloseRef} type="button" className="member-action secondary" onClick={() => { setDetailsOpen(false); restoreFocus(); }}>Close</button>
             </div>
             <p>{[current.city, current.country].filter(Boolean).join(", ") || "International member"}</p>
             {current.relationship_intention && <p><strong>Looking for:</strong> {current.relationship_intention}</p>}
@@ -301,22 +385,22 @@ export default function DiscoveryExperience() {
             </div>
             <div className="discovery-details-actions">
               <Link className="member-action" href={`/members/${encodeURIComponent(current.candidate_id)}`}>View full profile</Link>
-              <Link className="member-action secondary" href={`/report?member=${encodeURIComponent(current.candidate_id)}`}>Report</Link>
-              <button type="button" className="member-action secondary" onClick={() => void blockCurrent()} disabled={busy}>Block</button>
+              <Link className="member-action secondary" href={`/report?member=${encodeURIComponent(current.candidate_id)}`}>Report profile</Link>
+              <button type="button" className="member-action secondary" onClick={() => void blockCurrent()} disabled={busy}>Block member</button>
             </div>
           </div>
         </div>
       )}
 
       {matched && (
-        <div className="discovery-match" role="dialog" aria-modal="true" aria-labelledby="discovery-match-title">
+        <div className="discovery-match" role="dialog" aria-modal="true" aria-labelledby={matchTitleId}>
           <div className="discovery-match-panel">
             <p className="safety-eyebrow">Mutual like</p>
-            <h2 id="discovery-match-title">It's a match with {matched.display_name}</h2>
+            <h2 id={matchTitleId}>It's a match with {matched.display_name}</h2>
             <p>You both liked each other. Start a private conversation when you're ready.</p>
             <div className="discovery-details-actions">
               <Link className="member-action" href="/matches">Open matches</Link>
-              <button type="button" className="member-action secondary" onClick={() => setMatched(null)}>Keep discovering</button>
+              <button ref={matchCloseRef} type="button" className="member-action secondary" onClick={() => { setMatched(null); restoreFocus(); }}>Keep discovering</button>
             </div>
           </div>
         </div>

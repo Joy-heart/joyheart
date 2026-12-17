@@ -33,6 +33,8 @@ export const DEFAULT_DISCOVERY_FILTERS: DiscoveryFilters = {
   interest: "",
 };
 
+export const SWIPE_THRESHOLD_PX = 88;
+
 const INTENTION_OPTIONS = [
   "Long-term relationship",
   "Serious relationship",
@@ -46,24 +48,52 @@ export function intentionOptions() {
   return INTENTION_OPTIONS;
 }
 
-function normalize(value: string) {
-  return value.trim().toLowerCase();
+function normalize(value: unknown) {
+  return String(value ?? "").trim().toLowerCase();
+}
+
+function boundedAge(value: unknown, fallback: number) {
+  const number = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(number)) return fallback;
+  return Math.min(120, Math.max(18, Math.round(number)));
+}
+
+/** Coerce bad input so the panel cannot crash or widen server eligibility. */
+export function normalizeDiscoveryFilters(filters: Partial<DiscoveryFilters> | null | undefined): DiscoveryFilters {
+  return {
+    ageMin: boundedAge(filters?.ageMin, DEFAULT_DISCOVERY_FILTERS.ageMin),
+    ageMax: boundedAge(filters?.ageMax, DEFAULT_DISCOVERY_FILTERS.ageMax),
+    country: String(filters?.country ?? ""),
+    intention: String(filters?.intention ?? ""),
+    interest: String(filters?.interest ?? ""),
+  };
+}
+
+export function filtersAreReversed(filters: DiscoveryFilters) {
+  return filters.ageMin > filters.ageMax;
 }
 
 export function applyDiscoveryFilters(
-  candidates: DiscoveryCandidate[],
-  filters: DiscoveryFilters,
+  candidates: DiscoveryCandidate[] | null | undefined,
+  filters: DiscoveryFilters | null | undefined,
 ): DiscoveryCandidate[] {
-  const country = normalize(filters.country);
-  const intention = normalize(filters.intention);
-  const interest = normalize(filters.interest);
+  const list = Array.isArray(candidates) ? candidates : [];
+  const safe = normalizeDiscoveryFilters(filters);
+  if (safe.ageMin > safe.ageMax) return [];
 
-  return candidates.filter((candidate) => {
-    if (candidate.age < filters.ageMin || candidate.age > filters.ageMax) return false;
+  const country = normalize(safe.country);
+  const intention = normalize(safe.intention);
+  const interest = normalize(safe.interest);
+
+  return list.filter((candidate) => {
+    if (!candidate || typeof candidate.candidate_id !== "string" || !candidate.candidate_id) return false;
+    const age = Number(candidate.age);
+    if (!Number.isFinite(age) || age < safe.ageMin || age > safe.ageMax) return false;
     if (country && !normalize(candidate.country).includes(country)) return false;
-    if (intention && normalize(candidate.relationship_intention ?? "") !== intention) return false;
+    if (intention && normalize(candidate.relationship_intention) !== intention) return false;
     if (interest) {
-      const hit = (candidate.interests ?? []).some((item) => normalize(item).includes(interest));
+      const interests = Array.isArray(candidate.interests) ? candidate.interests : [];
+      const hit = interests.some((item) => typeof item === "string" && normalize(item).includes(interest));
       if (!hit) return false;
     }
     return true;
@@ -71,8 +101,9 @@ export function applyDiscoveryFilters(
 }
 
 /** Human reasons only. Never invents a scientific claim. */
-export function explainCompatibility(candidate: DiscoveryCandidate): string[] {
-  const reasons = (candidate.compatibility_reasons ?? []).filter(Boolean);
+export function explainCompatibility(candidate: DiscoveryCandidate | null | undefined): string[] {
+  if (!candidate) return [];
+  const reasons = (candidate.compatibility_reasons ?? []).filter((reason): reason is string => typeof reason === "string" && reason.length > 0);
   if (reasons.length) return reasons;
   const fallback: string[] = [];
   if (candidate.relationship_intention) {
@@ -85,9 +116,19 @@ export function explainCompatibility(candidate: DiscoveryCandidate): string[] {
 }
 
 export function filterSummary(filters: DiscoveryFilters): string {
-  const parts: string[] = [`${filters.ageMin}–${filters.ageMax}`];
-  if (filters.country.trim()) parts.push(filters.country.trim());
-  if (filters.intention) parts.push(filters.intention);
-  if (filters.interest.trim()) parts.push(`interest: ${filters.interest.trim()}`);
+  const safe = normalizeDiscoveryFilters(filters);
+  const parts: string[] = [`${safe.ageMin}–${safe.ageMax}`];
+  if (filtersAreReversed(safe)) parts.push("no overlap");
+  if (safe.country.trim()) parts.push(safe.country.trim());
+  if (safe.intention) parts.push(safe.intention);
+  if (safe.interest.trim()) parts.push(`interest: ${safe.interest.trim()}`);
   return parts.join(" · ");
+}
+
+/** Button-equivalent swipe decision. Small or non-finite movement does nothing. */
+export function decideSwipe(deltaX: number, threshold = SWIPE_THRESHOLD_PX): "like" | "pass" | null {
+  if (!Number.isFinite(deltaX) || !Number.isFinite(threshold) || threshold <= 0) return null;
+  if (deltaX >= threshold) return "like";
+  if (deltaX <= -threshold) return "pass";
+  return null;
 }
