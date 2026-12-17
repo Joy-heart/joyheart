@@ -1,0 +1,181 @@
+import type { LeadershipRole } from "@/app/lib/staff/staff-access";
+
+export type StaffConsoleLink = {
+  href: string;
+  label: string;
+  current: boolean;
+};
+
+export type StaffMetric = {
+  id: "photos" | "staff" | "status";
+  title: string;
+  value: string;
+  detail: string;
+  href: string | null;
+};
+
+export type StaffActivityItem = {
+  id: string;
+  text: string;
+  when: string;
+};
+
+export type StaffActivityView =
+  | { state: "hidden" }
+  | { state: "unavailable" }
+  | { state: "empty" }
+  | { state: "ready"; items: StaffActivityItem[] };
+
+export type StaffAuditRow = {
+  id: number | string;
+  actor_email: string | null;
+  target_email: string | null;
+  action: string;
+  previous_role: string | null;
+  new_role: string | null;
+  created_at: string;
+};
+
+const ROLE_LABELS: Record<string, string> = {
+  super_admin: "Super Admin",
+  admin: "Admin",
+  moderator: "Moderator",
+};
+
+export function staffConsoleNavigation(role: LeadershipRole): StaffConsoleLink[] {
+  const links: StaffConsoleLink[] = [
+    { href: "/staff/dashboard", label: "Dashboard", current: true },
+    { href: "/staff/photos", label: "Photo review", current: false },
+  ];
+  if (role === "super_admin") {
+    links.push({ href: "/staff/roles", label: "Staff roles", current: false });
+  }
+  return links;
+}
+
+export function staffDashboardMetrics(input: {
+  role: LeadershipRole;
+  pendingPhotos: { available: boolean; count: number | null };
+  staffDirectory: { available: boolean; active: number; inactive: number } | null;
+}): StaffMetric[] {
+  const metrics: StaffMetric[] = [photoMetric(input.pendingPhotos)];
+  if (input.role === "super_admin") metrics.push(staffMetric(input.staffDirectory));
+  metrics.push(statusMetric(input));
+  return metrics;
+}
+
+export function staffActivityView(
+  role: LeadershipRole,
+  audit: { available: boolean; entries: StaffAuditRow[] } | null,
+): StaffActivityView {
+  if (role !== "super_admin" || audit === null) return { state: "hidden" };
+  if (!audit.available) return { state: "unavailable" };
+  const items = audit.entries.slice(0, 5).map((entry) => ({
+    id: String(entry.id),
+    text: describeStaffAudit(entry),
+    when: formatStaffTimestamp(entry.created_at),
+  }));
+  if (items.length === 0) return { state: "empty" };
+  return { state: "ready", items };
+}
+
+export function describeStaffAudit(entry: StaffAuditRow) {
+  const actor = entry.actor_email || "A Super Admin";
+  const target = entry.target_email || "an account";
+  const nextRole = roleName(entry.new_role);
+  const previousRole = roleName(entry.previous_role);
+  switch (entry.action) {
+    case "appoint":
+      return `${actor} appointed ${target} as ${nextRole}.`;
+    case "change":
+      return `${actor} changed ${target} from ${previousRole} to ${nextRole}.`;
+    case "deactivate":
+      return `${actor} deactivated ${target}.`;
+    case "reactivate":
+      return `${actor} reactivated ${target}.`;
+    case "remove":
+      return `${actor} removed ${target} from staff.`;
+    default:
+      return `${actor} recorded ${entry.action || "a staff change"} for ${target}.`;
+  }
+}
+
+export function formatStaffTimestamp(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Unknown time";
+  return `${new Intl.DateTimeFormat("en-GB", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "UTC",
+  }).format(date)} UTC`;
+}
+
+function roleName(role: string | null) {
+  if (!role) return "no role";
+  return ROLE_LABELS[role] ?? role;
+}
+
+function photoMetric(pending: { available: boolean; count: number | null }): StaffMetric {
+  if (!pending.available || pending.count === null) {
+    return {
+      id: "photos",
+      title: "Pending photo reviews",
+      value: "—",
+      detail: "The photo queue could not be loaded.",
+      href: "/staff/photos",
+    };
+  }
+  const count = pending.count;
+  return {
+    id: "photos",
+    title: "Pending photo reviews",
+    value: String(count),
+    detail: count === 0
+      ? "No photos are waiting for review."
+      : count === 1
+        ? "One photo is waiting for review."
+        : `${count} photos are waiting for review.`,
+    href: "/staff/photos",
+  };
+}
+
+function staffMetric(directory: { available: boolean; active: number; inactive: number } | null): StaffMetric {
+  if (!directory?.available) {
+    return {
+      id: "staff",
+      title: "Staff management",
+      value: "—",
+      detail: "The staff directory could not be loaded.",
+      href: "/staff/roles",
+    };
+  }
+  const inactive = directory.inactive === 1 ? "1 inactive assignment." : `${directory.inactive} inactive assignments.`;
+  return {
+    id: "staff",
+    title: "Staff management",
+    value: String(directory.active),
+    detail: `${directory.active === 1 ? "1 active staff assignment." : `${directory.active} active staff assignments.`} ${inactive}`,
+    href: "/staff/roles",
+  };
+}
+
+function statusMetric(input: {
+  role: LeadershipRole;
+  pendingPhotos: { available: boolean };
+  staffDirectory: { available: boolean } | null;
+}): StaffMetric {
+  const checks = [
+    `Photo review queue: ${input.pendingPhotos.available ? "available" : "unavailable"}.`,
+  ];
+  if (input.role === "super_admin") {
+    checks.push(`Staff directory: ${input.staffDirectory?.available ? "available" : "unavailable"}.`);
+  }
+  const ready = checks.every((line) => line.includes(": available."));
+  return {
+    id: "status",
+    title: "System status",
+    value: ready ? "Checked" : "Limited",
+    detail: `${checks.join(" ")} This only reports data this page could read.`,
+    href: null,
+  };
+}
