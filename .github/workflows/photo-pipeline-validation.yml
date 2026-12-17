@@ -10,7 +10,7 @@ on:
       - ".github/workflows/photo-pipeline-validation.yml"
   pull_request:
     branches:
-      - phase-2/review-fixes
+      - main
     paths:
       - "supabase/migrations/**"
       - "supabase/tests/**"
@@ -57,7 +57,7 @@ jobs:
       - name: Apply Round 5B migration to PostgreSQL 17 test database
         run: |
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 \
-            -f supabase/migrations/20261110190000_joyheart_secure_photo_pipeline.sql
+            -f supabase/migrations/20261111042459_joyheart_secure_photo_pipeline.sql
 
       - name: Run photo lifecycle, RLS, Storage and delivery security assertions
         run: |
