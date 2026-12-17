@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createSupabaseServerClient } from "@/app/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/app/lib/supabase/admin";
+import { canonicalPhotoMime, isGenericPhotoMime } from "@/app/lib/photos/photo-mime";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -48,7 +49,7 @@ async function sha256Hex(bytes: ArrayBuffer) {
   return toHex(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)));
 }
 
-async function normalizeWithPhotoProcessor(input: ArrayBuffer, declaredMimeType: string): Promise<NormalizedPhoto> {
+async function normalizeWithPhotoProcessor(input: ArrayBuffer, declaredType: string): Promise<NormalizedPhoto> {
   const processorUrl = process.env.PHOTO_PROCESSOR_URL;
   const secret = process.env.PHOTO_PROCESSOR_SHARED_SECRET;
   if (!processorUrl || !secret || new TextEncoder().encode(secret).byteLength < 32) {
@@ -85,10 +86,18 @@ async function normalizeWithPhotoProcessor(input: ArrayBuffer, declaredMimeType:
       },
       body: input,
       signal: AbortSignal.timeout(PROCESSOR_TIMEOUT_MS),
-      redirect: "error",
+      // Workers reject redirect:"error" unless the fetch_redirect_error
+      // flag is on. It is not on for compatibility date 2026-11-08, so
+      // that mode throws before the processor is contacted and every
+      // upload fails while /health still returns ok. "manual" is allowed;
+      // redirects are rejected below and are never followed.
+      redirect: "manual",
     });
-  } catch {
-    throw new Error("Photo processing service is temporarily unavailable.");
+  } catch (error) {
+    throw new Error("Photo processing service is temporarily unavailable.", { cause: error });
+  }
+  if (response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400)) {
+    throw new Error("Photo processing service must not redirect.");
   }
   if (!response.ok) {
     // Do not forward internal processor details to a member or log request data.
@@ -105,15 +114,16 @@ async function normalizeWithPhotoProcessor(input: ArrayBuffer, declaredMimeType:
   }
 
   const bytes = await response.arrayBuffer();
-  const sourceMimeType = response.headers.get("x-photo-source-mime");
+  const sourceMimeType = canonicalPhotoMime(response.headers.get("x-photo-source-mime"));
+  const declaredMimeType = canonicalPhotoMime(declaredType);
   const width = Number(response.headers.get("x-photo-width"));
   const height = Number(response.headers.get("x-photo-height"));
   const sourceFileSizeBytes = Number(response.headers.get("x-photo-source-size"));
   const fileSizeBytes = Number(response.headers.get("x-photo-output-size"));
   const claimedSha256 = response.headers.get("x-photo-sha256")?.toLowerCase() ?? "";
   const allowedSourceTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
-  if (!allowedSourceTypes.has(sourceMimeType ?? "")
-      || (declaredMimeType && declaredMimeType !== sourceMimeType)
+  if (!allowedSourceTypes.has(sourceMimeType)
+      || (!isGenericPhotoMime(declaredMimeType) && declaredMimeType !== sourceMimeType)
       || !Number.isSafeInteger(width) || width < 1 || width > PHOTO_MAX_WIDTH
       || !Number.isSafeInteger(height) || height < 1 || height > PHOTO_MAX_HEIGHT
       || width * height > PHOTO_MAX_PIXELS
@@ -211,9 +221,10 @@ export async function POST(request: NextRequest) {
   try {
     validated = await normalizeWithPhotoProcessor(await file.arrayBuffer(), file.type);
   } catch (error) {
+    const cause = error instanceof Error && error.cause instanceof Error ? error.cause.message : "";
     console.error("[joyheart-photo-processing]", {
       errorName: error instanceof Error ? error.name : "UnknownError",
-      diagnostic: error instanceof Error ? error.message.slice(0, 240) : "Unknown processing failure",
+      diagnostic: `${error instanceof Error ? error.message : "Unknown processing failure"} ${cause}`.trim().slice(0, 240),
       sourceMimeType: file.type,
       sourceFileSizeBytes: file.size,
     });

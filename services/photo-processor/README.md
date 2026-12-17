@@ -46,4 +46,4 @@ Run tests with `npm test`.
 
 Build and deploy this service independently using the included Dockerfile. Configure the same high-entropy shared secret in the service and the website's server-side environment. Do not add the service URL or secret to client-side variables.
 
-The current website upload route is deliberately not changed by this service-only stage. After a real deployed service passes the JPEG, PNG, WebP, corrupt-file, oversized-file and authentication tests, a separate reviewed change can route processing through it. The existing authentication, profile permission checks, five-photo limit, moderation registration and private Supabase storage remain in the website route.
+The website route sends original photo bytes to `POST /v1/normalize`. That call must use `redirect: "manual"` and reject redirects. On the production Worker compatibility date, `redirect: "error"` throws before the processor is contacted, so every upload fails while `GET /health` still returns ok. Health does not exercise the signed normalize call.

@@ -42,6 +42,12 @@ jobs:
       - name: Test orphan cleanup selection
         run: npm run test:photo-cleanup
 
+      - name: Test photo MIME aliases
+        run: npm run test:photo-mime
+
+      - name: Test Worker photo fetch does not use the rejected redirect mode
+        run: npm run test:photo-upload-fetch
+
       - name: Test image decoders in the local Cloudflare Workers runtime
         run: npm run test:photo-worker-runtime
 
