@@ -19,7 +19,8 @@
     "build:vinext": "vite build",
     "start:vinext": "vite preview",
     "deploy:vinext": "vinext-cloudflare deploy",
-    "test:discovery-filters": "node --experimental-strip-types --test tests/discovery-filters.test.ts tests/discovery-dialog-focus.test.ts"
+    "test:discovery-filters": "node --experimental-strip-types --test tests/discovery-filters.test.ts tests/discovery-dialog-focus.test.ts",
+    "test:staff-dashboard": "node --experimental-strip-types --test tests/post-login-destination.test.ts tests/staff-responsive-layout.test.ts"
   },
   "dependencies": {
     "@jsquash/jpeg": "1.6.0",

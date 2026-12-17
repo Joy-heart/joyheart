@@ -61,6 +61,9 @@ begin
   if public.joyheart_is_active_super_admin() is true then
     raise exception 'Moderator was treated as a Super Admin';
   end if;
+  if public.joyheart_current_staff_role() is distinct from 'moderator' then
+    raise exception 'Moderator current role was not moderator';
+  end if;
   begin
     perform public.joyheart_manage_staff('change', 'super_admin', '22222222-2222-4222-8222-222222222222', null);
     raise exception 'Moderator changed a staff role';
@@ -80,6 +83,9 @@ do $$
 begin
   if public.joyheart_is_active_staff() is not true or public.joyheart_is_active_super_admin() is true then
     raise exception 'Admin staff check is wrong';
+  end if;
+  if public.joyheart_current_staff_role() is distinct from 'admin' then
+    raise exception 'Admin current role was not admin';
   end if;
   begin
     perform public.joyheart_manage_staff('appoint', 'super_admin', null, 'member@example.com');
@@ -200,6 +206,9 @@ set role authenticated;
 select set_config('request.jwt.claim.sub', '55555555-5555-4555-8555-555555555555', false);
 do $$
 begin
+  if public.joyheart_current_staff_role() is distinct from 'super_admin' then
+    raise exception 'Super Admin current role was not super_admin';
+  end if;
   begin
     perform public.joyheart_manage_staff('change', 'admin', '55555555-5555-4555-8555-555555555555', null);
     raise exception 'Last remaining Super Admin was demoted';
@@ -242,7 +251,7 @@ select set_config('request.jwt.claim.sub', '44444444-4444-4444-8444-444444444444
 set role authenticated;
 do $$
 begin
-  if public.joyheart_is_active_staff() is true then
+  if public.joyheart_is_active_staff() is true or public.joyheart_current_staff_role() is not null then
     raise exception 'Banned staff remained authorized for photo moderation';
   end if;
 end $$;
@@ -253,7 +262,7 @@ select set_config('request.jwt.claim.sub', '55555555-5555-4555-8555-555555555555
 set role authenticated;
 do $$
 begin
-  if public.joyheart_is_active_super_admin() is true or public.joyheart_is_active_staff() is true then
+  if public.joyheart_is_active_super_admin() is true or public.joyheart_is_active_staff() is true or public.joyheart_current_staff_role() is not null then
     raise exception 'Banned Super Admin remained authorized';
   end if;
   begin
@@ -277,6 +286,63 @@ begin
   begin
     perform * from public.joyheart_list_staff_roles();
     raise exception 'Anonymous role listed staff';
+  exception when insufficient_privilege then
+    null;
+  end;
+end $$;
+reset role;
+
+update public.staff_roles set is_active = false where user_id = '22222222-2222-4222-8222-222222222222';
+select set_config('request.jwt.claim.sub', '22222222-2222-4222-8222-222222222222', false);
+set role authenticated;
+do $$
+begin
+  if public.joyheart_current_staff_role() is not null then
+    raise exception 'Inactive admin retained a staff role';
+  end if;
+end $$;
+
+reset role;
+delete from public.staff_roles where user_id = '66666666-6666-4666-8666-666666666666';
+select set_config('request.jwt.claim.sub', '66666666-6666-4666-8666-666666666666', false);
+set role authenticated;
+do $$
+begin
+  if public.joyheart_current_staff_role() is not null then
+    raise exception 'Removed staff retained a staff role';
+  end if;
+end $$;
+
+reset role;
+insert into public.staff_roles (user_id, role, is_active)
+values ('77777777-7777-4777-8777-777777777777', 'admin', true)
+on conflict (user_id) do update set role = excluded.role, is_active = true;
+select set_config('request.jwt.claim.sub', '77777777-7777-4777-8777-777777777777', false);
+set role authenticated;
+do $$
+begin
+  if public.joyheart_current_staff_role() is not null then
+    raise exception 'Unverified account retained staff access';
+  end if;
+end $$;
+
+reset role;
+select set_config('request.jwt.claim.sub', '', false);
+set role authenticated;
+do $$
+begin
+  if public.joyheart_current_staff_role() is not null then
+    raise exception 'Unauthenticated caller received a staff role';
+  end if;
+end $$;
+
+reset role;
+set role anon;
+do $$
+begin
+  begin
+    perform public.joyheart_current_staff_role();
+    raise exception 'Anonymous role read the current staff role';
   exception when insufficient_privilege then
     null;
   end;
