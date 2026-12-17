@@ -2328,6 +2328,16 @@ body:has(.joyheart-notices .jh-consent) .auth-page,
 body:has(.joyheart-notices .pwa-install-banner) .auth-page {
   overflow: visible;
 }
+body:has(.joyheart-notices .jh-consent) .profile-setup-page,
+body:has(.joyheart-notices .pwa-install-banner) .profile-setup-page,
+body:has(.joyheart-notices .jh-consent) .profile-compatibility,
+body:has(.joyheart-notices .pwa-install-banner) .profile-compatibility {
+  padding-bottom: 300px;
+}
+.profile-save-button,
+#profile-review {
+  scroll-margin-bottom: 300px;
+}
 html:has(.joyheart-notices .jh-consent),
 html:has(.joyheart-notices .pwa-install-banner) {
   overflow-x: clip;
