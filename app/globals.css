@@ -1365,6 +1365,255 @@ a:focus-visible {
 .staff-admin-actions button:disabled { opacity: .5; cursor: wait; }
 .staff-dashboard-links { display: grid; gap: 10px; margin: 22px 0 0; padding: 0; list-style: none; }
 .staff-dashboard-links a { display: flex; align-items: center; min-height: 48px; padding: 12px 16px; border: 1px solid #eadde0; border-radius: 14px; background: white; color: #641d3b; font-weight: 750; }
+
+body:has(.staff-console) { background: #f6efe9; }
+body:has(.staff-console) .site-header,
+body:has(.staff-console) .site-footer { display: none; }
+.staff-console {
+  min-height: 100vh;
+  overflow-x: clip;
+  color: var(--joy-charcoal);
+  background:
+    radial-gradient(circle at 100% 0%, rgba(229, 189, 131, .34), transparent 28%),
+    linear-gradient(180deg, #fff8f4 0%, #f4ebe4 100%);
+}
+.staff-console-header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: "brand kicker account";
+  align-items: center;
+  gap: 12px 18px;
+  min-height: 76px;
+  padding: 14px 22px;
+  border-bottom: 1px solid rgba(100, 29, 59, .12);
+  background: rgba(255, 248, 244, .92);
+}
+.staff-console-brand {
+  grid-area: brand;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  color: var(--joy-burgundy);
+  font-size: 1.25rem;
+  font-weight: 800;
+  letter-spacing: -.04em;
+}
+.staff-console-brand img { width: 36px; height: 36px; }
+.staff-console-kicker {
+  grid-area: kicker;
+  margin: 0;
+  color: var(--joy-burgundy);
+  font: 500 1.05rem Georgia, "Times New Roman", serif;
+  letter-spacing: .01em;
+}
+.staff-console-account {
+  grid-area: account;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  min-width: 0;
+}
+.staff-console-account p { margin: 0; color: var(--joy-burgundy); font-size: .82rem; font-weight: 800; }
+.staff-console-signout {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid rgba(100, 29, 59, .18);
+  border-radius: 999px;
+  color: #fff;
+  background: var(--joy-burgundy);
+  font: inherit;
+  font-size: .82rem;
+  font-weight: 750;
+  cursor: pointer;
+}
+.staff-console-signout-error { margin: 0; color: #812b42; font-size: .75rem; }
+.staff-console-drawer { display: none; }
+.staff-console-body {
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+  align-items: start;
+  min-width: 0;
+}
+.staff-console-sidebar {
+  min-height: calc(100vh - 76px);
+  padding: 22px 16px;
+  border-right: 1px solid rgba(100, 29, 59, .1);
+}
+.staff-console-sidebar > p {
+  margin: 0 0 12px;
+  color: #8a5268;
+  font-size: .72rem;
+  font-weight: 800;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+.staff-console-sidebar nav,
+.staff-console-drawer nav { display: grid; gap: 6px; }
+.staff-console-sidebar a,
+.staff-console-drawer a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  color: var(--joy-charcoal);
+  font-weight: 700;
+}
+.staff-console-sidebar a[aria-current="page"],
+.staff-console-drawer a[aria-current="page"] {
+  color: var(--joy-burgundy);
+  background: rgba(217, 130, 145, .16);
+}
+.staff-console-main { min-width: 0; padding: 28px 28px 72px; }
+.staff-console-welcome p { margin: 0; color: var(--joy-muted); }
+.staff-console-welcome p:first-child {
+  color: #8a5268;
+  font-size: .74rem;
+  font-weight: 800;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+}
+.staff-console-welcome h1 {
+  margin: 8px 0 10px;
+  color: var(--joy-burgundy);
+  font: 500 clamp(2rem, 4vw, 3.4rem) Georgia, "Times New Roman", serif;
+  letter-spacing: -.04em;
+}
+.staff-console-welcome strong { color: var(--joy-charcoal); }
+.staff-console-email { max-width: 100%; margin-top: 6px !important; overflow-wrap: anywhere; }
+.staff-console-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 14px;
+  margin-top: 26px;
+}
+.staff-console-card,
+.staff-console-panel {
+  min-width: 0;
+  border: 1px solid rgba(100, 29, 59, .1);
+  border-top: 3px solid var(--joy-gold);
+  border-radius: 20px;
+  background: rgba(255, 253, 251, .94);
+  box-shadow: 0 16px 40px rgba(58, 25, 40, .06);
+}
+.staff-console-card {
+  display: grid;
+  gap: 8px;
+  padding: 18px;
+  color: inherit;
+}
+.staff-console-card span,
+.staff-console-panel h2 {
+  color: var(--joy-burgundy);
+  font-size: .78rem;
+  font-weight: 800;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+.staff-console-card strong {
+  color: var(--joy-charcoal);
+  font: 500 2.4rem Georgia, "Times New Roman", serif;
+  letter-spacing: -.04em;
+}
+.staff-console-card small,
+.staff-console-panel p,
+.staff-console-panel time { color: var(--joy-muted); font-size: .88rem; line-height: 1.55; }
+.staff-console-panel { margin-top: 16px; padding: 20px; }
+.staff-console-panel h2 { margin: 0 0 12px; font-family: Georgia, "Times New Roman", serif; font-size: 1.35rem; letter-spacing: 0; text-transform: none; }
+.staff-console-panel ol,
+.staff-console-panel ul { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.staff-console-panel li {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  padding-top: 10px;
+  border-top: 1px solid rgba(100, 29, 59, .08);
+}
+.staff-console-panel li:first-child { padding-top: 0; border-top: 0; }
+.staff-console-panel a { display: grid; gap: 4px; min-height: 44px; color: inherit; }
+.staff-console-panel a strong { color: var(--joy-burgundy); }
+.staff-console-panel a span,
+.staff-console-panel li span { overflow-wrap: anywhere; }
+
+@media (max-width: 900px) {
+  .staff-console-header {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "brand drawer"
+      "kicker kicker"
+      "account account";
+  }
+  .staff-console-drawer { display: block; grid-area: drawer; }
+  .staff-console-drawer summary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 12px;
+    border: 1px solid rgba(100, 29, 59, .16);
+    border-radius: 999px;
+    color: var(--joy-burgundy);
+    background: #fff;
+    font-weight: 800;
+    cursor: pointer;
+  }
+  .staff-console-drawer nav { margin-top: 8px; padding: 8px; border: 1px solid rgba(100, 29, 59, .1); border-radius: 16px; background: #fff; }
+  .staff-console-body { grid-template-columns: 1fr; }
+  .staff-console-sidebar { display: none; }
+  .staff-console-main { padding: 22px 16px 64px; }
+}
+@media (max-width: 430px) {
+  .staff-console-header { padding: 12px; }
+  .staff-console-brand span { font-size: 1.05rem; }
+  .staff-console-account { flex-wrap: wrap; }
+  .staff-console-kicker { font-size: .95rem; }
+}
+
+@media (prefers-color-scheme: dark) {
+  body:has(.staff-console) { background: #1a1418; }
+  .staff-console {
+    color-scheme: dark;
+    color: #fff8f4;
+    background:
+      radial-gradient(circle at 100% 0%, rgba(141, 48, 84, .48), transparent 32%),
+      linear-gradient(180deg, #241c22 0%, #1a1418 100%);
+  }
+  .staff-console-header,
+  .staff-console-sidebar,
+  .staff-console-drawer nav,
+  .staff-console-card,
+  .staff-console-panel {
+    background: #2a2329;
+    border-color: rgba(229, 189, 131, .28);
+    color: #fff8f4;
+  }
+  .staff-console-header { border-bottom-color: rgba(229, 189, 131, .22); }
+  .staff-console-brand,
+  .staff-console-kicker,
+  .staff-console-account p,
+  .staff-console-welcome h1,
+  .staff-console-sidebar a[aria-current="page"],
+  .staff-console-drawer a[aria-current="page"],
+  .staff-console-card span,
+  .staff-console-panel h2,
+  .staff-console-panel a strong { color: #f3c6d1; }
+  .staff-console-welcome p,
+  .staff-console-welcome strong,
+  .staff-console-card small,
+  .staff-console-panel p,
+  .staff-console-panel time,
+  .staff-console-sidebar a,
+  .staff-console-drawer a { color: #efe4e8; }
+  .staff-console-card strong { color: #fff8f4; }
+  .staff-console-drawer summary { color: #f3c6d1; background: #342b31; border-color: rgba(229, 189, 131, .28); }
+  .staff-console-signout { background: #8d3054; }
+  .staff-console-sidebar a[aria-current="page"],
+  .staff-console-drawer a[aria-current="page"] { background: rgba(141, 48, 84, .45); }
+}
+
 @media (max-width: 760px) {
   .staff-review-page { overflow-x: clip; }
   .staff-review-shell, .staff-admin-form { min-width: 0; max-width: 100%; }
