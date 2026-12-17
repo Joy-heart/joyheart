@@ -86,6 +86,29 @@ export async function saveMemberProfile(
   return { hadProfile, recoveredDuplicate, regionStored };
 }
 
+export function profileDetailsSavedNotice(input: {
+  hadProfile: boolean;
+  recoveredDuplicate: boolean;
+  regionStored: boolean;
+  publicationStatus: string;
+}) {
+  const regionNote = input.regionStored
+    ? ""
+    : " Region will be stored after the reviewed location migration is applied.";
+  const base = input.hadProfile && !input.recoveredDuplicate
+    ? `Changes saved. Your profile is still ${input.publicationStatus.replaceAll("_", " ")}. Saving does not publish it.`
+    : "Profile details saved. Next, add a photo. Nothing is published yet.";
+  return base + regionNote;
+}
+
+/** Shown when the reviewed SQL is not installed. Never treats that as a published profile. */
+export function describeReviewSubmitError(message: string) {
+  if (/could not find the function|schema cache/i.test(message)) {
+    return "Submission is not available until the reviewed profile migration is applied. Your details stay saved as a draft.";
+  }
+  return message || "We could not submit your profile.";
+}
+
 export function describeProfileSaveError(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error ?? "");
   if (/failed to fetch|network|load failed|timeout/i.test(message)) {

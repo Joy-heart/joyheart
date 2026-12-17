@@ -5,7 +5,7 @@ import { supabase } from "@/app/lib/supabase/client";
 import ProfilePhotoUpload from "@/app/components/profile/ProfilePhotoUpload";
 import { ISO_COUNTRIES } from "@/app/lib/locations/countries";
 import { regionsForCountry, validateRegion } from "@/app/lib/locations/regions";
-import { describeProfileSaveError, saveMemberProfile } from "@/app/lib/profile/profile-save";
+import { describeProfileSaveError, describeReviewSubmitError, profileDetailsSavedNotice, saveMemberProfile } from "@/app/lib/profile/profile-save";
 import { completionChecklist, countPhotos, nextProfileStep, type PhotoCounts } from "@/app/lib/profile/completion";
 import { readOwnAnswerKeys } from "@/app/lib/profile/own-answers";
 
@@ -202,12 +202,12 @@ export default function ProfileSetup({ initialProfile }: { initialProfile: Profi
 
       const saved = await saveMemberProfile(supabase, user.id, editableFields);
       setProfileSaved(true);
-      const regionNote = saved.regionStored
-        ? ""
-        : " Region will be stored after the reviewed location migration is applied.";
-      setNotice(saved.hadProfile && !saved.recoveredDuplicate
-        ? `Changes saved. Your profile is still ${savedStatus.replaceAll("_", " ")}. Saving does not publish it.${regionNote}`
-        : `Profile details saved. Next, add a photo. Nothing is published yet.${regionNote}`);
+      setNotice(profileDetailsSavedNotice({
+        hadProfile: saved.hadProfile,
+        recoveredDuplicate: saved.recoveredDuplicate,
+        regionStored: saved.regionStored,
+        publicationStatus: savedStatus,
+      }));
     } catch (error) {
       setFailed(true);
       setNotice(describeProfileSaveError(error));
@@ -243,12 +243,7 @@ export default function ProfileSetup({ initialProfile }: { initialProfile: Profi
         throw new Error("Complete the compatibility questions before submitting your profile for review.");
       }
       const { data, error } = await supabase.rpc("joyheart_submit_profile_for_review");
-      if (error) {
-        if (/could not find the function|schema cache/i.test(error.message)) {
-          throw new Error("Submission is not available until the reviewed profile migration is applied. Your details stay saved as a draft.");
-        }
-        throw error;
-      }
+      if (error) throw new Error(describeReviewSubmitError(error.message));
       const status = typeof data === "string" ? data : "pending_review";
       setSavedStatus(status);
       setNotice(status === "published"

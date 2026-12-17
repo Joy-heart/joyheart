@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
-import { describeProfileSaveError, saveMemberProfile, type EditableProfileFields } from "../app/lib/profile/profile-save.ts";
+import { describeProfileSaveError, describeReviewSubmitError, profileDetailsSavedNotice, saveMemberProfile, type EditableProfileFields } from "../app/lib/profile/profile-save.ts";
 import { completionChecklist, compatibilityComplete, countPhotos, nextProfileStep } from "../app/lib/profile/completion.ts";
 import { discoveryEmptyCopy } from "../app/lib/discovery/empty-state.ts";
 import { applyDiscoveryFilters, DEFAULT_DISCOVERY_FILTERS, type DiscoveryCandidate } from "../app/lib/discovery/filters.ts";
@@ -545,5 +545,36 @@ test("a successful compatibility save leads to review and does not publish", () 
   ], DEFAULT_DISCOVERY_FILTERS);
   assert.equal(worldwide.length, 2);
 });
+
+test("profile journey reaches review without publishing, and a missing migration stays a draft", () => {
+  assert.match(profileDetailsSavedNotice({
+    hadProfile: false, recoveredDuplicate: false, regionStored: true, publicationStatus: "draft",
+  }), /Next, add a photo/);
+  assert.match(profileDetailsSavedNotice({
+    hadProfile: false, recoveredDuplicate: false, regionStored: false, publicationStatus: "draft",
+  }), /location migration is applied/);
+  assert.equal(nextProfileStep({
+    detailsSaved: true, publicationStatus: "draft", photos: countPhotos([]), answeredQuestionKeys: [], discoveryLaunchOpen: false,
+  }).id, "upload-photo");
+  assert.equal(nextProfileStep({
+    detailsSaved: true, publicationStatus: "draft", photos: countPhotos(["pending"]), answeredQuestionKeys: [], discoveryLaunchOpen: false,
+  }).id, "compatibility");
+  const review = nextProfileStep({
+    detailsSaved: true, publicationStatus: "draft", photos: countPhotos(["pending"]), answeredQuestionKeys: answerKeys, discoveryLaunchOpen: false,
+  });
+  assert.equal(review.id, "submit-review");
+  const decision = reviewSubmissionDecision({
+    actorId, profileUserId: actorId, publicationStatus: "draft", displayName: "Amina", country: "KE",
+    gender: "Woman", seeking: "Men", relationshipIntention: "Serious relationship", age: 29,
+    dateOfBirth: "1997-04-02", photoStatuses: ["pending"], answerKeys, today: "2026-12-17",
+  });
+  assert.deepEqual(decision, { ok: true, status: "pending_review", changed: true });
+  assert.match(describeReviewSubmitError("Could not find the function public.joyheart_submit_profile_for_review in the schema cache"), /stay saved as a draft/);
+  assert.doesNotMatch(describeReviewSubmitError("Could not find the function"), /published/i);
+  const closed = canDiscoverPair(member(), member({ id: otherId, gender: "Man", seeking: "Women" }), { ...open, launchOpen: false });
+  assert.equal(closed, false);
+  assert.equal(canDiscoverPair(member(), member({ id: otherId, gender: "Man", seeking: "Women", approvedPhoto: false }), open), false);
+});
+
 
 
