@@ -76,6 +76,25 @@ create table public.profile_matches (
   unique (member_low, member_high)
 );
 
+create table public.staff_roles (
+  user_id uuid primary key,
+  role text not null,
+  is_active boolean not null default true
+);
+revoke all on table public.staff_roles from public, anon, authenticated;
+
+create function private.joyheart_account_can_hold_staff(p_user uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (
+    select 1 from auth.users account
+    where account.id = p_user
+      and account.email_confirmed_at is not null
+      and account.deleted_at is null
+      and (account.banned_until is null or account.banned_until <= pg_catalog.now())
+  );
+$$;
+revoke all on function private.joyheart_account_can_hold_staff(uuid) from public, anon, authenticated;
+
 create function private.joyheart_is_match_eligible(p_user_id uuid) returns boolean
 language sql stable security definer set search_path = '' as $$
   select exists (

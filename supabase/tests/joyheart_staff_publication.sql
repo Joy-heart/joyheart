@@ -216,16 +216,29 @@ set role authenticated;
 select set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', false);
 do $$
 begin
-  update public.profiles set publication_status = 'published' where user_id = auth.uid();
+  update public.profiles set publication_status = 'paused' where user_id = auth.uid();
   if found then
     raise exception 'a member changed publication_status directly';
   end if;
 exception when insufficient_privilege then null;
 end $$;
 reset role;
-
 do $$
 begin
+  if (select publication_status from public.profiles where user_id = '11111111-1111-4111-8111-111111111111')
+     is distinct from 'published' then
+    raise exception 'a member update changed the published profile';
+  end if;
+end $$;
+
+do $$
+declare
+  v_queue text := pg_get_function_result('public.joyheart_list_profiles_pending_publication()'::regprocedure);
+begin
+  if v_queue ~* 'email|date_of_birth|storage_path|banned_until|deleted_at|reviewer'
+     or v_queue ~ '(^|[^A-Za-z_])answers([^A-Za-z_]|$)' then
+    raise exception 'publication queue exposes private data: %', v_queue;
+  end if;
   if has_table_privilege('authenticated', 'public.profile_publication_reviews', 'SELECT')
      or has_table_privilege('anon', 'public.profile_publication_reviews', 'SELECT') then
     raise exception 'members can read the publication audit';
