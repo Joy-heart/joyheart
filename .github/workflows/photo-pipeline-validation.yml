@@ -10,7 +10,7 @@ on:
       - ".github/workflows/photo-pipeline-validation.yml"
   pull_request:
     branches:
-      - phase-2/review-fixes
+      - main
     paths:
       - "supabase/migrations/**"
       - "supabase/tests/**"
