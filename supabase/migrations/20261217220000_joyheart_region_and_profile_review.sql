@@ -447,15 +447,22 @@ language sql
 stable
 security definer
 set search_path = ''
-as $
+as $$
   select case
     when p_value is null or btrim(p_value) = '' then null
     else coalesce(
       (select country.code from private.joyheart_iso_countries country where country.code = upper(btrim(p_value))),
+      case lower(btrim(p_value))
+        when 'united kingdom' then 'GB'
+        when 'uk' then 'GB'
+        when 'united states' then 'US'
+        when 'usa' then 'US'
+        else null
+      end,
       (select country.code from private.joyheart_iso_countries country where lower(country.name) = lower(btrim(p_value)) limit 1)
     )
   end;
-$;
+$$;
 alter function private.joyheart_country_code(text) owner to postgres;
 revoke all on function private.joyheart_country_code(text) from public, anon, authenticated;
 
@@ -469,7 +476,7 @@ language sql
 stable
 security definer
 set search_path = ''
-as $
+as $$
  select private.joyheart_discovery_is_open()
  and p_actor is not null and p_candidate is not null and p_actor <> p_candidate
  and private.joyheart_is_match_eligible(p_actor)
@@ -502,7 +509,7 @@ as $
    and not exists (select 1 from public.profile_interactions i where i.actor_id = p_candidate and i.target_id = p_actor and i.action = 'pass')
    and not exists (select 1 from public.profile_matches m where m.member_low = least(p_actor, p_candidate) and m.member_high = greatest(p_actor, p_candidate))
  );
-$;
+$$;
 alter function private.joyheart_can_discover_pair(uuid, uuid) owner to postgres;
 revoke all on function private.joyheart_can_discover_pair(uuid, uuid) from public, anon, authenticated;
 

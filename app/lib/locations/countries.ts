@@ -258,6 +258,12 @@ export const ISO_COUNTRIES = [
 export type CountryCode = (typeof ISO_COUNTRIES)[number][0];
 
 const BY_CODE = new Map<string, string>(ISO_COUNTRIES);
+const COUNTRY_ALIASES = new Map<string, string>([
+  ["united kingdom", "GB"],
+  ["uk", "GB"],
+  ["united states", "US"],
+  ["usa", "US"],
+]);
 
 export function countryName(code: string | null | undefined) {
   const key = String(code ?? "").trim().toUpperCase();
@@ -273,6 +279,8 @@ export function countryCodeFromInput(value: string | null | undefined): string |
   const trimmed = String(value ?? "").trim();
   if (!trimmed) return null;
   if (trimmed.length === 2 && BY_CODE.has(trimmed.toUpperCase())) return trimmed.toUpperCase();
+  const alias = COUNTRY_ALIASES.get(trimmed.toLowerCase());
+  if (alias) return alias;
   const lower = trimmed.toLowerCase();
   for (const [code, name] of ISO_COUNTRIES) {
     if (name.toLowerCase() === lower) return code;
