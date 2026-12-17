@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 import { describeProfileSaveError, describeReviewSubmitError, profileDetailsSavedNotice, saveMemberProfile, type EditableProfileFields } from "../app/lib/profile/profile-save.ts";
-import { completionChecklist, compatibilityComplete, countPhotos, nextProfileStep } from "../app/lib/profile/completion.ts";
+import { completionChecklist, compatibilityComplete, countPhotos, nextProfileStep, onboardingDestination } from "../app/lib/profile/completion.ts";
 import { discoveryEmptyCopy } from "../app/lib/discovery/empty-state.ts";
 import { applyDiscoveryFilters, DEFAULT_DISCOVERY_FILTERS, type DiscoveryCandidate } from "../app/lib/discovery/filters.ts";
 import { canDiscoverPair, memberEligible, mutualLikeCreatesMatch, type MemberFixture, type PairContext } from "../app/lib/discovery/matching-rules.ts";
@@ -111,6 +111,7 @@ test("missing region column is retried without region", async () => {
 
 test("permission, birth date and network failures stay understandable", () => {
   assert.match(describeProfileSaveError(new Error("permission denied for table profiles")), /permission/i);
+  assert.match(describeProfileSaveError({ message: "permission denied for table profiles" }), /permission/i);
   assert.match(describeProfileSaveError(new Error("JOYHEART_PRIVATE_BIRTH_DATE_REQUIRED")), /date of birth/i);
   assert.match(describeProfileSaveError(new Error("Failed to fetch")), /interrupted/i);
 });
@@ -138,6 +139,45 @@ test("next step stays on the profile until photos, compatibility and review are 
     answeredQuestionKeys: ["communication", "weekend", "conflict", "values", "affection", "pace"],
   }).id, "awaiting-publication");
   assert.equal(compatibilityComplete(["communication"]), false);
+});
+
+test("onboarding moves only to the next unfinished step and leaves a complete profile in place", () => {
+  const base = {
+    detailsSaved: true,
+    publicationStatus: "draft" as const,
+    photos: countPhotos([]),
+    answeredQuestionKeys: [],
+    discoveryLaunchOpen: false,
+  };
+  assert.equal(onboardingDestination(nextProfileStep(base)), "#profile-photos");
+  assert.equal(onboardingDestination(nextProfileStep({
+    ...base,
+    photos: countPhotos(["pending"]),
+  })), "#profile-compatibility");
+  assert.equal(onboardingDestination(nextProfileStep({
+    ...base,
+    photos: countPhotos(["pending"]),
+    answeredQuestionKeys: ["communication", "weekend", "conflict", "values", "affection", "pace"],
+  })), "#profile-review");
+  assert.equal(onboardingDestination(nextProfileStep({
+    ...base,
+    answeredQuestionKeys: ["communication", "weekend", "conflict", "values", "affection", "pace"],
+  })), "#profile-photos");
+  const complete = nextProfileStep({
+    detailsSaved: true,
+    publicationStatus: "published",
+    photos: countPhotos(["approved"]),
+    answeredQuestionKeys: ["communication", "weekend", "conflict", "values", "affection", "pace"],
+    discoveryLaunchOpen: true,
+  });
+  assert.equal(complete.id, "discover");
+  assert.equal(onboardingDestination(complete), null);
+  assert.equal(onboardingDestination(nextProfileStep({
+    ...base,
+    publicationStatus: "pending_review",
+    photos: countPhotos(["approved"]),
+    answeredQuestionKeys: ["communication", "weekend", "conflict", "values", "affection", "pace"],
+  })), null);
 });
 
 test("published members without an approved photo are not sent into discovery as eligible", () => {

@@ -113,7 +113,11 @@ export function describeReviewSubmitError(message: string) {
 }
 
 export function describeProfileSaveError(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error ?? "");
+  const message = error instanceof Error
+    ? error.message
+    : error && typeof error === "object" && "message" in error && typeof error.message === "string"
+      ? error.message
+      : String(error ?? "");
   if (/failed to fetch|network|load failed|timeout/i.test(message)) {
     return "The connection was interrupted. Your profile was not confirmed as saved. Please try again.";
   }

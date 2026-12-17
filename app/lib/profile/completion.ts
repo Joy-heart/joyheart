@@ -186,6 +186,27 @@ export function nextProfileStep(input: CompletionInput): NextStep {
   };
 }
 
+/** Move only while a required onboarding step is still unfinished. A completed profile stays where it is. */
+export function onboardingDestination(step: NextStep): string | null {
+  switch (step.id) {
+    case "upload-photo":
+    case "compatibility":
+    case "compatibility-unknown":
+    case "photos-unknown":
+    case "submit-review":
+    case "awaiting-photo-review":
+      return step.href;
+    default:
+      return null;
+  }
+}
+
+export function moveToProfileStep(href: string | null) {
+  if (!href || !href.startsWith("#") || typeof document === "undefined") return;
+  document.getElementById(href.slice(1))?.scrollIntoView({ block: "start" });
+  if (window.location.hash !== href) window.history.replaceState(null, "", href);
+}
+
 export function completionChecklist(input: CompletionInput) {
   const photos = input.photos;
   return [

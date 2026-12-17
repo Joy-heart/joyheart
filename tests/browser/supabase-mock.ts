@@ -85,20 +85,17 @@ function from(table: string) {
         return { data: { user_id: db.profile.user_id }, error: null };
       }
       if (query.op === "insert") {
-        db.profile = { ...query.values, publication_status: "draft" };
-        if (!db.photos.length) {
-          db.photos = [{
-            user_id: MEMBER_ID,
-            id: "photo-1",
-            storage_path: "own/photo",
-            mime_type: "image/jpeg",
-            file_size_bytes: 1200,
-            moderation_status: "pending",
-            created_at: "2026-12-17T00:00:00.000Z",
-          }];
+        if (new URLSearchParams(window.location.search).get("failProfile") === "1") {
+          writeDb(db);
+          return { data: null, error: { message: "permission denied" } };
         }
+        db.profile = { ...query.values, publication_status: "draft" };
         writeDb(db);
         return { data: null, error: null };
+      }
+      if (query.op === "update" && new URLSearchParams(window.location.search).get("failProfile") === "1") {
+        writeDb(db);
+        return { data: null, error: { message: "permission denied" } };
       }
       db.profile = { ...(db.profile ?? {}), ...query.values, publication_status: db.profile?.publication_status ?? "draft" };
       writeDb(db);
@@ -213,3 +210,29 @@ if (discoveryView() && !readDb().profile) {
 }
 
 writeDb(readDb());
+
+const nativeFetch = window.fetch.bind(window);
+window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+  const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+  if (url.includes("/api/profile-photos") && (init?.method || "GET").toUpperCase() === "POST") {
+    if (new URLSearchParams(window.location.search).get("failUpload") === "1") {
+      return new Response(JSON.stringify({ error: "The photo could not be uploaded." }), {
+        status: 400,
+        headers: { "content-type": "application/json" },
+      });
+    }
+    const db = readDb();
+    db.photos.push({
+      user_id: MEMBER_ID,
+      id: `photo-${db.photos.length + 1}`,
+      storage_path: "own/uploaded.webp",
+      mime_type: "image/webp",
+      file_size_bytes: 2048,
+      moderation_status: "pending",
+      created_at: "2026-12-17T00:00:00.000Z",
+    });
+    writeDb(db);
+    return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "content-type": "application/json" } });
+  }
+  return nativeFetch(input, init);
+};

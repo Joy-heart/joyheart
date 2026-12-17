@@ -6,7 +6,7 @@ import ProfilePhotoUpload from "@/app/components/profile/ProfilePhotoUpload";
 import { ISO_COUNTRIES } from "@/app/lib/locations/countries";
 import { regionsForCountry, validateRegion } from "@/app/lib/locations/regions";
 import { describeProfileSaveError, describeReviewSubmitError, profileDetailsSavedNotice, saveMemberProfile } from "@/app/lib/profile/profile-save";
-import { completionChecklist, countPhotos, nextProfileStep, type PhotoCounts } from "@/app/lib/profile/completion";
+import { completionChecklist, countPhotos, moveToProfileStep, nextProfileStep, onboardingDestination, type PhotoCounts } from "@/app/lib/profile/completion";
 import { readOwnAnswerKeys } from "@/app/lib/profile/own-answers";
 
 type Profile = {
@@ -57,9 +57,11 @@ export default function ProfileSetup({ initialProfile }: { initialProfile: Profi
   const [savedStatus, setSavedStatus] = useState(initialProfile?.publication_status ?? "draft");
   const [profileSaved, setProfileSaved] = useState(Boolean(initialProfile));
   const [photos, setPhotos] = useState<PhotoCounts>(countPhotos([]));
+  const [photosKnown, setPhotosKnown] = useState(!initialProfile);
   const [answerKeys, setAnswerKeys] = useState<string[]>([]);
   const [answersKnown, setAnswersKnown] = useState(true);
   const [launchOpen, setLaunchOpen] = useState<boolean | null>(null);
+  const [journeyHref, setJourneyHref] = useState<string | null>(null);
   const noticeRef = useRef<HTMLParagraphElement | null>(null);
 
   const regionOptions = useMemo(() => regionsForCountry(countryCode), [countryCode]);
@@ -74,6 +76,7 @@ export default function ProfileSetup({ initialProfile }: { initialProfile: Profi
     answeredQuestionKeys: answerKeys,
     discoveryLaunchOpen: launchOpen,
     compatibilityKnown: answersKnown,
+    photosKnown,
   });
   const checklist = completionChecklist({
     detailsSaved: profileSaved,
@@ -82,12 +85,17 @@ export default function ProfileSetup({ initialProfile }: { initialProfile: Profi
     answeredQuestionKeys: answerKeys,
     discoveryLaunchOpen: launchOpen,
     compatibilityKnown: answersKnown,
+    photosKnown,
   });
+  const remaining = checklist.filter((item) => !item.done);
 
   useEffect(() => {
-    if (!notice) return;
-    noticeRef.current?.scrollIntoView({ block: "center" });
-  }, [notice]);
+    if (journeyHref && !failed) {
+      moveToProfileStep(journeyHref);
+      return;
+    }
+    if (notice && failed) noticeRef.current?.scrollIntoView({ block: "center" });
+  }, [journeyHref, notice, failed]);
 
   useEffect(() => {
     if (!supabase || !profileSaved) return;
@@ -143,9 +151,11 @@ export default function ProfileSetup({ initialProfile }: { initialProfile: Profi
     event.preventDefault();
     setNotice("");
     setFailed(false);
+    setJourneyHref(null);
 
     if (!supabase) {
       setFailed(true);
+      setJourneyHref(null);
       setNotice("Profile saving is temporarily unavailable. Please try again later.");
       return;
     }
@@ -201,7 +211,18 @@ export default function ProfileSetup({ initialProfile }: { initialProfile: Profi
       };
 
       const saved = await saveMemberProfile(supabase, user.id, editableFields);
+      const next = nextProfileStep({
+        detailsSaved: true,
+        publicationStatus: savedStatus,
+        photos,
+        answeredQuestionKeys: answersKnown ? answerKeys : [],
+        discoveryLaunchOpen: launchOpen,
+        compatibilityKnown: answersKnown,
+        photosKnown,
+      });
       setProfileSaved(true);
+      setFailed(false);
+      setJourneyHref(photosKnown ? onboardingDestination(next) : null);
       setNotice(profileDetailsSavedNotice({
         hadProfile: saved.hadProfile,
         recoveredDuplicate: saved.recoveredDuplicate,
@@ -210,6 +231,7 @@ export default function ProfileSetup({ initialProfile }: { initialProfile: Profi
       }));
     } catch (error) {
       setFailed(true);
+      setJourneyHref(null);
       setNotice(describeProfileSaveError(error));
     } finally {
       setBusy(false);
@@ -361,7 +383,25 @@ export default function ProfileSetup({ initialProfile }: { initialProfile: Profi
           </div>
 
           <div id="profile-photos">
-            <ProfilePhotoUpload profileReady={profileSaved} onCounts={setPhotos} />
+            <ProfilePhotoUpload
+              profileReady={profileSaved}
+              onCounts={(counts) => {
+                setPhotos(counts);
+                setPhotosKnown(true);
+              }}
+              onUploaded={(counts) => {
+                const next = nextProfileStep({
+                  detailsSaved: true,
+                  publicationStatus: savedStatus,
+                  photos: counts,
+                  answeredQuestionKeys: answersKnown ? answerKeys : [],
+                  discoveryLaunchOpen: launchOpen,
+                  compatibilityKnown: answersKnown,
+                  photosKnown: true,
+                });
+                setJourneyHref(onboardingDestination(next));
+              }}
+            />
           </div>
 
           {notice && <p ref={noticeRef} className={failed ? "profile-form-notice error" : "profile-form-notice success"} role="status">{notice}</p>}
@@ -373,6 +413,7 @@ export default function ProfileSetup({ initialProfile }: { initialProfile: Profi
             <div>
               <strong>{step.title}</strong>
               <p>{step.message}</p>
+              {remaining.length > 0 ? <p>Still to finish: {remaining.map((item) => item.label).join(", ")}.</p> : <p>Every required step on this page is complete. Saving changes does not publish your profile.</p>}
               <ul>
                 {checklist.map((item) => <li key={item.id}>{item.done ? "Done" : "Not yet"} — {item.label}{item.note ? ` (${item.note})` : ""}</li>)}
               </ul>

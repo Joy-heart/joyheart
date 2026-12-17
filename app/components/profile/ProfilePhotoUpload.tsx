@@ -23,7 +23,11 @@ function formatSize(bytes: number) {
   return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-export default function ProfilePhotoUpload({ profileReady, onCounts }: { profileReady: boolean; onCounts?: (counts: PhotoCounts) => void }) {
+export default function ProfilePhotoUpload({ profileReady, onCounts, onUploaded }: {
+  profileReady: boolean;
+  onCounts?: (counts: PhotoCounts) => void;
+  onUploaded?: (counts: PhotoCounts) => void;
+}) {
   const [photos, setPhotos] = useState<PhotoPreview[]>([]);
   const [loading, setLoading] = useState(profileReady);
   const [busy, setBusy] = useState(false);
@@ -46,10 +50,13 @@ export default function ProfilePhotoUpload({ profileReady, onCounts }: { profile
         return { ...photo, previewUrl: signedError ? null : signed?.signedUrl ?? null };
       }));
       setPhotos(previews);
-      onCounts?.(countPhotos(rows.map((photo) => photo.moderation_status)));
+      const counts = countPhotos(rows.map((photo) => photo.moderation_status));
+      onCounts?.(counts);
+      return counts;
     } catch {
       setFailed(true);
       setNotice("We could not load your private photo previews. Please refresh and try again.");
+      return undefined;
     } finally { setLoading(false); }
   }, [profileReady, onCounts]);
 
@@ -76,8 +83,11 @@ export default function ProfilePhotoUpload({ profileReady, onCounts }: { profile
       const response = await fetch("/api/profile-photos", { method: "POST", body, credentials: "same-origin" });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || "The photo could not be uploaded.");
-      setNotice("Your photo was securely processed and uploaded privately. It is waiting for JoyHeart's safety review.");
-      await refresh();
+      const counts = await refresh();
+      if (!counts) return;
+      setFailed(false);
+      setNotice("Your photo was securely processed and uploaded privately. It is waiting for JoyHeart's safety review and is not published.");
+      onUploaded?.(counts);
     } catch (error) {
       setFailed(true);
       setNotice(error instanceof Error && error.message ? error.message : "We could not upload that photo. Please try again.");

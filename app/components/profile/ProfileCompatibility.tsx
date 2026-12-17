@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/app/lib/supabase/client";
-import { nextProfileStep, countPhotos } from "@/app/lib/profile/completion";
+import { nextProfileStep, countPhotos, moveToProfileStep, onboardingDestination } from "@/app/lib/profile/completion";
 import { allCompatibilityQuestionsAnswered, readOwnAnswerKeys } from "@/app/lib/profile/own-answers";
 import { displayCountryPreference, normalizeCountryPreferences } from "@/app/lib/locations/countries";
 
@@ -27,16 +27,6 @@ const questions = [
 
 function splitList(value: string, limit: number) {
   return [...new Set(value.split(",").map((part) => part.trim()).filter(Boolean))].slice(0, limit);
-}
-
-function goToNextStep(href: string | null) {
-  if (!href || typeof document === "undefined") return;
-  if (href.startsWith("#")) {
-    document.getElementById(href.slice(1))?.scrollIntoView({ block: "start" });
-    if (window.location.hash !== href) window.history.replaceState(null, "", href);
-    return;
-  }
-  window.location.assign(href);
 }
 
 function validateAnswers(value: Record<string, string>) {
@@ -118,7 +108,7 @@ export default function ProfileCompatibility() {
   useEffect(() => {
     if (!notice) return;
     if (nextHref && !error) {
-      goToNextStep(nextHref);
+      moveToProfileStep(nextHref);
       return;
     }
     noticeRef.current?.scrollIntoView({ block: "center" });
@@ -198,7 +188,7 @@ export default function ProfileCompatibility() {
         photosKnown: !photoRows.error,
       });
       window.dispatchEvent(new Event("joyheart-own-answers-saved"));
-      setNextHref(step.href);
+      setNextHref(onboardingDestination(step));
       setNotice(`Saved privately to your account. ${step.message}`);
     } catch (e) {
       setError(true);
@@ -211,7 +201,7 @@ export default function ProfileCompatibility() {
       <header className="profile-compatibility-heading">
         <p className="profile-setup-eyebrow">Your compatibility</p>
         <h2>Help us understand what feels right to you.</h2>
-        <p>These answers help guide better matches. Your detailed answers and filters are private to your account.</p>
+        <p>These answers help guide better matches. Your detailed answers and filters are private to your account. Answer all six questions, then save. Saving does not submit or publish your profile.</p>
       </header>
       {loading ? <p className="profile-field-hint" role="status">Loading your private settings…</p> : error && notice ? (
         <div className="profile-form-notice error" role="alert">

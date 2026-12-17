@@ -91,6 +91,24 @@ async function answerAll(page: Page) {
   }
 }
 
+async function fillProfile(page: Page) {
+  await page.locator("#profile-display-name").fill("Amina");
+  await page.locator("#profile-country").selectOption("KE");
+  await page.locator("#profile-region").selectOption("Kisii");
+  await page.locator("#profile-city").fill("Kisii");
+  await page.locator("#profile-gender").selectOption("Woman");
+  await page.locator("#profile-seeking").selectOption("Men");
+  await page.getByRole("radio", { name: "Serious relationship", exact: true }).check();
+}
+
+async function choosePhoto(page: Page) {
+  await page.locator("#profile-photos input[type=file]").setInputFiles({
+    name: "amina.jpg",
+    mimeType: "image/jpeg",
+    buffer: Buffer.from([0xff, 0xd8, 0xff, 0xd9]),
+  });
+}
+
 test("rendered profile components save, fail, refresh, and move to review", async () => {
   await bundle();
   const { server, port } = await startServer();
@@ -103,21 +121,33 @@ test("rendered profile components save, fail, refresh, and move to review", asyn
       if (!url.startsWith(`http://127.0.0.1:${port}`) && !url.startsWith("data:")) leaked.push(url);
     });
     await success.goto(`http://127.0.0.1:${port}/?view=profile`, { waitUntil: "networkidle" });
-    await success.locator("#profile-display-name").fill("Amina");
-    await success.locator("#profile-country").selectOption("KE");
-    await success.locator("#profile-region").selectOption("Kisii");
-    await success.locator("#profile-city").fill("Kisii");
-    await success.locator("#profile-gender").selectOption("Woman");
-    await success.locator("#profile-seeking").selectOption("Men");
-    await success.getByRole("radio", { name: "Serious relationship", exact: true }).check();
+    await fillProfile(success);
     await success.getByRole("button", { name: "Save profile details" }).click();
     await success.getByText("Next, add a photo.").waitFor();
+    await success.waitForFunction(() => window.location.hash === "#profile-photos");
+    assert.match(await success.locator("#profile-review").innerText(), /Not yet — Photo uploaded/);
+    assert.match(await success.locator("#profile-review").innerText(), /Not yet — Compatibility completed/);
+    assert.doesNotMatch(await success.locator("#profile-review").innerText(), /Done — Profile published/);
+
+    await success.reload({ waitUntil: "networkidle" });
+    await success.getByText("Not yet — Photo uploaded").waitFor();
+    assert.notEqual(new URL(success.url()).hash, "#profile-compatibility");
+    assert.notEqual(new URL(success.url()).hash, "#profile-review");
+
+    await choosePhoto(success);
+    await success.getByText("waiting for JoyHeart's safety review").waitFor();
+    await success.waitForFunction(() => window.location.hash === "#profile-compatibility");
+    await success.getByText("Answer all six questions, then save.").waitFor();
+    assert.notEqual(new URL(success.url()).hash, "#profile-review");
+
     await answerAll(success);
     await success.getByRole("button", { name: "Save compatibility settings" }).click();
     await success.getByText("Saved privately to your account.").waitFor();
-    assert.equal(new URL(success.url()).hash, "#profile-review");
+    await success.waitForFunction(() => window.location.hash === "#profile-review");
     await success.getByRole("region", { name: "Profile completion" }).getByText("Submit your profile for review").waitFor();
     assert.match(await success.locator("#profile-review").innerText(), /does not publish/i);
+    const stored = await success.evaluate(() => JSON.parse(sessionStorage.getItem("joyheart-mock-db-v1") || "{}"));
+    assert.equal(stored.profile.publication_status, "draft");
 
     await success.reload({ waitUntil: "networkidle" });
     for (const answer of [
@@ -131,8 +161,30 @@ test("rendered profile components save, fail, refresh, and move to review", asyn
       assert.equal(await success.getByRole("radio", { name: answer, exact: true }).isChecked(), true, `${answer} was lost on refresh`);
     }
     assert.match(await success.locator("#profile-review").innerText(), /Done — Compatibility completed/);
+    assert.match(await success.locator("#profile-review").innerText(), /Not yet — Profile published/);
+    assert.notEqual(new URL(success.url()).hash, "#profile-photos");
     assert.deepEqual(leaked, []);
     await success.close();
+
+    const failedSave = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await failedSave.goto(`http://127.0.0.1:${port}/?view=profile&failProfile=1`, { waitUntil: "networkidle" });
+    await fillProfile(failedSave);
+    await failedSave.getByRole("button", { name: "Save profile details" }).click();
+    await failedSave.getByText("You do not have permission to save this profile.").waitFor();
+    assert.equal(await failedSave.getByText("Next, add a photo.").count(), 0);
+    assert.equal(new URL(failedSave.url()).hash, "");
+    await failedSave.close();
+
+    const failedUpload = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await failedUpload.goto(`http://127.0.0.1:${port}/?view=profile&failUpload=1`, { waitUntil: "networkidle" });
+    await fillProfile(failedUpload);
+    await failedUpload.getByRole("button", { name: "Save profile details" }).click();
+    await failedUpload.waitForFunction(() => window.location.hash === "#profile-photos");
+    await choosePhoto(failedUpload);
+    await failedUpload.getByText("The photo could not be uploaded.").waitFor();
+    assert.equal(await failedUpload.getByText("uploaded privately").count(), 0);
+    assert.equal(new URL(failedUpload.url()).hash, "#profile-photos");
+    await failedUpload.close();
 
     const failed = await browser.newPage({ viewport: { width: 390, height: 844 } });
     await failed.goto(`http://127.0.0.1:${port}/?view=profile&failSave=1`, { waitUntil: "networkidle" });
@@ -144,6 +196,56 @@ test("rendered profile components save, fail, refresh, and move to review", asyn
     assert.equal(await failed.getByRole("radio", { name: "A thoughtful conversation", exact: true }).isChecked(), false);
     assert.match(await failed.locator("#profile-review").innerText(), /Not yet — Compatibility completed/);
     await failed.close();
+
+    const complete = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    await complete.addInitScript(() => {
+      sessionStorage.setItem("joyheart-mock-db-v1", JSON.stringify({
+        profile: {
+          user_id: "11111111-1111-4111-8111-111111111111",
+          display_name: "Amina",
+          country: "KE",
+          region: "Kisii",
+          city: "Kisii",
+          bio: "",
+          gender: "Woman",
+          seeking: "Men",
+          relationship_intention: "Serious relationship",
+          interests: [],
+          publication_status: "published",
+        },
+        answers: {
+          user_id: "11111111-1111-4111-8111-111111111111",
+          answers: {
+            communication: "A thoughtful conversation",
+            weekend: "Quiet time and recharging",
+            conflict: "Talk it through calmly",
+            values: "Trust and honesty",
+            affection: "Words and encouragement",
+            pace: "Slow and intentional",
+          },
+        },
+        photos: [{
+          user_id: "11111111-1111-4111-8111-111111111111",
+          id: "photo-approved",
+          storage_path: "own/approved",
+          mime_type: "image/webp",
+          file_size_bytes: 1200,
+          moderation_status: "approved",
+          created_at: "2026-12-01T00:00:00.000Z",
+        }],
+        calls: [],
+      }));
+    });
+    await complete.goto(`http://127.0.0.1:${port}/?view=profile`, { waitUntil: "networkidle" });
+    await complete.getByText("Done — Photo approved").waitFor();
+    await complete.getByText("Done — Compatibility completed").waitFor();
+    await complete.getByRole("button", { name: "Save profile details" }).click();
+    await complete.getByText("Changes saved.").waitFor();
+    assert.equal(await complete.getByText("Next, add a photo.").count(), 0);
+    assert.equal(new URL(complete.url()).hash, "");
+    const published = await complete.evaluate(() => JSON.parse(sessionStorage.getItem("joyheart-mock-db-v1") || "{}"));
+    assert.equal(published.profile.publication_status, "published");
+    await complete.close();
   } finally {
     await browser.close();
     server.close();
