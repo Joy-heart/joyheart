@@ -57,7 +57,7 @@ jobs:
           PGPASSWORD: postgres
         run: |
           psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 \
-            -f supabase/migrations/20261109160000_joyheart_member_compatibility_settings.sql
+            -f supabase/migrations/20261110060945_joyheart_member_compatibility_settings.sql
       - name: Verify owner isolation, RPC validation and grants
         env:
           PGPASSWORD: postgres
