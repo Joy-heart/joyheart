@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/app/lib/supabase/client";
 import {
   applyDiscoveryFilters,
@@ -84,6 +84,15 @@ export default function DiscoveryExperience() {
     const params = new URLSearchParams(window.location.search);
     if (params.get("welcome") === "1") setWelcome(true);
   }, []);
+
+  const pendingDeckFocus = useRef(false);
+
+  useLayoutEffect(() => {
+    if (!pendingDeckFocus.current || matched || detailsOpen) return;
+    pendingDeckFocus.current = false;
+    const target = restoreDialogFocus(null, cardRef.current, filtersButtonRef.current, true);
+    target?.focus();
+  }, [current?.candidate_id, matched, detailsOpen]);
 
   function rememberFocus() {
     discardOpener.current = false;
@@ -188,8 +197,8 @@ export default function DiscoveryExperience() {
       setMatched(candidate);
       setNotice("");
     } else {
+      pendingDeckFocus.current = true;
       setNotice(action === "like" ? "Like sent. We'll let you know if it's mutual." : "Passed. You won't see this profile again.");
-      cardRef.current?.focus();
     }
   }
 

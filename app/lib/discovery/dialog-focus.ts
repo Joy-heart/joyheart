@@ -27,6 +27,21 @@ export function restoreDialogFocus<T extends Connected>(
   return null;
 }
 
+/** Where focus goes after Like or Pass once React has committed the new deck.
+ * The card that was on screen before that commit must not be used.
+ */
+export function focusAfterSwipe(action: "like" | "pass", deckSizeAfter: number): "next-card" | "stable-control" {
+  if (action !== "like" && action !== "pass") return "stable-control";
+  return deckSizeAfter > 0 ? "next-card" : "stable-control";
+}
+
+export function focusAfterCommittedDeck<T extends Connected>(
+  committedCard: T | null | undefined,
+  stableControl: T | null | undefined,
+): T | null {
+  return restoreDialogFocus(null, committedCard, stableControl, true);
+}
+
 export type DialogSession = {
   open: boolean;
   backgroundInert: boolean;
