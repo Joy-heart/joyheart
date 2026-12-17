@@ -1348,7 +1348,19 @@ a:focus-visible {
 .staff-review-actions button.reject { color: #812b42; background: #fff0f1; border: 1px solid #f0cbd2; }
 .staff-review-actions button:disabled { opacity: .5; cursor: wait; }
 .staff-review-empty, .staff-review-notice { padding: 18px; border: 1px solid #eadde0; border-radius: 14px; color: #594b52; background: white; }
-.staff-review-notice { margin: 15px 0; }
+.staff-review-notice.error { color: #812b42; background: #fff1f1; border-color: #f0cbd2; }
+.staff-admin-link { width: min(1120px, calc(100% - 40px)); margin: 24px auto 0; }
+.staff-admin-form label { color: #352a30; font-size: .82rem; font-weight: 750; }
+.staff-admin-form input, .staff-admin-form select { min-height: 46px; padding: 10px 12px; border: 1px solid #eadde0; border-radius: 12px; font: inherit; }
+.staff-admin-form button { justify-self: start; margin-top: 6px; }
+.staff-review-shell h2 { margin: 34px 0 12px; color: #352a30; font: 500 1.6rem Georgia, serif; }
+.staff-admin-table-wrap { overflow-x: auto; border: 1px solid #eadde0; border-radius: 16px; background: white; }
+.staff-admin-table { width: 100%; border-collapse: collapse; font-size: .86rem; }
+.staff-admin-table th, .staff-admin-table td { padding: 12px 14px; border-bottom: 1px solid #f0e4e7; text-align: left; vertical-align: top; }
+.staff-admin-table th { color: #641d3b; font-size: .74rem; letter-spacing: .04em; text-transform: uppercase; }
+.staff-admin-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.staff-admin-actions button { min-height: 34px; padding: 0 10px; border: 1px solid #eadde0; border-radius: 999px; color: #641d3b; background: white; cursor: pointer; font: inherit; font-size: .74rem; font-weight: 750; }
+.staff-admin-actions button:disabled { opacity: .5; cursor: wait; }
 @media (max-width: 600px) { .staff-review-page { padding: 35px 14px 55px; } }
 
 

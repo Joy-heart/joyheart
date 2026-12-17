@@ -12,6 +12,7 @@ export default async function StaffPhotosPage() {
 
   const { data: isStaff, error: roleError } = await supabase.rpc("joyheart_is_active_staff");
   if (roleError || !isStaff) redirect("/account");
+  const { data: isSuperAdmin } = await supabase.rpc("joyheart_is_active_super_admin");
 
   const { data, error } = await supabase
     .from("profile_photos")
@@ -36,5 +37,8 @@ export default async function StaffPhotosPage() {
     };
   }));
 
-  return <PhotoModerationQueue initialPhotos={photos} />;
+  return <>
+    {isSuperAdmin === true && <p className="staff-admin-link"><a href="/staff/roles">Manage staff roles</a></p>}
+    <PhotoModerationQueue initialPhotos={photos} />
+  </>;
 }
