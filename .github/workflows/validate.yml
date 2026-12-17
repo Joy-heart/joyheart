@@ -45,6 +45,9 @@ jobs:
       - name: Test photo MIME aliases
         run: npm run test:photo-mime
 
+      - name: Test profile save request
+        run: npm run test:profile-save
+
       - name: Test Worker photo fetch does not use the rejected redirect mode
         run: npm run test:photo-upload-fetch
 

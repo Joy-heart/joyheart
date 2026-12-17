@@ -3,7 +3,7 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/app/lib/supabase/client";
 import ProfilePhotoUpload from "@/app/components/profile/ProfilePhotoUpload";
-import { describeProfileSaveError, PROFILE_SAVE_RETURNING, profileSaveDestination } from "@/app/lib/profile/profile-save";
+import { describeProfileSaveError, saveMemberProfile } from "@/app/lib/profile/profile-save";
 
 type Profile = {
   display_name: string;
@@ -129,27 +129,9 @@ export default function ProfileSetup({ initialProfile }: { initialProfile: Profi
         interests,
       };
 
-      // Keep INSERT and UPDATE explicit so column-scoped UPDATE grants do not
-      // require members to update user_id or protected moderation fields.
-      const { data: existingProfile, error: lookupError } = await supabase
-        .from("profiles")
-        .select("user_id")
-        .eq("user_id", user.id)
-        .maybeSingle();
-      if (lookupError) throw lookupError;
-
-      const saveResult = existingProfile
-        ? await supabase.from("profiles").update(editableFields).eq("user_id", user.id).select(PROFILE_SAVE_RETURNING)
-        : await supabase.from("profiles").insert({ user_id: user.id, ...editableFields }).select(PROFILE_SAVE_RETURNING);
-
-      if (saveResult.error) throw saveResult.error;
-      const savedRow = Array.isArray(saveResult.data) ? saveResult.data[0] : saveResult.data;
-      if (!savedRow || savedRow.user_id !== user.id) {
-        throw new Error("The profile was not saved. Please try again.");
-      }
+      const { destination } = await saveMemberProfile(supabase, user.id, editableFields);
       setSavedStatus(initialProfile?.publication_status ?? "draft");
       setProfileSaved(true);
-      const destination = profileSaveDestination(Boolean(existingProfile));
       if (destination) {
         setNotice("Your profile is saved. Photos still waiting for safety review stay hidden. Opening Discovery.");
         window.location.assign(destination);
