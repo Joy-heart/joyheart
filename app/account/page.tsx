@@ -36,8 +36,10 @@ export default async function AccountPage() {
     ? { ...profileResult.data, ...privateSettings }
     : null;
   const { data: superAdmin } = await supabase.rpc("joyheart_is_active_super_admin");
+  const { data: staffRole } = await supabase.rpc("joyheart_current_staff_role");
+  const showDashboard = staffRole === "admin" || staffRole === "super_admin";
 
   return <>
-    {superAdmin === true && <p className="staff-admin-link"><a href="/staff/roles">Manage staff roles</a></p>}
+    {(showDashboard || superAdmin === true) && <p className="staff-admin-link">{showDashboard && <a href="/staff/dashboard">Staff dashboard</a>}{superAdmin === true && <a href="/staff/roles">Manage staff roles</a>}</p>}
     <ProfileSetup initialProfile={initialProfile} /><div className="profile-setup-page"><section className="profile-setup-shell"><ProfileCompatibility /></section></div></>;
 }

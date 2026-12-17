@@ -45,6 +45,12 @@ jobs:
       - name: Test photo MIME aliases
         run: npm run test:photo-mime
 
+      - name: Install the browser used for staff layout checks
+        run: npx playwright-core install --with-deps chromium
+
+      - name: Test staff login destination and responsive staff layout
+        run: npm run test:staff-dashboard
+
       - name: Test Worker photo fetch does not use the rejected redirect mode
         run: npm run test:photo-upload-fetch
 
@@ -116,5 +122,7 @@ jobs:
       - name: Apply staff-role fixture, migration, and security tests
         run: |
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/fixtures/joyheart_staff_roles_fixture.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261217150000_joyheart_super_admin_role_system.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261217132953_joyheart_super_admin_role_system.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261217140000_fix_staff_rpc_email_return_types.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261217170000_joyheart_current_staff_role.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/joyheart_staff_roles_security.sql

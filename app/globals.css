@@ -1350,6 +1350,7 @@ a:focus-visible {
 .staff-review-empty, .staff-review-notice { padding: 18px; border: 1px solid #eadde0; border-radius: 14px; color: #594b52; background: white; }
 .staff-review-notice.error { color: #812b42; background: #fff1f1; border-color: #f0cbd2; }
 .staff-admin-link { width: min(1120px, calc(100% - 40px)); margin: 24px auto 0; }
+.staff-admin-link a { display: inline-block; margin: 0 16px 8px 0; color: #641d3b; font-weight: 750; }
 .staff-admin-form { display: grid; gap: 8px; max-width: 480px; margin-top: 22px; }
 .staff-admin-form label { color: #352a30; font-size: .82rem; font-weight: 750; }
 .staff-admin-form input, .staff-admin-form select { min-height: 46px; padding: 10px 12px; border: 1px solid #eadde0; border-radius: 12px; font: inherit; }
@@ -1362,6 +1363,21 @@ a:focus-visible {
 .staff-admin-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .staff-admin-actions button { min-height: 34px; padding: 0 10px; border: 1px solid #eadde0; border-radius: 999px; color: #641d3b; background: white; cursor: pointer; font: inherit; font-size: .74rem; font-weight: 750; }
 .staff-admin-actions button:disabled { opacity: .5; cursor: wait; }
+.staff-dashboard-links { display: grid; gap: 10px; margin: 22px 0 0; padding: 0; list-style: none; }
+.staff-dashboard-links a { display: flex; align-items: center; min-height: 48px; padding: 12px 16px; border: 1px solid #eadde0; border-radius: 14px; background: white; color: #641d3b; font-weight: 750; }
+@media (max-width: 760px) {
+  .staff-review-page { overflow-x: clip; }
+  .staff-review-shell, .staff-admin-form { min-width: 0; max-width: 100%; }
+  .staff-admin-form input, .staff-admin-form select { width: 100%; min-width: 0; }
+  .staff-admin-table-wrap { overflow: visible; border: 0; background: transparent; }
+  .staff-admin-table thead { display: none; }
+  .staff-admin-table, .staff-admin-table tbody, .staff-admin-table tr, .staff-admin-table td { display: block; width: auto; max-width: 100%; min-width: 0; }
+  .staff-admin-table tr { margin: 0 0 12px; padding: 14px; border: 1px solid #eadde0; border-radius: 16px; background: white; }
+  .staff-admin-table td { padding: 8px 0; border: 0; overflow-wrap: anywhere; }
+  .staff-admin-table td::before { content: attr(data-label); display: block; margin-bottom: 3px; color: #641d3b; font-size: .72rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
+  .staff-admin-actions { gap: 8px; max-width: 100%; }
+  .staff-admin-actions button { min-height: 44px; max-width: 100%; padding: 8px 12px; white-space: normal; }
+}
 @media (max-width: 600px) { .staff-review-page { padding: 35px 14px 55px; } }
 
 

@@ -2,20 +2,11 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import { supabase } from "@/app/lib/supabase/client";
+import { postLoginDestination } from "@/app/lib/auth/post-login-destination";
 
 type NoticeProps = { children: React.ReactNode; error?: boolean };
 function Notice({ children, error = false }: NoticeProps) {
   return <p className={error ? "auth-message auth-message-error" : "auth-message"} role={error ? "alert" : "status"}>{children}</p>;
-}
-
-function safeNextPath(value: string | null) {
-  if (!value || !value.startsWith("/") || value.startsWith("//") || value.includes("\\")) return "/account";
-  try {
-    const target = new URL(value, window.location.origin);
-    return target.origin === window.location.origin ? target.pathname + target.search + target.hash : "/account";
-  } catch {
-    return "/account";
-  }
 }
 
 function friendlyAuthError(message: string) {
@@ -134,7 +125,13 @@ export function LoginForm() {
         setMessage("Please verify your email address before signing in. You can request a fresh verification email below.");
         return;
       }
-      const destination = safeNextPath(new URLSearchParams(window.location.search).get("next"));
+      const { data: staffRole, error: roleError } = await supabase.rpc("joyheart_current_staff_role");
+      const authoritativeRole = !roleError && typeof staffRole === "string" ? staffRole : null;
+      const destination = postLoginDestination(
+        new URLSearchParams(window.location.search).get("next"),
+        authoritativeRole,
+        window.location.origin,
+      );
       window.location.assign(destination);
     } catch (caught) {
       const raw = caught instanceof Error ? caught.message : "";

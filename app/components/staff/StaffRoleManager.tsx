@@ -121,11 +121,11 @@ export default function StaffRoleManager({
             <tbody>
               {staff.map((assignment) => (
                 <tr key={assignment.user_id}>
-                  <td>{assignment.email}</td>
-                  <td>{assignment.role.replaceAll("_", " ")}</td>
-                  <td>{assignment.is_active ? "Active" : "Inactive"}</td>
-                  <td>{new Date(assignment.appointed_at).toLocaleDateString()}</td>
-                  <td>
+                  <td data-label="Email">{assignment.email}</td>
+                  <td data-label="Role">{assignment.role.replaceAll("_", " ")}</td>
+                  <td data-label="Status">{assignment.is_active ? "Active" : "Inactive"}</td>
+                  <td data-label="Appointed">{new Date(assignment.appointed_at).toLocaleDateString()}</td>
+                  <td data-label="Manage">
                     <div className="staff-admin-actions">
                       {roles.filter((item) => item !== assignment.role).map((item) => (
                         <button key={item} type="button" disabled={busy} onClick={() => void manage("change", item, assignment.user_id, null)}>
@@ -153,11 +153,11 @@ export default function StaffRoleManager({
             <tbody>
               {history.length === 0 ? <tr><td colSpan={5}>No staff changes have been recorded.</td></tr> : history.map((entry) => (
                 <tr key={entry.id}>
-                  <td>{new Date(entry.created_at).toLocaleString()}</td>
-                  <td>{entry.action}</td>
-                  <td>{entry.target_email || "Removed account"}</td>
-                  <td>{entry.actor_email || "System"}</td>
-                  <td>{[entry.previous_role, entry.new_role].filter(Boolean).join(" → ") || entry.action}</td>
+                  <td data-label="When">{new Date(entry.created_at).toLocaleString()}</td>
+                  <td data-label="Action">{entry.action}</td>
+                  <td data-label="Target">{entry.target_email || "Removed account"}</td>
+                  <td data-label="By">{entry.actor_email || "System"}</td>
+                  <td data-label="Change">{[entry.previous_role, entry.new_role].filter(Boolean).join(" → ") || entry.action}</td>
                 </tr>
               ))}
             </tbody>
