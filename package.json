@@ -2,7 +2,7 @@
   "name": "joyheart",
   "version": "0.1.0",
   "private": true,
-  "description": "JoyHeart — an international dating and matchmaking platform focused on genuine connections, trust, safety, and meaningful relationships.",
+  "description": "JoyHeart \u2014 an international dating and matchmaking platform focused on genuine connections, trust, safety, and meaningful relationships.",
   "type": "module",
   "scripts": {
     "dev": "vinext dev",
@@ -18,7 +18,8 @@
     "dev:vinext": "vite dev --port 3001",
     "build:vinext": "vite build",
     "start:vinext": "vite preview",
-    "deploy:vinext": "vinext-cloudflare deploy"
+    "deploy:vinext": "vinext-cloudflare deploy",
+    "test:discovery-filters": "node --experimental-strip-types --test tests/discovery-filters.test.ts tests/discovery-dialog-focus.test.ts"
   },
   "dependencies": {
     "@jsquash/jpeg": "1.6.0",

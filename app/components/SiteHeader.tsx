@@ -67,7 +67,7 @@ export default function SiteHeader() {
     : null;
 
   const memberLinks = signedIn
-    ? <><a href="/explore">Explore</a><a href="/account">My account</a><button className="nav-logout" type="button" onClick={logout}>Log out</button></>
+    ? <><a href="/discover">Discover</a><a href="/matches">Matches</a><a href="/messages">Messages</a><a href="/account">Account</a><button className="nav-logout" type="button" onClick={logout}>Log out</button></>
     : <><a href="/login">Log in</a><a className="button button-primary" href="/signup">Join JoyHeart</a></>;
 
   return (

@@ -1954,3 +1954,63 @@ a:focus-visible {
 @media (max-width: 420px) {
   .mobile-header-install { min-height: 38px; padding: 0 10px; font-size: .74rem; }
 }
+
+/* Premium Discovery swipe experience */
+.discovery-experience { display: grid; gap: 18px; overflow-x: clip; }
+.discovery-toolbar { display: flex; justify-content: space-between; gap: 18px; align-items: flex-end; flex-wrap: wrap; }
+.discovery-toolbar h1 { margin: 0; color: var(--joy-burgundy); font: 500 clamp(2rem, 5vw, 3.2rem) Georgia, serif; }
+.discovery-toolbar-copy { margin: 6px 0 0; color: var(--joy-muted); max-width: 46ch; }
+.discovery-toolbar-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.discovery-filters { background: var(--joy-surface); border: 1px solid var(--joy-border); border-radius: 20px; padding: 18px; box-shadow: var(--joy-shadow); }
+.discovery-filter-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+.discovery-filter-grid label { display: grid; gap: 6px; font-size: .82rem; color: var(--joy-muted); font-weight: 650; }
+.discovery-filter-grid input,
+.discovery-filter-grid select { min-height: 48px; width: 100%; border: 1px solid var(--joy-border); border-radius: 12px; padding: 0 12px; background: #fff; color: var(--joy-charcoal); font: inherit; font-size: 16px; }
+.discovery-filter-footer { display: flex; justify-content: space-between; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 14px; }
+.discovery-filter-footer p, .discovery-filter-note, .discovery-hint { color: var(--joy-muted); font-size: .88rem; line-height: 1.55; }
+.discovery-stage { position: relative; min-height: 620px; display: grid; place-items: center; }
+.discovery-swipe-card { position: relative; z-index: 1; width: min(420px, 100%); min-height: 560px; border-radius: 28px; overflow: hidden; background: #fff; border: 1px solid var(--joy-border); box-shadow: 0 28px 70px rgba(58, 25, 40, 0.16); touch-action: none; user-select: none; transition: transform .22s ease; }
+.discovery-swipe-card:focus-visible { outline: 3px solid var(--joy-rose); outline-offset: 4px; }
+.discovery-swipe-card.is-dragging { transition: none; }
+.discovery-swipe-next { position: absolute; z-index: 0; transform: scale(.94) translateY(22px); opacity: .72; pointer-events: none; }
+.discovery-welcome { margin: 0; }
+.discovery-swipe-photo { width: 100%; height: 320px; object-fit: cover; background: linear-gradient(160deg, #f7e5ea, #fff7f2); display: block; }
+.discovery-swipe-body { padding: 18px 20px 20px; }
+.discovery-swipe-heading { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+.discovery-swipe-heading h2 { margin: 0; color: var(--joy-burgundy); font: 600 1.7rem Georgia, serif; }
+.discovery-stamp { position: absolute; top: 22px; z-index: 2; padding: 6px 12px; border-radius: 999px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; font-size: .78rem; border: 2px solid currentColor; background: rgba(255,255,255,.85); }
+.discovery-stamp.like { left: 18px; color: var(--joy-sage); }
+.discovery-stamp.pass { right: 18px; color: var(--joy-burgundy); }
+.discovery-controls { display: flex; justify-content: center; gap: 14px; margin-top: 18px; }
+.discovery-control { min-width: 92px; min-height: 52px; border-radius: 999px; border: 1px solid var(--joy-border); background: #fff; font-weight: 750; cursor: pointer; }
+.discovery-control.like { background: var(--joy-burgundy); color: #fff; border-color: transparent; }
+.discovery-control.pass { color: var(--joy-burgundy); }
+.discovery-control:disabled { opacity: .55; cursor: wait; }
+.discovery-details, .discovery-match { position: fixed; inset: 0; background: rgba(41, 35, 42, .42); display: grid; place-items: center; padding: 20px; z-index: 40; }
+.discovery-details-panel, .discovery-match-panel { width: min(520px, 100%); background: var(--joy-surface); border-radius: 24px; padding: 22px; box-shadow: var(--joy-shadow); }
+.discovery-details-heading, .discovery-details-actions, .discovery-empty-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+.discovery-details-actions { margin-top: 16px; }
+.discovery-match-panel h2 { margin: 6px 0 10px; color: var(--joy-burgundy); font: 500 2rem Georgia, serif; }
+@media (max-width: 640px) {
+  .discovery-stage { min-height: 0; padding-bottom: 8px; }
+  .discovery-swipe-card { width: 100%; min-height: 0; border-radius: 22px; }
+  .discovery-swipe-photo { height: min(46vh, 280px); }
+  .discovery-swipe-next { transform: scale(.97) translateY(10px); }
+  .discovery-toolbar { align-items: flex-start; }
+  .discovery-toolbar h1 { font-size: 2.1rem; }
+  .discovery-controls { position: sticky; bottom: 0; z-index: 2; width: 100%; padding: 10px 0 calc(10px + env(safe-area-inset-bottom)); background: linear-gradient(180deg, transparent, var(--joy-ivory) 28%); }
+  .discovery-control { flex: 1; min-height: 56px; font-size: 1rem; }
+  .discovery-details, .discovery-match { align-items: end; padding: 0; }
+  .discovery-details-panel, .discovery-match-panel { width: 100%; border-radius: 22px 22px 0 0; max-height: 88vh; overflow: auto; padding-bottom: calc(18px + env(safe-area-inset-bottom)); }
+}
+@media (prefers-color-scheme: dark) {
+  .discovery-experience { color-scheme: dark; }
+  .discovery-filters, .discovery-swipe-card, .discovery-details-panel, .discovery-match-panel, .discovery-control { background: #2a2329; color: #fff8f4; border-color: rgba(229, 189, 131, .28); }
+  .discovery-filter-grid input, .discovery-filter-grid select { background: #342b31; color: #fff8f4; border-color: rgba(229, 189, 131, .28); }
+  .discovery-swipe-heading h2, .discovery-toolbar h1, .discovery-match-panel h2 { color: #f3c6d1; }
+  .discovery-location, .discovery-toolbar-copy, .discovery-filter-note, .discovery-hint, .discovery-bio { color: #d8c7cd; }
+  .discovery-control.like { background: #8d3054; color: #fff8f4; }
+  .discovery-control.pass, .discovery-control.details { color: #f3c6d1; background: #342b31; }
+  .discovery-controls { background: linear-gradient(180deg, transparent, #241c22 28%); }
+  .discovery-interests span { background: #3d2a33; color: #f3c6d1; }
+}
