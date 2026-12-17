@@ -17,7 +17,7 @@ function dashboardHtml(role: "admin" | "super_admin") {
     ? `<a class="staff-console-card" href="/staff/roles"><span>Staff management</span><strong>0</strong><small>0 active staff assignments. 0 inactive assignments.</small></a>`
     : "";
   const activity = role === "super_admin"
-    ? `<section class="staff-console-panel" aria-label="Recent staff actions"><h2>Recent staff actions</h2><p>No staff role changes have been recorded.</p></section>`
+    ? `<section class="staff-console-panel" aria-label="Recent staff actions"><h2>Recent staff actions</h2><ol><li><span>Super Admin appointed joyheartapp@gmail.com as Admin.</span><time>17 Dec 2026, 12:00 UTC</time></li></ol></section>`
     : "";
   return `<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -97,6 +97,13 @@ test("staff dashboard stays readable in light and dark at phone and desktop widt
           } else {
             assert.equal(result.sidebar, "none");
             assert.notEqual(result.drawer, "none");
+          }
+          if (role === "super_admin") {
+            const activity = page.locator("[aria-label='Recent staff actions'] li span");
+            assert.equal(await activity.textContent(), "Super Admin appointed joyheartapp@gmail.com as Admin.");
+            const box = await activity.boundingBox();
+            assert.ok(box);
+            assert.ok(box.x >= 0 && box.x + box.width <= width + 1, `${scheme} ${width} activity overflow`);
           }
           if (scheme === "dark") assert.notEqual(result.card, "rgb(255, 253, 251)");
           if (scheme === "light") assert.equal(result.card, "rgba(255, 253, 251, 0.94)");

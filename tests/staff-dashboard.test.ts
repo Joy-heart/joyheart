@@ -60,7 +60,7 @@ test("staff activity is limited to recorded audit rows", () => {
       id: 7,
       actor_email: "lead@example.com",
       target_email: "mod@example.com",
-      action: "appoint",
+      action: "assign",
       previous_role: null,
       new_role: "moderator",
       created_at: "2026-12-17T12:00:00.000Z",
@@ -71,7 +71,7 @@ test("staff activity is limited to recorded audit rows", () => {
     assert.equal(ready.items[0].text, "lead@example.com appointed mod@example.com as Moderator.");
     assert.match(ready.items[0].when, /UTC/);
   }
-  assert.match(describeStaffAudit({
+  assert.equal(describeStaffAudit({
     id: 1,
     actor_email: null,
     target_email: null,
@@ -79,7 +79,43 @@ test("staff activity is limited to recorded audit rows", () => {
     previous_role: "admin",
     new_role: null,
     created_at: "not-a-date",
-  }), /removed an account from staff/);
+  }), "Super Admin removed the staff assignment for a staff account.");
+});
+
+test("staff audit descriptions use the recorded action, email, and role", () => {
+  const row = (action: string, role: string | null = "admin", extra: Partial<{
+    actor_email: string | null;
+    target_email: string | null;
+    previous_role: string | null;
+    new_role: string | null;
+  }> = {}) => ({
+    id: action,
+    actor_email: extra.actor_email === undefined ? null : extra.actor_email,
+    target_email: extra.target_email === undefined ? "joyheartapp@gmail.com" : extra.target_email,
+    action,
+    previous_role: extra.previous_role === undefined ? "moderator" : extra.previous_role,
+    new_role: extra.new_role === undefined ? role : extra.new_role,
+    created_at: "2026-12-17T12:00:00.000Z",
+  });
+
+  assert.equal(describeStaffAudit(row("assign")), "Super Admin appointed joyheartapp@gmail.com as Admin.");
+  assert.equal(describeStaffAudit(row("appoint", "moderator")), "Super Admin appointed joyheartapp@gmail.com as Moderator.");
+  assert.equal(describeStaffAudit(row("change", "admin")), "Super Admin changed joyheartapp@gmail.com's role to Admin.");
+  assert.equal(describeStaffAudit(row("deactivate", null, { new_role: null })), "Super Admin deactivated staff access for joyheartapp@gmail.com.");
+  assert.equal(describeStaffAudit(row("reactivate", "super_admin")), "Super Admin reactivated staff access for joyheartapp@gmail.com.");
+  assert.equal(describeStaffAudit(row("remove", null, { new_role: null })), "Super Admin removed the staff assignment for joyheartapp@gmail.com.");
+  assert.equal(
+    describeStaffAudit(row("assign", "admin", { actor_email: "lead@example.com" })),
+    "lead@example.com appointed joyheartapp@gmail.com as Admin.",
+  );
+  assert.equal(describeStaffAudit(row("assign", null, { new_role: null })), "Super Admin appointed joyheartapp@gmail.com.");
+  assert.equal(describeStaffAudit(row("change", null, { new_role: "owner" })), "Super Admin changed joyheartapp@gmail.com's role.");
+  assert.equal(describeStaffAudit(row("mystery", null, { new_role: null })), "Super Admin recorded a staff change for joyheartapp@gmail.com.");
+  assert.equal(
+    describeStaffAudit(row("assign", "admin", { actor_email: "  ", target_email: "  " })),
+    "Super Admin appointed a staff account as Admin.",
+  );
+  assert.doesNotMatch(describeStaffAudit(row("assign")), /recorded assign/);
 });
 
 test("the private dashboard is not indexable and follows the site theme", () => {

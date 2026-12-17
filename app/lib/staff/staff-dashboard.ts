@@ -80,23 +80,24 @@ export function staffActivityView(
 }
 
 export function describeStaffAudit(entry: StaffAuditRow) {
-  const actor = entry.actor_email || "A Super Admin";
-  const target = entry.target_email || "an account";
+  const actor = present(entry.actor_email) ?? "Super Admin";
+  const target = present(entry.target_email);
+  const who = target ?? "a staff account";
   const nextRole = roleName(entry.new_role);
-  const previousRole = roleName(entry.previous_role);
   switch (entry.action) {
+    case "assign":
     case "appoint":
-      return `${actor} appointed ${target} as ${nextRole}.`;
+      return nextRole ? `${actor} appointed ${who} as ${nextRole}.` : `${actor} appointed ${who}.`;
     case "change":
-      return `${actor} changed ${target} from ${previousRole} to ${nextRole}.`;
+      return nextRole ? `${actor} changed ${who}'s role to ${nextRole}.` : `${actor} changed ${who}'s role.`;
     case "deactivate":
-      return `${actor} deactivated ${target}.`;
+      return `${actor} deactivated staff access for ${who}.`;
     case "reactivate":
-      return `${actor} reactivated ${target}.`;
+      return `${actor} reactivated staff access for ${who}.`;
     case "remove":
-      return `${actor} removed ${target} from staff.`;
+      return `${actor} removed the staff assignment for ${who}.`;
     default:
-      return `${actor} recorded ${entry.action || "a staff change"} for ${target}.`;
+      return target ? `${actor} recorded a staff change for ${target}.` : `${actor} recorded a staff change.`;
   }
 }
 
@@ -110,9 +111,14 @@ export function formatStaffTimestamp(value: string) {
   }).format(date)} UTC`;
 }
 
+function present(value: string | null) {
+  const trimmed = value?.trim();
+  return trimmed ? trimmed : null;
+}
+
 function roleName(role: string | null) {
-  if (!role) return "no role";
-  return ROLE_LABELS[role] ?? role;
+  if (!role) return null;
+  return ROLE_LABELS[role] ?? null;
 }
 
 function photoMetric(pending: { available: boolean; count: number | null }): StaffMetric {
