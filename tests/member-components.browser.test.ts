@@ -1,0 +1,187 @@
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { createRequire } from "node:module";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { extname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import test from "node:test";
+import { chromium, type Page } from "playwright-core";
+
+const require = createRequire(import.meta.url);
+const esbuild = require("esbuild");
+const root = fileURLToPath(new URL("..", import.meta.url));
+const browserDir = join(root, "tests/browser");
+const bundlePath = join(browserDir, "harness.js");
+
+function resolveSource(base: string) {
+  const candidates = [base, `${base}.ts`, `${base}.tsx`, `${base}.js`, join(base, "index.ts"), join(base, "index.tsx")];
+  return candidates.find((candidate) => existsSync(candidate) && statSync(candidate).isFile()) ?? null;
+}
+
+async function bundle() {
+  await esbuild.build({
+    absWorkingDir: root,
+    entryPoints: [join(browserDir, "harness.tsx")],
+    outfile: bundlePath,
+    bundle: true,
+    format: "esm",
+    platform: "browser",
+    jsx: "automatic",
+    nodePaths: [join(root, "node_modules"), ...(process.env.NODE_PATH || "").split(process.platform === "win32" ? ";" : ":")].filter((entry) => entry && existsSync(entry)),
+    alias: {
+      "next/link": join(browserDir, "link.tsx"),
+    },
+    plugins: [{
+      name: "joyheart-at-alias",
+      setup(build: { onResolve: (options: { filter: RegExp }, callback: (args: { path: string }) => { path: string } | undefined) => void }) {
+        build.onResolve({ filter: /^@\/app\/lib\/supabase\/client$/ }, () => ({ path: join(browserDir, "supabase-mock.ts") }));
+        build.onResolve({ filter: /^@\// }, (args: { path: string }) => {
+          const resolved = resolveSource(join(root, args.path.slice(2)));
+          return resolved ? { path: resolved } : undefined;
+        });
+      },
+    }],
+  });
+}
+
+function startServer() {
+  const types: Record<string, string> = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css" };
+  const server = createServer((request, response) => {
+    const url = new URL(request.url || "/", "http://127.0.0.1");
+    const relative = url.pathname === "/" ? "/tests/browser/index.html" : decodeURIComponent(url.pathname);
+    const file = relative === "/harness.js" ? bundlePath : join(root, relative.replace(/^\/+/, ""));
+    if (!file.startsWith(root) || !existsSync(file) || !statSync(file).isFile()) {
+      response.writeHead(404).end("not found");
+      return;
+    }
+    response.writeHead(200, { "content-type": types[extname(file)] || "text/plain", "cache-control": "no-store" });
+    response.end(readFileSync(file));
+  });
+  return new Promise<{ server: ReturnType<typeof createServer>; port: number }>((resolve) => {
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      if (!address || typeof address === "string") throw new Error("No test server port");
+      resolve({ server, port: address.port });
+    });
+  });
+}
+
+async function openPage(port: number, path: string) {
+  const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || undefined });
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  const leaked: string[] = [];
+  page.on("request", (request) => {
+    const url = request.url();
+    if (!url.startsWith(`http://127.0.0.1:${port}`) && !url.startsWith("data:")) leaked.push(url);
+  });
+  await page.goto(`http://127.0.0.1:${port}${path}`, { waitUntil: "networkidle" });
+  return { browser, page, leaked };
+}
+
+async function answerAll(page: Page) {
+  for (const answer of [
+    "A thoughtful conversation",
+    "Quiet time and recharging",
+    "Talk it through calmly",
+    "Trust and honesty",
+    "Words and encouragement",
+    "Slow and intentional",
+  ]) {
+    await page.getByRole("radio", { name: answer, exact: true }).check();
+  }
+}
+
+test("rendered profile components save, fail, refresh, and move to review", async () => {
+  await bundle();
+  const { server, port } = await startServer();
+  const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || undefined });
+  try {
+    const success = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    const leaked: string[] = [];
+    success.on("request", (request) => {
+      const url = request.url();
+      if (!url.startsWith(`http://127.0.0.1:${port}`) && !url.startsWith("data:")) leaked.push(url);
+    });
+    await success.goto(`http://127.0.0.1:${port}/?view=profile`, { waitUntil: "networkidle" });
+    await success.locator("#profile-display-name").fill("Amina");
+    await success.locator("#profile-country").selectOption("KE");
+    await success.locator("#profile-region").selectOption("Kisii");
+    await success.locator("#profile-city").fill("Kisii");
+    await success.locator("#profile-gender").selectOption("Woman");
+    await success.locator("#profile-seeking").selectOption("Men");
+    await success.getByRole("radio", { name: "Serious relationship", exact: true }).check();
+    await success.getByRole("button", { name: "Save profile details" }).click();
+    await success.getByText("Next, add a photo.").waitFor();
+    await answerAll(success);
+    await success.getByRole("button", { name: "Save compatibility settings" }).click();
+    await success.getByText("Saved privately to your account.").waitFor();
+    assert.equal(new URL(success.url()).hash, "#profile-review");
+    await success.getByRole("region", { name: "Profile completion" }).getByText("Submit your profile for review").waitFor();
+    assert.match(await success.locator("#profile-review").innerText(), /does not publish/i);
+
+    await success.reload({ waitUntil: "networkidle" });
+    for (const answer of [
+      "A thoughtful conversation",
+      "Quiet time and recharging",
+      "Talk it through calmly",
+      "Trust and honesty",
+      "Words and encouragement",
+      "Slow and intentional",
+    ]) {
+      assert.equal(await success.getByRole("radio", { name: answer, exact: true }).isChecked(), true, `${answer} was lost on refresh`);
+    }
+    assert.match(await success.locator("#profile-review").innerText(), /Done — Compatibility completed/);
+    assert.deepEqual(leaked, []);
+    await success.close();
+
+    const failed = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await failed.goto(`http://127.0.0.1:${port}/?view=profile&failSave=1`, { waitUntil: "networkidle" });
+    await answerAll(failed);
+    await failed.getByRole("button", { name: "Save compatibility settings" }).click();
+    await failed.getByText("We couldn't save your settings. Please try again.").waitFor();
+    assert.notEqual(new URL(failed.url()).hash, "#profile-review");
+    await failed.reload({ waitUntil: "networkidle" });
+    assert.equal(await failed.getByRole("radio", { name: "A thoughtful conversation", exact: true }).isChecked(), false);
+    assert.match(await failed.locator("#profile-review").innerText(), /Not yet — Compatibility completed/);
+    await failed.close();
+  } finally {
+    await browser.close();
+    server.close();
+  }
+});
+
+test("rendered Discovery handles the closed flag, candidates, passes, blocks, and region filters", async () => {
+  await bundle();
+  const { server, port } = await startServer();
+  try {
+    const closed = await openPage(port, "/?view=discover&scenario=discovery-closed");
+    await closed.page.getByRole("heading", { name: "Discovery is not open yet" }).waitFor();
+    assert.equal(await closed.page.getByRole("heading", { name: /Leo|Amina/ }).count(), 0);
+    assert.deepEqual(closed.leaked, []);
+    await closed.browser.close();
+
+    const open = await openPage(port, "/?view=discover&scenario=discovery-open");
+    await open.page.getByRole("heading", { name: "Leo, 31" }).waitFor();
+    await open.page.getByRole("button", { name: "Filters" }).click();
+    await open.page.getByPlaceholder("Any region").fill("Kisii");
+    await open.page.getByRole("heading", { name: "Amina, 29" }).waitFor();
+    assert.equal(await open.page.getByRole("heading", { name: "Leo, 31" }).count(), 0);
+    await open.page.getByRole("button", { name: "Reset filters" }).click();
+    await open.page.getByRole("heading", { name: "Leo, 31" }).waitFor();
+    await open.page.getByRole("button", { name: "Pass on Leo" }).click();
+    await open.page.getByText("Passed. You won't see this profile again.").waitFor();
+    await open.page.getByRole("heading", { name: "Amina, 29" }).waitFor();
+    open.page.once("dialog", (dialog) => void dialog.accept());
+    await open.page.getByRole("button", { name: "Details for Amina" }).click();
+    await open.page.getByRole("button", { name: "Block member" }).click();
+    await open.page.getByText("Member blocked. They will not appear in Discovery.").waitFor();
+    const calls = await open.page.evaluate(() => (window as unknown as { __joyheartMock: { calls: Array<{ name: string; args?: { p_action?: string; p_target_id?: string } }> } }).__joyheartMock.calls);
+    assert.ok(calls.some((call) => call.name === "joyheart_record_interaction" && call.args?.p_action === "pass" && call.args.p_target_id === "22222222-2222-4222-8222-222222222222"));
+    assert.ok(calls.some((call) => call.name === "joyheart_block_member" && call.args?.p_target_id === "33333333-3333-4333-8333-333333333333"));
+    assert.equal(await open.page.getByRole("heading", { name: "Amina, 29" }).count(), 0);
+    assert.deepEqual(open.leaked, []);
+    await open.browser.close();
+  } finally {
+    server.close();
+  }
+});
