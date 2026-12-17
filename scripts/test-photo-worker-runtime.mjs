@@ -61,7 +61,7 @@ try {
   const csrfResponse = await fetch(origin + "/api/profile-photos", {
     method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",
   });
-  const staffCsrfResponse = await fetch(origin + "/api/staff/photos/review", {
+  const staffSessionResponse = await fetch(origin + "/api/staff/photos/review", {
     method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",
   });
   const deleteCsrfResponse = await fetch(origin + "/api/profile-photos/not-a-uuid", {
@@ -73,17 +73,17 @@ try {
     body: "{}",
   });
   const invalidMemberResponse = await fetch(origin + "/api/profile-photos/member/not-a-uuid");
-  if (csrfResponse.status !== 403 || staffCsrfResponse.status !== 403 || deleteCsrfResponse.status !== 403
+  if (csrfResponse.status !== 403 || staffSessionResponse.status !== 401 || deleteCsrfResponse.status !== 403
       || invalidContentTypeResponse.status !== 400 || invalidMemberResponse.status !== 404) {
     throw new Error("Photo API boundary tests failed: " + JSON.stringify({
-      uploadCsrf: csrfResponse.status, staffCsrf: staffCsrfResponse.status,
+      uploadCsrf: csrfResponse.status, staffSession: staffSessionResponse.status,
       deleteCsrf: deleteCsrfResponse.status, contentType: invalidContentTypeResponse.status,
       memberId: invalidMemberResponse.status,
     }));
   }
   result.apiBoundary = {
     uploadCrossOriginPost: csrfResponse.status,
-    staffCrossOriginPost: staffCsrfResponse.status,
+    staffUnsignedPost: staffSessionResponse.status,
     deleteCrossOriginPost: deleteCsrfResponse.status,
     unsupportedContentType: invalidContentTypeResponse.status,
     invalidMemberId: invalidMemberResponse.status,
