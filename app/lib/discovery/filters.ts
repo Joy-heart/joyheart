@@ -33,6 +33,8 @@ export const DEFAULT_DISCOVERY_FILTERS: DiscoveryFilters = {
   interest: "",
 };
 
+export const MIN_DISCOVERY_AGE = 18;
+export const MAX_DISCOVERY_AGE = 120;
 export const SWIPE_THRESHOLD_PX = 88;
 
 const INTENTION_OPTIONS = [
@@ -55,7 +57,7 @@ function normalize(value: unknown) {
 function boundedAge(value: unknown, fallback: number) {
   const number = typeof value === "number" ? value : Number(value);
   if (!Number.isFinite(number)) return fallback;
-  return Math.min(120, Math.max(18, Math.round(number)));
+  return Math.min(MAX_DISCOVERY_AGE, Math.max(MIN_DISCOVERY_AGE, Math.round(number)));
 }
 
 /** Coerce bad input so the panel cannot crash or widen server eligibility. */
@@ -66,6 +68,48 @@ export function normalizeDiscoveryFilters(filters: Partial<DiscoveryFilters> | n
     country: String(filters?.country ?? ""),
     intention: String(filters?.intention ?? ""),
     interest: String(filters?.interest ?? ""),
+  };
+}
+
+/** Keep what the member is typing. Do not clamp until they apply or leave the field. */
+export function typeAgeDraft(current: string, incoming: string) {
+  if (incoming === "") return "";
+  if (!/^\d{1,3}$/.test(incoming)) return current;
+  return incoming;
+}
+
+export type AgeFieldResult =
+  | { ok: true; value: number }
+  | { ok: false; reason: "empty" | "invalid" | "below-minimum" | "above-maximum" };
+
+export function readAgeField(text: string): AgeFieldResult {
+  const trimmed = text.trim();
+  if (trimmed === "") return { ok: false, reason: "empty" };
+  if (!/^\d{1,3}$/.test(trimmed)) return { ok: false, reason: "invalid" };
+  const value = Number(trimmed);
+  if (value < MIN_DISCOVERY_AGE) return { ok: false, reason: "below-minimum" };
+  if (value > MAX_DISCOVERY_AGE) return { ok: false, reason: "above-maximum" };
+  return { ok: true, value };
+}
+
+/** Apply a typed age range only when both fields are valid. Otherwise keep the previous range. */
+export function commitAgeDraft(minText: string, maxText: string, current: DiscoveryFilters) {
+  const min = readAgeField(minText);
+  const max = readAgeField(maxText);
+  if (!min.ok || !max.ok) {
+    return {
+      filters: current,
+      applied: false,
+      reversed: current.ageMin > current.ageMax,
+      message: "Enter whole ages from 18 to 120. Your previous range is still in use.",
+    };
+  }
+  const reversed = min.value > max.value;
+  return {
+    filters: { ...current, ageMin: min.value, ageMax: max.value },
+    applied: true,
+    reversed,
+    message: reversed ? "That age range has no overlap, so nobody is shown." : null,
   };
 }
 

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { supabase } from "@/app/lib/supabase/client";
 import {
   applyDiscoveryFilters,
+  commitAgeDraft,
   decideSwipe,
   DEFAULT_DISCOVERY_FILTERS,
   explainCompatibility,
@@ -12,9 +13,11 @@ import {
   filtersAreReversed,
   intentionOptions,
   normalizeDiscoveryFilters,
+  typeAgeDraft,
   type DiscoveryCandidate,
   type DiscoveryFilters,
 } from "@/app/lib/discovery/filters";
+import { DIALOG_FOCUSABLE, nextFocusableIndex } from "@/app/lib/discovery/dialog-focus";
 
 type MatchResult = { matched?: boolean; match_id?: string | null };
 
@@ -25,6 +28,8 @@ export default function DiscoveryExperience() {
   const [notice, setNotice] = useState("");
   const [error, setError] = useState(false);
   const [filters, setFilters] = useState<DiscoveryFilters>(DEFAULT_DISCOVERY_FILTERS);
+  const [ageDraft, setAgeDraft] = useState({ min: String(DEFAULT_DISCOVERY_FILTERS.ageMin), max: String(DEFAULT_DISCOVERY_FILTERS.ageMax) });
+  const [ageMessage, setAgeMessage] = useState("");
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [matched, setMatched] = useState<DiscoveryCandidate | null>(null);
@@ -38,6 +43,9 @@ export default function DiscoveryExperience() {
   const cardRef = useRef<HTMLElement | null>(null);
   const detailsCloseRef = useRef<HTMLButtonElement | null>(null);
   const matchCloseRef = useRef<HTMLButtonElement | null>(null);
+  const detailsDialogRef = useRef<HTMLDivElement | null>(null);
+  const matchDialogRef = useRef<HTMLDivElement | null>(null);
+  const pageRef = useRef<HTMLDivElement | null>(null);
   const detailsTitleId = useId();
   const matchTitleId = useId();
 
@@ -85,19 +93,64 @@ export default function DiscoveryExperience() {
   }
 
   useEffect(() => {
-    if (!detailsOpen && !matched) return;
-    const closeButton = matched ? matchCloseRef.current : detailsCloseRef.current;
-    closeButton?.focus();
-    function onKey(event: KeyboardEvent) {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      if (matched) setMatched(null);
-      else setDetailsOpen(false);
-      restoreFocus();
+    const root = matched ? matchDialogRef.current : detailsOpen ? detailsDialogRef.current : null;
+    if (!root) return;
+    const page = pageRef.current;
+    page?.setAttribute("inert", "");
+    root.focus();
+    function focusables() {
+      return Array.from(root.querySelectorAll<HTMLElement>(DIALOG_FOCUSABLE));
     }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        if (matched) setMatched(null);
+        else setDetailsOpen(false);
+        restoreFocus();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const items = focusables();
+      if (!items.length) return;
+      event.preventDefault();
+      const activeIndex = items.indexOf(document.activeElement as HTMLElement);
+      const next = nextFocusableIndex(items.length, activeIndex, event.shiftKey);
+      items[next]?.focus();
+    }
+    function onFocusIn(event: FocusEvent) {
+      if (event.target instanceof Node && root.contains(event.target)) return;
+      (focusables()[0] ?? root).focus();
+    }
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("focusin", onFocusIn);
+    return () => {
+      page?.removeAttribute("inert");
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("focusin", onFocusIn);
+    };
   }, [detailsOpen, matched]);
+
+  const ageDraftRef = useRef(ageDraft);
+  const filtersRef = useRef(filters);
+  ageDraftRef.current = ageDraft;
+  filtersRef.current = filters;
+
+  function commitAges(nextDraft = ageDraftRef.current) {
+    const result = commitAgeDraft(nextDraft.min, nextDraft.max, filtersRef.current);
+    if (!result.applied) {
+      setAgeMessage(result.message ?? "");
+      return;
+    }
+    setFilters(result.filters);
+    setAgeDraft({ min: String(result.filters.ageMin), max: String(result.filters.ageMax) });
+    setAgeMessage(result.message ?? "");
+  }
+
+  function resetFilters() {
+    setFilters(DEFAULT_DISCOVERY_FILTERS);
+    setAgeDraft({ min: String(DEFAULT_DISCOVERY_FILTERS.ageMin), max: String(DEFAULT_DISCOVERY_FILTERS.ageMax) });
+    setAgeMessage("");
+  }
 
   async function respond(candidate: DiscoveryCandidate, action: "like" | "pass") {
     if (!supabase || busy) return;
@@ -218,7 +271,8 @@ export default function DiscoveryExperience() {
   const passOpacity = Math.min(1, Math.max(0, -dragX / 100));
 
   return (
-    <section className="discovery-experience" aria-live="polite">
+    <section className="discovery-experience">
+      <div ref={pageRef}>
       <div className="discovery-toolbar">
         <div>
           <p className="safety-eyebrow">Thoughtful connections</p>
@@ -246,10 +300,10 @@ export default function DiscoveryExperience() {
         <div className="discovery-filters">
           <div className="discovery-filter-grid">
             <label>Age from
-              <input type="number" min={18} max={120} value={filters.ageMin} onChange={(event) => setFilters((currentFilters) => normalizeDiscoveryFilters({ ...currentFilters, ageMin: Number(event.target.value) }))} />
+              <input inputMode="numeric" autoComplete="off" value={ageDraft.min} aria-describedby="discovery-age-note" onChange={(event) => setAgeDraft((draft) => ({ ...draft, min: typeAgeDraft(draft.min, event.target.value) }))} onBlur={(event) => commitAges({ ...ageDraftRef.current, min: event.currentTarget.value })} />
             </label>
             <label>Age to
-              <input type="number" min={18} max={120} value={filters.ageMax} onChange={(event) => setFilters((currentFilters) => normalizeDiscoveryFilters({ ...currentFilters, ageMax: Number(event.target.value) }))} />
+              <input inputMode="numeric" autoComplete="off" value={ageDraft.max} aria-describedby="discovery-age-note" onChange={(event) => setAgeDraft((draft) => ({ ...draft, max: typeAgeDraft(draft.max, event.target.value) }))} onBlur={(event) => commitAges({ ...ageDraftRef.current, max: event.currentTarget.value })} />
             </label>
             <label>Country
               <input value={filters.country} onChange={(event) => setFilters((currentFilters) => ({ ...currentFilters, country: event.target.value }))} placeholder="Any country" />
@@ -265,8 +319,9 @@ export default function DiscoveryExperience() {
             </label>
           </div>
           <div className="discovery-filter-footer">
-            <p>{reversed ? "That age range has no overlap, so nobody is shown." : `${visible.length} of ${items.length} loaded profiles match ${filterSummary(safeFilters)}.`} Filters never add people the server did not return.</p>
-            <button type="button" className="member-action secondary" onClick={() => setFilters(DEFAULT_DISCOVERY_FILTERS)}>Reset filters</button>
+            <p id="discovery-age-note">{ageMessage || (reversed ? "That age range has no overlap, so nobody is shown." : `${visible.length} of ${items.length} loaded profiles match ${filterSummary(safeFilters)}. Filters never add people the server did not return.`)}</p>
+            <button type="button" className="member-action" onClick={() => commitAges()}>Apply filters</button>
+            <button type="button" className="member-action secondary" onClick={resetFilters}>Reset filters</button>
           </div>
           <p className="discovery-filter-note">Saved age, country, intention and mutual preferences still apply on the server. Precise locations are never shown.</p>
         </div>
@@ -295,7 +350,7 @@ export default function DiscoveryExperience() {
                 : "Try widening the age range, clearing a country, or resetting filters. Only people already approved for you are in this list."}
             </p>
             <div className="discovery-empty-actions">
-              {items.length > 0 && <button type="button" className="member-action" onClick={() => setFilters(DEFAULT_DISCOVERY_FILTERS)}>Reset filters</button>}
+              {items.length > 0 && <button type="button" className="member-action" onClick={resetFilters}>Reset filters</button>}
               <Link className="member-action secondary" href="/account">Review preferences</Link>
             </div>
           </div>
@@ -367,9 +422,10 @@ export default function DiscoveryExperience() {
           <p className="discovery-hint">Drag the card, or use Pass and Like. Keyboard: Left to pass, Right to like, Enter for details. Only approved photos are requested.</p>
         </div>
       )}
+      </div>
 
       {detailsOpen && current && (
-        <div className="discovery-details" role="dialog" aria-modal="true" aria-labelledby={detailsTitleId}>
+        <div ref={detailsDialogRef} className="discovery-details" role="dialog" aria-modal="true" aria-labelledby={detailsTitleId} tabIndex={-1}>
           <div className="discovery-details-panel">
             <div className="discovery-details-heading">
               <h2 id={detailsTitleId}>{current.display_name}, {current.age}</h2>
@@ -393,7 +449,7 @@ export default function DiscoveryExperience() {
       )}
 
       {matched && (
-        <div className="discovery-match" role="dialog" aria-modal="true" aria-labelledby={matchTitleId}>
+        <div ref={matchDialogRef} className="discovery-match" role="dialog" aria-modal="true" aria-labelledby={matchTitleId} tabIndex={-1}>
           <div className="discovery-match-panel">
             <p className="safety-eyebrow">Mutual like</p>
             <h2 id={matchTitleId}>It's a match with {matched.display_name}</h2>

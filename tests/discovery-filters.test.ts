@@ -2,13 +2,16 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   applyDiscoveryFilters,
+  commitAgeDraft,
   decideSwipe,
   DEFAULT_DISCOVERY_FILTERS,
   explainCompatibility,
   filterSummary,
   filtersAreReversed,
   normalizeDiscoveryFilters,
+  readAgeField,
   SWIPE_THRESHOLD_PX,
+  typeAgeDraft,
   type DiscoveryCandidate,
 } from "../app/lib/discovery/filters.ts";
 
@@ -117,3 +120,41 @@ test("swipe decisions match the button threshold and ignore tiny or invalid move
   assert.equal(decideSwipe(Number.NaN), null);
   assert.equal(decideSwipe(200, 0), null);
 });
+
+test("typing a two-digit age keeps each digit until the field is committed", () => {
+  const first = typeAgeDraft("", "2");
+  const second = typeAgeDraft(first, "25");
+  assert.equal(second, "25");
+  assert.equal(typeAgeDraft(second, "25a"), "25");
+  assert.equal(typeAgeDraft(second, ""), "");
+  const pending = commitAgeDraft("2", "99", DEFAULT_DISCOVERY_FILTERS);
+  assert.equal(pending.applied, false);
+  assert.equal(pending.filters.ageMin, 18);
+  const committed = commitAgeDraft("25", "40", DEFAULT_DISCOVERY_FILTERS);
+  assert.equal(committed.applied, true);
+  assert.equal(committed.filters.ageMin, 25);
+  assert.equal(committed.filters.ageMax, 40);
+});
+
+test("age commit enforces 18 and 120, and rejects empty or invalid text without changing the range", () => {
+  assert.equal(readAgeField("18").ok && readAgeField("18").value, 18);
+  assert.equal(readAgeField("120").ok && readAgeField("120").value, 120);
+  assert.equal(readAgeField("").reason, "empty");
+  assert.equal(readAgeField("21abc").reason, "invalid");
+  assert.equal(readAgeField("17").reason, "below-minimum");
+  assert.equal(readAgeField("121").reason, "above-maximum");
+  const kept = commitAgeDraft("", "nope", { ...DEFAULT_DISCOVERY_FILTERS, ageMin: 30, ageMax: 45 });
+  assert.equal(kept.applied, false);
+  assert.deepEqual(kept.filters, { ...DEFAULT_DISCOVERY_FILTERS, ageMin: 30, ageMax: 45 });
+});
+
+test("a reversed age range applies but shows nobody", () => {
+  const reversed = commitAgeDraft("40", "22", DEFAULT_DISCOVERY_FILTERS);
+  assert.equal(reversed.applied, true);
+  assert.equal(reversed.reversed, true);
+  assert.equal(filtersAreReversed(reversed.filters), true);
+  assert.deepEqual(applyDiscoveryFilters([sample, younger], reversed.filters), []);
+  const reset = applyDiscoveryFilters([sample, younger], DEFAULT_DISCOVERY_FILTERS);
+  assert.equal(reset.length, 2);
+});
+
