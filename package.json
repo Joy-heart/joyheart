@@ -10,6 +10,8 @@
     "start": "vinext start",
     "check:compatibility": "vinext check",
     "test:photo-cleanup": "node --test tests/photo-cleanup.test.mjs",
+    "test:photo-mime": "node --experimental-strip-types --test tests/photo-mime.test.ts",
+    "test:photo-upload-fetch": "node scripts/test-photo-upload-fetch.mjs",
     "test:photo-worker-runtime": "node scripts/test-photo-worker-runtime.mjs",
     "setup:cloudflare": "vinext init --platform=cloudflare --cdn-cache=none --data-cache=none --image-optimization=none --no-prerender",
     "deploy": "npx @vinext/cloudflare deploy",

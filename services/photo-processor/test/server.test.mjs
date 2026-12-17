@@ -113,3 +113,14 @@ test("rejects oversized bodies with HTTP 413", async () => {
     assert.equal(response.status, 413);
   });
 });
+
+test("accepts a content-type parameter on a signed JPEG", async () => {
+  await withServer(async (base) => {
+    const source = await imageFixture("jpeg");
+    const headers = signedHeaders(source);
+    headers["content-type"] = "application/octet-stream; charset=binary";
+    const response = await fetch(`${base}/v1/normalize`, { method: "POST", headers, body: source });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("x-photo-source-mime"), "image/jpeg");
+  });
+});

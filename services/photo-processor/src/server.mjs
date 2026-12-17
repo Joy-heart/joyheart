@@ -144,7 +144,8 @@ export function createServer({ secret = process.env.PHOTO_PROCESSOR_SHARED_SECRE
     if (!secret || Buffer.byteLength(secret) < 32) {
       return json(response, 503, { error: "Photo processor is not configured." });
     }
-    if (request.headers["content-type"] !== "application/octet-stream") {
+    const contentType = String(request.headers["content-type"] ?? "").split(";")[0].trim().toLowerCase();
+    if (contentType !== "application/octet-stream") {
       return json(response, 415, { error: "Expected application/octet-stream." });
     }
 
