@@ -8,6 +8,7 @@ import { applyDiscoveryFilters, DEFAULT_DISCOVERY_FILTERS, type DiscoveryCandida
 import { canDiscoverPair, memberEligible, mutualLikeCreatesMatch, type MemberFixture, type PairContext } from "../app/lib/discovery/matching-rules.ts";
 import { interpretOwnDiscoveryQueries } from "../app/lib/discovery/own-completion.ts";
 import { reviewSubmissionDecision } from "../app/lib/profile/review-submission.ts";
+import { readOwnAnswerKeys, allCompatibilityQuestionsAnswered } from "../app/lib/profile/own-answers.ts";
 import { isCountryCode, countryMatches, ISO_COUNTRIES } from "../app/lib/locations/countries.ts";
 import { regionsForCountry, validateRegion } from "../app/lib/locations/regions.ts";
 import { isAllowedPhotoMime, photoIsPubliclyVisible, photoStatusLabel } from "../app/lib/photos/photo-status.ts";
@@ -483,4 +484,66 @@ test("review migration source keeps submission and discovery restrictions", () =
   assert.match(sql, /optional broad region/i);
   assert.doesNotMatch(sql, /latitude|longitude|date_of_birth,|storage_path/);
 });
+
+const sixAnswers = {
+  communication: "A thoughtful conversation",
+  weekend: "Quiet time and recharging",
+  conflict: "Talk it through calmly",
+  values: "Trust and honesty",
+  affection: "Words and encouragement",
+  pace: "Slow and intentional",
+};
+
+test("compatibility answers count only when they belong to the signed-in member", () => {
+  const own = readOwnAnswerKeys(actorId, { user_id: actorId, answers: sixAnswers }, false);
+  assert.equal(own.status, "complete");
+  if (own.status !== "unknown") assert.deepEqual(own.keys, answerKeys);
+  const other = readOwnAnswerKeys(actorId, { user_id: otherId, answers: sixAnswers }, false);
+  assert.equal(other.status, "unknown");
+  const failed = readOwnAnswerKeys(actorId, { user_id: actorId, answers: sixAnswers }, true);
+  assert.equal(failed.status, "unknown");
+  const signedOut = readOwnAnswerKeys(null, { user_id: actorId, answers: sixAnswers }, false);
+  assert.equal(signedOut.status, "unknown");
+  const empty = readOwnAnswerKeys(actorId, null, false);
+  assert.equal(empty.status, "incomplete");
+  assert.equal(allCompatibilityQuestionsAnswered(sixAnswers), true);
+  assert.equal(allCompatibilityQuestionsAnswered({ communication: "A thoughtful conversation" }), false);
+  assert.equal(completionChecklist({
+    detailsSaved: true,
+    publicationStatus: "draft",
+    photos: countPhotos(["pending"]),
+    answeredQuestionKeys: [],
+    discoveryLaunchOpen: false,
+    compatibilityKnown: false,
+  }).find((item) => item.id === "compatibility")?.done, false);
+});
+
+test("a successful compatibility save leads to review and does not publish", () => {
+  const step = nextProfileStep({
+    detailsSaved: true,
+    publicationStatus: "draft",
+    photos: countPhotos(["pending"]),
+    answeredQuestionKeys: answerKeys,
+    discoveryLaunchOpen: false,
+    compatibilityKnown: true,
+    photosKnown: true,
+  });
+  assert.equal(step.id, "submit-review");
+  assert.equal(step.href, "#profile-review");
+  assert.match(step.message, /does not publish/i);
+  const rejected = nextProfileStep({
+    detailsSaved: true,
+    publicationStatus: "published",
+    photos: countPhotos(["rejected"]),
+    answeredQuestionKeys: answerKeys,
+    discoveryLaunchOpen: true,
+  });
+  assert.notEqual(rejected.id, "discover");
+  const worldwide = applyDiscoveryFilters([
+    { candidate_id: "1", display_name: "Amina", age: 29, country: "KE", region: "Kisii", city: "Kisii", bio: "", interests: [], relationship_intention: "Serious relationship", compatibility_score: 1, compatibility_reasons: [] },
+    { candidate_id: "2", display_name: "Leo", age: 31, country: "US", region: "California", city: "Los Angeles", bio: "", interests: [], relationship_intention: "Serious relationship", compatibility_score: 1, compatibility_reasons: [] },
+  ], DEFAULT_DISCOVERY_FILTERS);
+  assert.equal(worldwide.length, 2);
+});
+
 

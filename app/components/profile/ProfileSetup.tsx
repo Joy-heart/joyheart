@@ -6,7 +6,8 @@ import ProfilePhotoUpload from "@/app/components/profile/ProfilePhotoUpload";
 import { ISO_COUNTRIES } from "@/app/lib/locations/countries";
 import { regionsForCountry, validateRegion } from "@/app/lib/locations/regions";
 import { describeProfileSaveError, saveMemberProfile } from "@/app/lib/profile/profile-save";
-import { completionChecklist, compatibilityComplete, countPhotos, nextProfileStep, type PhotoCounts } from "@/app/lib/profile/completion";
+import { completionChecklist, countPhotos, nextProfileStep, type PhotoCounts } from "@/app/lib/profile/completion";
+import { readOwnAnswerKeys } from "@/app/lib/profile/own-answers";
 
 type Profile = {
   display_name: string;
@@ -57,6 +58,7 @@ export default function ProfileSetup({ initialProfile }: { initialProfile: Profi
   const [profileSaved, setProfileSaved] = useState(Boolean(initialProfile));
   const [photos, setPhotos] = useState<PhotoCounts>(countPhotos([]));
   const [answerKeys, setAnswerKeys] = useState<string[]>([]);
+  const [answersKnown, setAnswersKnown] = useState(true);
   const [launchOpen, setLaunchOpen] = useState<boolean | null>(null);
   const noticeRef = useRef<HTMLParagraphElement | null>(null);
 
@@ -71,6 +73,7 @@ export default function ProfileSetup({ initialProfile }: { initialProfile: Profi
     photos,
     answeredQuestionKeys: answerKeys,
     discoveryLaunchOpen: launchOpen,
+    compatibilityKnown: answersKnown,
   });
   const checklist = completionChecklist({
     detailsSaved: profileSaved,
@@ -78,6 +81,7 @@ export default function ProfileSetup({ initialProfile }: { initialProfile: Profi
     photos,
     answeredQuestionKeys: answerKeys,
     discoveryLaunchOpen: launchOpen,
+    compatibilityKnown: answersKnown,
   });
 
   useEffect(() => {
@@ -88,19 +92,43 @@ export default function ProfileSetup({ initialProfile }: { initialProfile: Profi
   useEffect(() => {
     if (!supabase || !profileSaved) return;
     let active = true;
-    void (async () => {
-      const [answers, launch] = await Promise.all([
-        supabase.from("member_personality_answers").select("answers").maybeSingle(),
-        supabase.rpc("joyheart_discovery_launch_open"),
-      ]);
+    async function loadOwnAnswers() {
+      const { data: { user }, error: authError } = await supabase!.auth.getUser();
       if (!active) return;
-      const stored = answers.data?.answers;
-      if (stored && typeof stored === "object" && !Array.isArray(stored)) {
-        setAnswerKeys(Object.keys(stored as Record<string, string>));
+      if (authError || !user) {
+        setAnswerKeys([]);
+        setAnswersKnown(false);
+        return;
       }
+      const answers = await supabase!
+        .from("member_personality_answers")
+        .select("user_id, answers")
+        .eq("user_id", user.id)
+        .maybeSingle();
+      if (!active) return;
+      const read = readOwnAnswerKeys(user.id, answers.data, Boolean(answers.error));
+      if (read.status === "unknown") {
+        setAnswerKeys([]);
+        setAnswersKnown(false);
+        return;
+      }
+      setAnswerKeys(read.keys);
+      setAnswersKnown(true);
+    }
+    void (async () => {
+      const launch = await supabase!.rpc("joyheart_discovery_launch_open");
+      if (!active) return;
       if (!launch.error && typeof launch.data === "boolean") setLaunchOpen(launch.data);
+      await loadOwnAnswers();
     })();
-    return () => { active = false; };
+    function refreshAnswers() {
+      void loadOwnAnswers();
+    }
+    window.addEventListener("joyheart-own-answers-saved", refreshAnswers);
+    return () => {
+      active = false;
+      window.removeEventListener("joyheart-own-answers-saved", refreshAnswers);
+    };
   }, [profileSaved]);
 
   function toggleInterest(value: string) {
@@ -198,16 +226,20 @@ export default function ProfileSetup({ initialProfile }: { initialProfile: Profi
         detailsSaved: profileSaved,
         publicationStatus: savedStatus,
         photos,
-        answeredQuestionKeys: compatibilityComplete(answerKeys) ? answerKeys : [],
+        answeredQuestionKeys: answersKnown ? answerKeys : [],
         discoveryLaunchOpen: launchOpen,
+        compatibilityKnown: answersKnown,
       });
-      if (savedStatus === "draft" && ready.id !== "submit-review" && !compatibilityComplete(answerKeys)) {
+      if (savedStatus === "draft" && ready.id !== "submit-review") {
         throw new Error("Finish the missing steps before submitting. Photos still in review can be submitted, but every compatibility question is required.");
       }
       if (photos.pending + photos.approved < 1) {
         throw new Error("Upload a photo before submitting your profile for review.");
       }
-      if (!compatibilityComplete(answerKeys)) {
+      if (!answersKnown) {
+        throw new Error("Your compatibility answers could not be checked, so nothing was submitted.");
+      }
+      if (ready.id === "compatibility" || ready.id === "compatibility-unknown") {
         throw new Error("Complete the compatibility questions before submitting your profile for review.");
       }
       const { data, error } = await supabase.rpc("joyheart_submit_profile_for_review");
@@ -244,7 +276,7 @@ export default function ProfileSetup({ initialProfile }: { initialProfile: Profi
           <p><strong>Your privacy matters.</strong> Your exact date of birth, email address and private account details are never shown on your member profile.</p>
         </div>
 
-        <form className="profile-setup-form" onSubmit={save}>
+        <form id="profile-details" className="profile-setup-form" onSubmit={save}>
           <div className="profile-form-section">
             <div className="profile-section-title"><span>01</span><div><h2>Basic details</h2><p>Choose how other members will know you.</p></div></div>
             <label htmlFor="profile-display-name">Display name <em>Required</em></label>

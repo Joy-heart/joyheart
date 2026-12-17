@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/app/lib/supabase/client";
-import { nextProfileStep, PERSONALITY_QUESTION_KEYS, countPhotos } from "@/app/lib/profile/completion";
+import { nextProfileStep, countPhotos } from "@/app/lib/profile/completion";
+import { allCompatibilityQuestionsAnswered, readOwnAnswerKeys } from "@/app/lib/profile/own-answers";
 
 type Preferences = {
   preferred_age_min: number;
@@ -25,6 +26,16 @@ const questions = [
 
 function splitList(value: string, limit: number) {
   return [...new Set(value.split(",").map((part) => part.trim()).filter(Boolean))].slice(0, limit);
+}
+
+function goToNextStep(href: string | null) {
+  if (!href || typeof document === "undefined") return;
+  if (href.startsWith("#")) {
+    document.getElementById(href.slice(1))?.scrollIntoView({ block: "start" });
+    if (window.location.hash !== href) window.history.replaceState(null, "", href);
+    return;
+  }
+  window.location.assign(href);
 }
 
 function validateAnswers(value: Record<string, string>) {
@@ -69,21 +80,25 @@ export default function ProfileCompatibility() {
       if (!active) return;
       const [prefResult, answerResult] = await Promise.all([
         supabase.from("member_discovery_preferences").select("preferred_age_min,preferred_age_max,preferred_countries,preferred_languages,relationship_intentions,discovery_enabled").eq("user_id", user.id).maybeSingle(),
-        supabase.from("member_personality_answers").select("answers").eq("user_id", user.id).maybeSingle(),
+        supabase.from("member_personality_answers").select("user_id, answers").eq("user_id", user.id).maybeSingle(),
       ]);
       if (!active) return;
+      if (prefResult.error || answerResult.error) {
+        throw new Error("We couldn't load all your private settings. Please try again.");
+      }
       if (prefResult.data) {
         const p = prefResult.data as Preferences;
         setPreferences(p);
         setCountries(p.preferred_countries.join(", "));
         setLanguages(p.preferred_languages.join(", "));
       }
+      const ownAnswers = readOwnAnswerKeys(user.id, answerResult.data, false);
+      if (ownAnswers.status === "unknown") {
+        throw new Error("Your compatibility answers could not be matched to this account.");
+      }
       if (answerResult.data?.answers && typeof answerResult.data.answers === "object" && !Array.isArray(answerResult.data.answers)) {
         const stored = answerResult.data.answers as Record<string, string>;
         if (validateAnswers(stored)) setAnswers(stored);
-      }
-      if (prefResult.error || answerResult.error) {
-        throw new Error("We couldn't load all your private settings. Please try again.");
       }
       setLoading(false);
       } catch (loadError) {
@@ -101,8 +116,12 @@ export default function ProfileCompatibility() {
 
   useEffect(() => {
     if (!notice) return;
+    if (nextHref && !error) {
+      goToNextStep(nextHref);
+      return;
+    }
     noticeRef.current?.scrollIntoView({ block: "center" });
-  }, [notice]);
+  }, [notice, nextHref, error]);
 
   function toggleIntention(value: string) {
     setPreferences((current) => ({
@@ -115,7 +134,7 @@ export default function ProfileCompatibility() {
 
   async function save() {
     if (!supabase || saving) return;
-    setSaving(true); setNotice(""); setError(false);
+    setSaving(true); setNotice(""); setError(false); setNextHref(null);
     try {
       const { data: { user }, error: authError } = await supabase.auth.getUser();
       if (authError || !user?.email_confirmed_at) throw new Error("Please verify your email and sign in again.");
@@ -137,27 +156,42 @@ export default function ProfileCompatibility() {
         || next.relationship_intentions.some((item) => !intentions.includes(item))) {
         throw new Error("Please choose valid relationship intentions.");
       }
-      if (!validateAnswers(answers)) throw new Error("Please choose an answer from the available options for each personality question.");
+      if (!validateAnswers(answers) || !allCompatibilityQuestionsAnswered(answers)) {
+        throw new Error("Answer all six compatibility questions before saving. Nothing was marked complete.");
+      }
       const { error: saveError } = await supabase.rpc("joyheart_save_member_compatibility_settings", {
         p_preferences: next,
         p_answers: answers,
       });
       if (saveError) throw saveError;
+      const confirmed = await supabase
+        .from("member_personality_answers")
+        .select("user_id, answers")
+        .eq("user_id", user.id)
+        .maybeSingle();
+      const ownAnswers = readOwnAnswerKeys(user.id, confirmed.data, Boolean(confirmed.error));
+      if (ownAnswers.status !== "complete") {
+        throw new Error("Your answers could not be confirmed on this account, so they are not marked complete.");
+      }
       const [settings, photoRows, launch] = await Promise.all([
         supabase.rpc("joyheart_get_own_profile_private_settings"),
-        supabase.from("profile_photos").select("moderation_status"),
+        supabase.from("profile_photos").select("user_id, moderation_status").eq("user_id", user.id),
         supabase.rpc("joyheart_discovery_launch_open"),
       ]);
       const statusRow = Array.isArray(settings.data) ? settings.data[0] : settings.data;
-      const statuses = (photoRows.data ?? []).map((row) => String((row as { moderation_status?: string }).moderation_status ?? ""));
+      const ownPhotos = (photoRows.data ?? []).filter((row) => (row as { user_id?: string }).user_id === user.id);
+      const statuses = ownPhotos.map((row) => String((row as { moderation_status?: string }).moderation_status ?? ""));
       const launchOpen = !launch.error && typeof launch.data === "boolean" ? launch.data : null;
       const step = nextProfileStep({
-        detailsSaved: Boolean(statusRow),
-        publicationStatus: statusRow?.publication_status ?? "draft",
-        photos: countPhotos(statuses),
-        answeredQuestionKeys: PERSONALITY_QUESTION_KEYS.filter((key) => Boolean(answers[key])),
+        detailsSaved: !settings.error && Boolean(statusRow),
+        publicationStatus: settings.error ? null : statusRow?.publication_status ?? "draft",
+        photos: countPhotos(photoRows.error ? [] : statuses),
+        answeredQuestionKeys: ownAnswers.keys,
         discoveryLaunchOpen: launchOpen,
+        compatibilityKnown: true,
+        photosKnown: !photoRows.error,
       });
+      window.dispatchEvent(new Event("joyheart-own-answers-saved"));
       setNextHref(step.href);
       setNotice(`Saved privately to your account. ${step.message}`);
     } catch (e) {

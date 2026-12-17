@@ -22,12 +22,18 @@ export type CompletionInput = {
   photos: PhotoCounts;
   answeredQuestionKeys: string[];
   discoveryLaunchOpen: boolean | null;
+  /** False when the member's own answers could not be loaded. Defaults to known. */
+  compatibilityKnown?: boolean;
+  /** False when the member's own photos could not be loaded. Defaults to known. */
+  photosKnown?: boolean;
 };
 
 export type NextStepId =
   | "save-details"
   | "upload-photo"
   | "compatibility"
+  | "compatibility-unknown"
+  | "photos-unknown"
   | "submit-review"
   | "awaiting-publication"
   | "awaiting-photo-review"
@@ -78,6 +84,14 @@ export function nextProfileStep(input: CompletionInput): NextStep {
     };
   }
   const photos = input.photos;
+  if (input.photosKnown === false) {
+    return {
+      id: "photos-unknown",
+      title: "Photos could not be checked",
+      message: "Your own photos could not be loaded, so none are treated as uploaded, approved or complete.",
+      href: "#profile-photos",
+    };
+  }
   const hasUploaded = photos.pending + photos.approved > 0;
   if (!hasUploaded) {
     return {
@@ -87,6 +101,14 @@ export function nextProfileStep(input: CompletionInput): NextStep {
         ? "A previous photo was not approved. Add a new photo. Unapproved photos are never shown in Discovery."
         : "Add a photo of yourself. It stays private until JoyHeart approves it.",
       href: "#profile-photos",
+    };
+  }
+  if (input.compatibilityKnown === false) {
+    return {
+      id: "compatibility-unknown",
+      title: "Compatibility answers could not be checked",
+      message: "Your own answers could not be loaded, so they are not treated as complete.",
+      href: "#profile-compatibility",
     };
   }
   if (!compatibilityComplete(input.answeredQuestionKeys)) {
@@ -171,7 +193,7 @@ export function completionChecklist(input: CompletionInput) {
     { id: "photo-uploaded", label: "Photo uploaded", done: photos.pending + photos.approved + photos.rejected > 0 },
     { id: "photo-pending", label: "Photo awaiting review", done: photos.pending > 0, note: photos.pending > 0 ? "Not shown publicly" : "" },
     { id: "photo-approved", label: "Photo approved", done: photos.approved > 0 },
-    { id: "compatibility", label: "Compatibility completed", done: compatibilityComplete(input.answeredQuestionKeys) },
+    { id: "compatibility", label: "Compatibility completed", done: input.compatibilityKnown !== false && compatibilityComplete(input.answeredQuestionKeys), note: input.compatibilityKnown === false ? "Could not be checked" : "" },
     { id: "published", label: "Profile published", done: input.publicationStatus === "published" },
     {
       id: "eligible",
