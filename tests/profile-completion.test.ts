@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import test from "node:test";
 import { describeProfileSaveError, saveMemberProfile, type EditableProfileFields } from "../app/lib/profile/profile-save.ts";
 import { completionChecklist, compatibilityComplete, countPhotos, nextProfileStep } from "../app/lib/profile/completion.ts";
 import { discoveryEmptyCopy } from "../app/lib/discovery/empty-state.ts";
 import { applyDiscoveryFilters, DEFAULT_DISCOVERY_FILTERS, type DiscoveryCandidate } from "../app/lib/discovery/filters.ts";
-import { canDiscoverPair, mutualLikeCreatesMatch, type MemberFixture, type PairContext } from "../app/lib/discovery/matching-rules.ts";
+import { canDiscoverPair, memberEligible, mutualLikeCreatesMatch, type MemberFixture, type PairContext } from "../app/lib/discovery/matching-rules.ts";
+import { interpretOwnDiscoveryQueries } from "../app/lib/discovery/own-completion.ts";
+import { reviewSubmissionDecision } from "../app/lib/profile/review-submission.ts";
 import { isCountryCode, countryMatches, ISO_COUNTRIES } from "../app/lib/locations/countries.ts";
 import { regionsForCountry, validateRegion } from "../app/lib/locations/regions.ts";
 import { isAllowedPhotoMime, photoIsPubliclyVisible, photoStatusLabel } from "../app/lib/photos/photo-status.ts";
@@ -153,6 +156,30 @@ test("published members without an approved photo are not sent into discovery as
     discoveryLaunchOpen: true,
   });
   assert.equal(checklist.find((item) => item.id === "eligible")?.done, false);
+  const rejected = nextProfileStep({
+    detailsSaved: true,
+    publicationStatus: "published",
+    photos: countPhotos(["rejected"]),
+    answeredQuestionKeys: ["communication", "weekend", "conflict", "values", "affection", "pace"],
+    discoveryLaunchOpen: true,
+  });
+  assert.equal(rejected.id, "upload-photo");
+  assert.match(rejected.message, /not approved/i);
+  assert.doesNotMatch(rejected.message, /eligible/i);
+  assert.equal(completionChecklist({
+    detailsSaved: true,
+    publicationStatus: "published",
+    photos: countPhotos(["rejected"]),
+    answeredQuestionKeys: ["communication", "weekend", "conflict", "values", "affection", "pace"],
+    discoveryLaunchOpen: true,
+  }).find((item) => item.id === "eligible")?.done, false);
+  assert.equal(nextProfileStep({
+    detailsSaved: true,
+    publicationStatus: "published",
+    photos: countPhotos(["approved"]),
+    answeredQuestionKeys: ["communication", "weekend", "conflict", "values", "affection", "pace"],
+    discoveryLaunchOpen: null,
+  }).id, "discover-unknown");
 });
 
 test("photo status labels do not treat pending or rejected as public", () => {
@@ -172,6 +199,8 @@ test("empty discovery copy does not blame launch when the profile is incomplete"
     detailsSaved: false,
     publicationStatus: null,
     photos: countPhotos([]),
+    completionKnown: true,
+    compatibilityDone: false,
   });
   assert.match(closed.body, /not a launch delay/i);
   const gate = discoveryEmptyCopy({
@@ -181,6 +210,8 @@ test("empty discovery copy does not blame launch when the profile is incomplete"
     detailsSaved: true,
     publicationStatus: "published",
     photos: countPhotos(["approved"]),
+    completionKnown: true,
+    compatibilityDone: true,
   });
   assert.match(gate.title, /not open yet/i);
   const filters = discoveryEmptyCopy({
@@ -190,8 +221,32 @@ test("empty discovery copy does not blame launch when the profile is incomplete"
     detailsSaved: true,
     publicationStatus: "published",
     photos: countPhotos(["approved"]),
+    completionKnown: true,
+    compatibilityDone: true,
   });
   assert.match(filters.title, /filters/i);
+  const unknown = discoveryEmptyCopy({
+    loadedCount: 0,
+    visibleCount: 0,
+    launchOpen: true,
+    detailsSaved: true,
+    publicationStatus: "published",
+    photos: countPhotos(["approved"]),
+    completionKnown: false,
+    compatibilityDone: true,
+  });
+  assert.match(unknown.body, /nothing is treated as approved/i);
+  const pending = discoveryEmptyCopy({
+    loadedCount: 0,
+    visibleCount: 0,
+    launchOpen: true,
+    detailsSaved: true,
+    publicationStatus: "published",
+    photos: countPhotos(["pending", "rejected"]),
+    completionKnown: true,
+    compatibilityDone: true,
+  });
+  assert.match(pending.body, /not eligible until one is approved/i);
 });
 
 function member(overrides: Partial<MemberFixture> = {}): MemberFixture {
@@ -283,3 +338,149 @@ test("client location filters narrow only, and an empty country filter is worldw
   assert.equal(applyDiscoveryFilters([amina, leo], { ...DEFAULT_DISCOVERY_FILTERS, region: "California" }).length, 1);
   assert.equal(applyDiscoveryFilters([amina, leo], { ...DEFAULT_DISCOVERY_FILTERS, city: "Kisii" }).length, 1);
 });
+
+const actorId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const otherId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const answerKeys = ["communication", "weekend", "conflict", "values", "affection", "pace"];
+
+function readySubmission(overrides: Partial<Parameters<typeof reviewSubmissionDecision>[0]> = {}) {
+  return reviewSubmissionDecision({
+    actorId,
+    profileUserId: actorId,
+    publicationStatus: "draft",
+    displayName: "Amina",
+    country: "KE",
+    gender: "Woman",
+    seeking: "Men",
+    relationshipIntention: "Serious relationship",
+    age: 29,
+    dateOfBirth: "1997-06-01",
+    photoStatuses: ["pending"],
+    answerKeys,
+    today: "2026-12-17",
+    ...overrides,
+  });
+}
+
+test("direct submission without a photo or without compatibility answers fails", () => {
+  const noPhoto = readySubmission({ photoStatuses: [] });
+  assert.equal(noPhoto.ok, false);
+  if (!noPhoto.ok) assert.equal(noPhoto.reason, "missing-photo");
+  const rejected = readySubmission({ photoStatuses: ["rejected", "removed"] });
+  assert.equal(rejected.ok, false);
+  if (!rejected.ok) assert.equal(rejected.reason, "missing-photo");
+  const pending = readySubmission({ photoStatuses: ["pending"] });
+  assert.equal(pending.ok, true);
+  if (pending.ok) assert.equal(pending.status, "pending_review");
+  const missingAnswers = readySubmission({ answerKeys: ["communication"] });
+  assert.equal(missingAnswers.ok, false);
+  if (!missingAnswers.ok) assert.equal(missingAnswers.reason, "missing-compatibility");
+});
+
+test("an unauthorized member cannot submit another profile, and this path never publishes", () => {
+  const other = readySubmission({ actorId: otherId, profileUserId: actorId });
+  assert.equal(other.ok, false);
+  if (!other.ok) assert.equal(other.reason, "unauthorized");
+  const alreadyPublished = readySubmission({ publicationStatus: "published", photoStatuses: ["approved"] });
+  assert.equal(alreadyPublished.ok, true);
+  if (alreadyPublished.ok) {
+    assert.equal(alreadyPublished.status, "published");
+    assert.equal(alreadyPublished.changed, false);
+  }
+  const submitted = readySubmission();
+  assert.equal(submitted.ok, true);
+  if (submitted.ok) {
+    assert.equal(submitted.status, "pending_review");
+    assert.notEqual(submitted.status, "published");
+    assert.equal(submitted.changed, true);
+  }
+  const child = readySubmission({ dateOfBirth: "2015-01-01", age: 11 });
+  assert.equal(child.ok, false);
+  if (!child.ok) assert.equal(child.reason, "incomplete-profile");
+});
+
+test("discovery completion ignores other members and does not invent a complete profile", () => {
+  const mixed = interpretOwnDiscoveryQueries({
+    memberId: actorId,
+    profile: { user_id: actorId },
+    profileError: false,
+    photos: [
+      { user_id: otherId, moderation_status: "approved" },
+      { user_id: actorId, moderation_status: "rejected" },
+    ],
+    photosError: false,
+    answers: { user_id: otherId, answers: { communication: "x", weekend: "x", conflict: "x", values: "x", affection: "x", pace: "x" } },
+    answersError: false,
+    publicationStatus: "published",
+    settingsError: false,
+    launchOpen: true,
+    launchError: false,
+  });
+  assert.equal(mixed.completionKnown, true);
+  assert.equal(mixed.photos.approved, 0);
+  assert.equal(mixed.photos.rejected, 1);
+  assert.equal(mixed.compatibilityDone, false);
+  assert.equal(completionChecklist({
+    detailsSaved: mixed.detailsSaved,
+    publicationStatus: mixed.publicationStatus,
+    photos: mixed.photos,
+    answeredQuestionKeys: mixed.answeredQuestionKeys,
+    discoveryLaunchOpen: mixed.launchOpen,
+  }).find((item) => item.id === "eligible")?.done, false);
+
+  const failed = interpretOwnDiscoveryQueries({
+    memberId: actorId,
+    profile: { user_id: actorId },
+    profileError: false,
+    photos: [{ user_id: actorId, moderation_status: "approved" }],
+    photosError: true,
+    answers: { user_id: actorId, answers: Object.fromEntries(answerKeys.map((key) => [key, "answer"])) },
+    answersError: false,
+    publicationStatus: "published",
+    settingsError: false,
+    launchOpen: true,
+    launchError: false,
+  });
+  assert.equal(failed.completionKnown, false);
+  assert.equal(failed.photos.approved, 0);
+  assert.equal(failed.detailsSaved, false);
+});
+
+test("existing matching and blocking rules still hide ineligible pairs", () => {
+  const a = member();
+  const b = member({ id: otherId, gender: "Man", seeking: "Women" });
+  assert.equal(memberEligible(member({ approvedPhoto: false })), false);
+  assert.equal(memberEligible(member({ published: false })), false);
+  assert.equal(canDiscoverPair(a, b, { ...open, likes: [[a.id, b.id]] }), false);
+  assert.equal(canDiscoverPair(a, b, { ...open, passes: [[b.id, a.id]] }), false);
+  assert.equal(canDiscoverPair(a, b, { ...open, likes: [[b.id, a.id]] }), true);
+  assert.equal(mutualLikeCreatesMatch(a, b, { ...open, blocks: [[b.id, a.id]] }, true, true), false);
+});
+
+test("review migration source keeps submission and discovery restrictions", () => {
+  const sql = fs.readFileSync(new URL("../supabase/migrations/20261217220000_joyheart_region_and_profile_review.sql", import.meta.url), "utf8");
+  const submit = sql.slice(sql.indexOf("function public.joyheart_submit_profile_for_review"), sql.indexOf("comment on function public.joyheart_submit_profile_for_review"));
+  assert.match(submit, /ph\.user_id = v_actor/);
+  assert.match(submit, /moderation_status in \('pending', 'approved'\)/);
+  assert.match(submit, /communication', 'weekend', 'conflict', 'values', 'affection', 'pace'/);
+  assert.match(submit, /date_of_birth <= \(current_date - interval '18 years'\)/);
+  assert.match(submit, /set publication_status = 'pending_review'/);
+  assert.doesNotMatch(submit, /set publication_status = 'published'/);
+  assert.match(submit, /joyheart_submit_profile_for_review\(\)/);
+  assert.doesNotMatch(submit, /p_user_id/);
+  assert.match(sql, /private\.joyheart_can_discover_pair/);
+  assert.match(sql, /joyheart_discovery_is_open\(\)/);
+  assert.doesNotMatch(sql, /create or replace function private\.joyheart_can_discover_pair/);
+  assert.doesNotMatch(sql, /create or replace function private\.joyheart_is_match_eligible/);
+  const production = fs.readFileSync(new URL("../supabase/migrations/20261110100000_joyheart_private_discovery_ranking.sql", import.meta.url), "utf8");
+  assert.match(production, /profile_blocks/);
+  assert.match(production, /action='pass'/);
+  assert.match(production, /profile_matches/);
+  assert.match(production, /preferred_age_min/);
+  assert.match(production, /joyheart_preference_accepts/);
+  assert.match(sql, /unexpected dependents/);
+  assert.doesNotMatch(sql, /member_discovery',true|enabled\s*=\s*true|drop policy|disable row level security/i);
+  assert.match(sql, /optional broad region/i);
+  assert.doesNotMatch(sql, /latitude|longitude|date_of_birth,|storage_path/);
+});
+

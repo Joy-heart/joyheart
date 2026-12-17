@@ -34,7 +34,8 @@ export type NextStepId =
   | "paused"
   | "restricted"
   | "discover"
-  | "discover-closed";
+  | "discover-closed"
+  | "discover-unknown";
 
 export type NextStep = {
   id: NextStepId;
@@ -147,12 +148,18 @@ export function nextProfileStep(input: CompletionInput): NextStep {
       href: "/discover",
     };
   }
+  if (status === "published" && photos.approved > 0 && input.discoveryLaunchOpen !== true) {
+    return {
+      id: "discover-unknown",
+      title: "Discovery status could not be confirmed",
+      message: "Your profile is published and has an approved photo. This page could not confirm whether Discovery is open, so you are not marked eligible.",
+      href: null,
+    };
+  }
   return {
     id: "discover",
     title: "Open Discovery",
-    message: input.discoveryLaunchOpen === true
-      ? "You meet the profile requirements to use Discovery. Other members still only appear when mutual preferences, age, photos and safety rules allow it."
-      : "You meet the profile requirements. If Discovery is still closed globally, you will see that on the next page instead of other members.",
+    message: "You meet the profile requirements to use Discovery. Other members still only appear when mutual preferences, age, photos and safety rules allow it.",
     href: "/discover",
   };
 }
@@ -169,8 +176,11 @@ export function completionChecklist(input: CompletionInput) {
     {
       id: "eligible",
       label: "Eligible for Discovery",
-      done: input.publicationStatus === "published" && photos.approved > 0 && input.discoveryLaunchOpen !== false,
-      note: input.discoveryLaunchOpen === false ? "Launch gate closed" : "",
+      done: input.publicationStatus === "published"
+        && photos.approved > 0
+        && compatibilityComplete(input.answeredQuestionKeys)
+        && input.discoveryLaunchOpen === true,
+      note: input.discoveryLaunchOpen === false ? "Launch gate closed" : input.discoveryLaunchOpen === true ? "" : "Launch status unconfirmed",
     },
   ];
 }

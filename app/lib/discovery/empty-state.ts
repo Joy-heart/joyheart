@@ -7,6 +7,8 @@ export type DiscoveryEmptyInput = {
   detailsSaved: boolean;
   publicationStatus: PublicationStatus | null;
   photos: PhotoCounts;
+  completionKnown: boolean;
+  compatibilityDone: boolean;
 };
 
 export function discoveryEmptyCopy(input: DiscoveryEmptyInput): { title: string; body: string } {
@@ -14,6 +16,12 @@ export function discoveryEmptyCopy(input: DiscoveryEmptyInput): { title: string;
     return {
       title: "No profiles match these filters",
       body: "These filters only narrow people the server already approved for you. Clear the country, region or city, or widen the age range. Empty location filters mean worldwide.",
+    };
+  }
+  if (!input.completionKnown) {
+    return {
+      title: "Your profile status could not be checked",
+      body: "Discovery could not load your own profile, photos or compatibility answers. Nothing is treated as approved, complete or eligible until that check succeeds.",
     };
   }
   if (!input.detailsSaved) {
@@ -52,7 +60,13 @@ export function discoveryEmptyCopy(input: DiscoveryEmptyInput): { title: string;
       title: input.photos.pending > 0 ? "Your photo is awaiting review" : "An approved photo is required",
       body: input.photos.pending > 0
         ? "A photo is waiting for safety review. Waiting photos are never shown in Discovery, and you are not eligible until one is approved."
-        : "Discovery requires an approved photo. Upload one from your profile. Rejected photos are not shown.",
+        : "Discovery requires an approved photo. Upload one from your profile. Rejected photos are not shown and do not meet this requirement.",
+    };
+  }
+  if (!input.compatibilityDone) {
+    return {
+      title: "Compatibility questions are incomplete",
+      body: "Discovery does not treat this profile as eligible until your own compatibility answers are saved. Pending or rejected photos still do not count as approved.",
     };
   }
   if (input.launchOpen === false) {
@@ -68,7 +82,7 @@ export function discoveryEmptyCopy(input: DiscoveryEmptyInput): { title: string;
     };
   }
   return {
-    title: "No eligible profiles are available",
-    body: "Either nobody matches the mutual safety and preference rules, or Discovery has not been opened yet. Your own profile requirements look complete. Unapproved photos and private answers are not shown.",
+    title: "Discovery status could not be confirmed",
+    body: "Your own profile, approved photo and compatibility answers are on file. This page could not confirm whether Discovery is open, so you are not marked eligible and no members are shown from an unverified launch state.",
   };
 }

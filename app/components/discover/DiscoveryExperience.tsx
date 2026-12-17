@@ -19,7 +19,7 @@ import {
 } from "@/app/lib/discovery/filters";
 import { DIALOG_FOCUSABLE, nextFocusableIndex, restoreDialogFocus } from "@/app/lib/discovery/dialog-focus";
 import { discoveryEmptyCopy } from "@/app/lib/discovery/empty-state";
-import { countPhotos, emptyPhotoCounts, type PhotoCounts } from "@/app/lib/profile/completion";
+import { emptyOwnDiscoveryState, interpretOwnDiscoveryQueries, type OwnDiscoveryState } from "@/app/lib/discovery/own-completion";
 
 type MatchResult = { matched?: boolean; match_id?: string | null };
 
@@ -39,10 +39,7 @@ export default function DiscoveryExperience() {
   const [dragX, setDragX] = useState(0);
   const [dragging, setDragging] = useState(false);
   const [canUndo, setCanUndo] = useState(false);
-  const [launchOpen, setLaunchOpen] = useState<boolean | null>(null);
-  const [detailsSaved, setDetailsSaved] = useState(false);
-  const [publicationStatus, setPublicationStatus] = useState<string | null>(null);
-  const [photoCounts, setPhotoCounts] = useState<PhotoCounts>(emptyPhotoCounts());
+  const [ownCompletion, setOwnCompletion] = useState<OwnDiscoveryState>(emptyOwnDiscoveryState());
   const pointer = useRef<{ id: number; startX: number; startY: number } | null>(null);
   const lastAction = useRef<{ candidate: DiscoveryCandidate; action: "like" | "pass"; matched: boolean } | null>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
@@ -74,17 +71,38 @@ export default function DiscoveryExperience() {
     setError(false);
     setNotice("");
     const { data, error: requestError } = await supabase.rpc("joyheart_discover_candidates", { p_limit: 20 });
-    const [settings, photoRows, launch, ownProfile] = await Promise.all([
+    const { data: authData, error: authError } = await supabase.auth.getUser();
+    const memberId = authError ? null : authData.user?.id ?? null;
+    if (!memberId) {
+      setOwnCompletion(emptyOwnDiscoveryState());
+      setError(true);
+      setNotice("Discovery could not confirm your account. Please sign in again.");
+      setItems([]);
+      setLoading(false);
+      return;
+    }
+    const [settings, photoRows, launch, ownProfile, answers] = await Promise.all([
       supabase.rpc("joyheart_get_own_profile_private_settings"),
-      supabase.from("profile_photos").select("moderation_status"),
+      supabase.from("profile_photos").select("user_id,moderation_status").eq("user_id", memberId),
       supabase.rpc("joyheart_discovery_launch_open"),
-      supabase.from("profiles").select("user_id").maybeSingle(),
+      supabase.from("profiles").select("user_id").eq("user_id", memberId).maybeSingle(),
+      supabase.from("member_personality_answers").select("user_id,answers").eq("user_id", memberId).maybeSingle(),
     ]);
     const statusRow = Array.isArray(settings.data) ? settings.data[0] : settings.data;
-    setDetailsSaved(Boolean(ownProfile.data));
-    setPublicationStatus(statusRow?.publication_status ?? null);
-    setPhotoCounts(countPhotos((photoRows.data ?? []).map((row) => String((row as { moderation_status?: string }).moderation_status ?? ""))));
-    setLaunchOpen(!launch.error && typeof launch.data === "boolean" ? launch.data : null);
+    const completion = interpretOwnDiscoveryQueries({
+      memberId,
+      profile: ownProfile.data,
+      profileError: Boolean(ownProfile.error),
+      photos: photoRows.data,
+      photosError: Boolean(photoRows.error),
+      answers: answers.data,
+      answersError: Boolean(answers.error),
+      publicationStatus: typeof statusRow?.publication_status === "string" ? statusRow.publication_status : null,
+      settingsError: Boolean(settings.error),
+      launchOpen: typeof launch.data === "boolean" ? launch.data : null,
+      launchError: Boolean(launch.error),
+    });
+    setOwnCompletion(completion);
     if (requestError) {
       setError(true);
       setNotice("We couldn't load recommendations. Please try again.");
@@ -386,19 +404,23 @@ export default function DiscoveryExperience() {
             <h2>{discoveryEmptyCopy({
               loadedCount: items.length,
               visibleCount: visible.length,
-              launchOpen,
-              detailsSaved,
-              publicationStatus,
-              photos: photoCounts,
+              launchOpen: ownCompletion.launchOpen,
+              detailsSaved: ownCompletion.detailsSaved,
+              publicationStatus: ownCompletion.publicationStatus,
+              photos: ownCompletion.photos,
+              completionKnown: ownCompletion.completionKnown,
+              compatibilityDone: ownCompletion.compatibilityDone,
             }).title}</h2>
             <p>
               {discoveryEmptyCopy({
                 loadedCount: items.length,
                 visibleCount: visible.length,
-                launchOpen,
-                detailsSaved,
-                publicationStatus,
-                photos: photoCounts,
+                launchOpen: ownCompletion.launchOpen,
+                detailsSaved: ownCompletion.detailsSaved,
+                publicationStatus: ownCompletion.publicationStatus,
+                photos: ownCompletion.photos,
+                completionKnown: ownCompletion.completionKnown,
+                compatibilityDone: ownCompletion.compatibilityDone,
               }).body}
             </p>
             <div className="discovery-empty-actions">
