@@ -67,6 +67,12 @@ begin
   exception when insufficient_privilege then
     if sqlerrm not like '%JOYHEART_SUPER_ADMIN_REQUIRED%' then raise; end if;
   end;
+  begin
+    perform * from public.joyheart_list_staff_roles();
+    raise exception 'Moderator listed staff email addresses';
+  exception when insufficient_privilege then
+    if sqlerrm not like '%JOYHEART_SUPER_ADMIN_REQUIRED%' then raise; end if;
+  end;
 end $$;
 
 select set_config('request.jwt.claim.sub', '22222222-2222-4222-8222-222222222222', false);
@@ -86,6 +92,18 @@ begin
     raise exception 'Admin changed a staff role';
   exception when insufficient_privilege then
     if sqlerrm not like '%JOYHEART_SUPER_ADMIN_REQUIRED%' then raise; end if;
+  end;
+  begin
+    perform * from public.joyheart_list_staff_role_audit();
+    raise exception 'Admin listed the staff audit history';
+  exception when insufficient_privilege then
+    if sqlerrm not like '%JOYHEART_SUPER_ADMIN_REQUIRED%' then raise; end if;
+  end;
+  begin
+    update public.staff_roles set role = 'super_admin' where user_id = '22222222-2222-4222-8222-222222222222';
+    raise exception 'Admin updated staff_roles directly';
+  exception when insufficient_privilege then
+    null;
   end;
 end $$;
 reset role;
@@ -107,6 +125,12 @@ begin
   begin
     perform public.joyheart_manage_staff('remove', null, '44444444-4444-4444-8444-444444444444', null);
     raise exception 'Unauthenticated caller managed staff';
+  exception when insufficient_privilege then
+    if sqlerrm not like '%JOYHEART_SUPER_ADMIN_REQUIRED%' then raise; end if;
+  end;
+  begin
+    perform * from public.joyheart_list_staff_roles();
+    raise exception 'Unauthenticated caller listed staff';
   exception when insufficient_privilege then
     if sqlerrm not like '%JOYHEART_SUPER_ADMIN_REQUIRED%' then raise; end if;
   end;
@@ -134,6 +158,18 @@ begin
     if sqlerrm not like '%JOYHEART_STAFF_ACCOUNT_INELIGIBLE%' then raise; end if;
   end;
   begin
+    perform public.joyheart_manage_staff('appoint', 'owner', null, 'member@example.com');
+    raise exception 'Invalid role was accepted';
+  exception when invalid_parameter_value then
+    if sqlerrm not like '%JOYHEART_INVALID_STAFF_ROLE%' then raise; end if;
+  end;
+  perform public.joyheart_manage_staff(
+    'appoint',
+    'moderator',
+    '77777777-7777-4777-8777-777777777777',
+    'member@example.com'
+  );
+  begin
     perform public.joyheart_manage_staff('remove', null, '11111111-1111-4111-8111-111111111111', null);
     raise exception 'Last Super Admin was removed';
   exception when insufficient_privilege then
@@ -152,12 +188,24 @@ begin
   if (select role from public.staff_roles where user_id = '55555555-5555-4555-8555-555555555555') <> 'super_admin' then
     raise exception 'Second Super Admin was not appointed';
   end if;
+  if (select role from public.staff_roles where user_id = '66666666-6666-4666-8666-666666666666') <> 'moderator' then
+    raise exception 'Appointment followed a browser-supplied user id instead of the verified email';
+  end if;
+  if exists (select 1 from public.staff_roles where user_id = '77777777-7777-4777-8777-777777777777') then
+    raise exception 'Browser-supplied target was appointed instead of the email account';
+  end if;
 end $$;
 
 set role authenticated;
 select set_config('request.jwt.claim.sub', '55555555-5555-4555-8555-555555555555', false);
 do $$
 begin
+  begin
+    perform public.joyheart_manage_staff('change', 'admin', '55555555-5555-4555-8555-555555555555', null);
+    raise exception 'Last remaining Super Admin was demoted';
+  exception when insufficient_privilege then
+    if sqlerrm not like '%JOYHEART_LAST_SUPER_ADMIN%' then raise; end if;
+  end;
   begin
     perform public.joyheart_manage_staff('deactivate', null, '55555555-5555-4555-8555-555555555555', null);
     raise exception 'Last remaining Super Admin was deactivated';
@@ -181,6 +229,12 @@ begin
   exception when insufficient_privilege then
     if sqlerrm not like '%JOYHEART_STAFF_AUDIT_IMMUTABLE%' then raise; end if;
   end;
+  begin
+    truncate public.staff_role_audit;
+    raise exception 'Audit history was truncated';
+  exception when insufficient_privilege then
+    if sqlerrm not like '%JOYHEART_STAFF_AUDIT_IMMUTABLE%' then raise; end if;
+  end;
 end $$;
 
 update auth.users set banned_until = now() + interval '1 day' where id = '44444444-4444-4444-8444-444444444444';
@@ -194,6 +248,23 @@ begin
 end $$;
 
 reset role;
+update auth.users set banned_until = now() + interval '1 day' where id = '55555555-5555-4555-8555-555555555555';
+select set_config('request.jwt.claim.sub', '55555555-5555-4555-8555-555555555555', false);
+set role authenticated;
+do $$
+begin
+  if public.joyheart_is_active_super_admin() is true or public.joyheart_is_active_staff() is true then
+    raise exception 'Banned Super Admin remained authorized';
+  end if;
+  begin
+    perform public.joyheart_manage_staff('appoint', 'admin', null, 'member@example.com');
+    raise exception 'Banned Super Admin managed staff';
+  exception when insufficient_privilege then
+    if sqlerrm not like '%JOYHEART_SUPER_ADMIN_REQUIRED%' then raise; end if;
+  end;
+end $$;
+
+reset role;
 set role anon;
 do $$
 begin
@@ -203,5 +274,16 @@ begin
   exception when insufficient_privilege then
     null;
   end;
+  begin
+    perform * from public.joyheart_list_staff_roles();
+    raise exception 'Anonymous role listed staff';
+  exception when insufficient_privilege then
+    null;
+  end;
 end $$;
 reset role;
+
+do $$
+begin
+  raise notice 'STAFF_SECURITY_OK';
+end $$;

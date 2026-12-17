@@ -47,6 +47,17 @@ alter table public.staff_role_audit enable row level security;
 alter table public.staff_role_audit force row level security;
 revoke all on table public.staff_role_audit from public, anon, authenticated;
 
+do $$
+declare
+  audit_sequence text;
+begin
+  select pg_catalog.pg_get_serial_sequence('public.staff_role_audit', 'id') into audit_sequence;
+  if audit_sequence is not null then
+    execute format('revoke all on sequence %s from public, anon, authenticated', audit_sequence);
+  end if;
+end
+$$;
+
 create or replace function private.joyheart_staff_audit_immutable()
 returns trigger
 language plpgsql
@@ -64,6 +75,11 @@ drop trigger if exists staff_role_audit_immutable on public.staff_role_audit;
 create trigger staff_role_audit_immutable
   before update or delete on public.staff_role_audit
   for each row execute function private.joyheart_staff_audit_immutable();
+
+drop trigger if exists staff_role_audit_immutable_truncate on public.staff_role_audit;
+create trigger staff_role_audit_immutable_truncate
+  before truncate on public.staff_role_audit
+  for each statement execute function private.joyheart_staff_audit_immutable();
 
 create or replace function private.joyheart_account_can_hold_staff(p_user uuid)
 returns boolean
@@ -250,6 +266,12 @@ begin
        or (v_action in ('appoint', 'change') and v_role is distinct from 'super_admin')
      ) then
     raise exception 'JOYHEART_LAST_SUPER_ADMIN' using errcode = '42501';
+  end if;
+
+  if v_action in ('appoint', 'change')
+     and v_existing_role is not distinct from v_role
+     and v_existing_active is true then
+    return;
   end if;
 
   if v_action in ('appoint', 'change') then
@@ -459,7 +481,7 @@ begin
     insert into public.staff_roles (user_id, role, is_active)
     values (new.id, 'admin', true);
     perform private.joyheart_record_staff_audit(
-      new.id, new.id, 'assign', null, 'admin', null, true
+      null, new.id, 'assign', null, 'admin', null, true
     );
   end if;
   return new;
@@ -512,12 +534,12 @@ begin
 
     if existing_role is null then
       insert into public.staff_role_audit (actor_id, target_id, action, new_role, new_active)
-      values (target_user, target_user, 'assign', seed.role, true);
+      values (null, target_user, 'assign', seed.role, true);
     elsif existing_role is distinct from seed.role or existing_active is distinct from true then
       insert into public.staff_role_audit (
         actor_id, target_id, action, previous_role, new_role, previous_active, new_active
       )
-      values (target_user, target_user, 'change', existing_role, seed.role, existing_active, true);
+      values (null, target_user, 'change', existing_role, seed.role, existing_active, true);
     end if;
   end loop;
 end

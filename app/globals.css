@@ -1350,6 +1350,7 @@ a:focus-visible {
 .staff-review-empty, .staff-review-notice { padding: 18px; border: 1px solid #eadde0; border-radius: 14px; color: #594b52; background: white; }
 .staff-review-notice.error { color: #812b42; background: #fff1f1; border-color: #f0cbd2; }
 .staff-admin-link { width: min(1120px, calc(100% - 40px)); margin: 24px auto 0; }
+.staff-admin-form { display: grid; gap: 8px; max-width: 480px; margin-top: 22px; }
 .staff-admin-form label { color: #352a30; font-size: .82rem; font-weight: 750; }
 .staff-admin-form input, .staff-admin-form select { min-height: 46px; padding: 10px 12px; border: 1px solid #eadde0; border-radius: 12px; font: inherit; }
 .staff-admin-form button { justify-self: start; margin-top: 6px; }
