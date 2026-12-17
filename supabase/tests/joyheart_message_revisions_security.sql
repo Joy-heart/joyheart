@@ -326,11 +326,7 @@ grant execute on function public.joyheart_mark_conversation_read(uuid) to authen
 grant execute on function private.joyheart_mark_conversation_read(uuid) to authenticated;
 
 \ir ../migrations/20261217190000_joyheart_message_revisions_and_report_review.sql
-
-create or replace function public.joyheart_edit_message(p_message_id uuid, p_body text)
-returns void language sql security invoker set search_path = '' as $$ select private.joyheart_edit_message(p_message_id, p_body); $$;
-revoke all on function public.joyheart_edit_message(uuid, text) from public, anon;
-grant execute on function public.joyheart_edit_message(uuid, text) to authenticated;
+\ir ../migrations/20261217201000_joyheart_secure_message_edit.sql
 
 insert into auth.users (id, email, email_confirmed_at) values
   ('11111111-1111-4111-8111-111111111111', 'member.a@example.com', now()),
@@ -544,6 +540,9 @@ end
 $$;
 reset role;
 
+insert into private.joyheart_message_revisions (message_id, conversation_id, editor_id, previous_body)
+values ('30000000-0000-4000-8000-000000000004', '20000000-0000-4000-8000-000000000004', '55555555-5555-4555-8555-555555555555', 'Hidden from this report');
+
 select set_config('request.jwt.claim.sub', '88888888-8888-4888-8888-888888888888', false);
 set role authenticated;
 do $$
@@ -614,8 +613,330 @@ begin
   if has_function_privilege('authenticated', 'private.joyheart_list_member_reports(timestamptz,uuid,integer)', 'EXECUTE') then
     raise exception 'Authenticated role can execute the private report list directly';
   end if;
+  if has_function_privilege('authenticated', 'private.joyheart_edit_message(uuid,text)', 'EXECUTE')
+     or has_function_privilege('anon', 'private.joyheart_edit_message(uuid,text)', 'EXECUTE') then
+    raise exception 'Clients can execute the private edit function directly';
+  end if;
+  if (select prosecdef from pg_proc where oid = 'public.joyheart_edit_message(uuid,text)'::regprocedure) is not true then
+    raise exception 'Public edit wrapper is not security definer';
+  end if;
   if has_table_privilege('authenticated', 'private.joyheart_message_revisions', 'SELECT') then
     raise exception 'Authenticated role has a table privilege on revisions';
   end if;
 end
 $$;
+
+insert into auth.users (id, email, email_confirmed_at, banned_until) values
+  ('12121212-1212-4212-8212-121212121212', 'member.g@example.com', now(), null),
+  ('13131313-1313-4313-8313-131313131313', 'member.h@example.com', now(), null),
+  ('cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'banned.staff@example.com', now(), now() + interval '1 day'),
+  ('dddddddd-dddd-4ddd-8ddd-dddddddddddd', 'removed.staff@example.com', now(), null)
+on conflict (id) do nothing;
+
+insert into public.staff_roles (user_id, role, is_active)
+values ('cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'admin', true)
+on conflict (user_id) do nothing;
+
+insert into public.profile_matches (id, member_low, member_high, status)
+values ('10000000-0000-4000-8000-000000000005', '12121212-1212-4212-8212-121212121212', '13131313-1313-4313-8313-131313131313', 'active')
+on conflict (id) do nothing;
+
+insert into public.conversations (id, match_id)
+values ('20000000-0000-4000-8000-000000000005', '10000000-0000-4000-8000-000000000005')
+on conflict (id) do nothing;
+
+insert into public.messages (id, conversation_id, sender_id, body, created_at) values
+  ('30000000-0000-4000-8000-000000000010', '20000000-0000-4000-8000-000000000005', '12121212-1212-4212-8212-121212121212', 'First text', now()),
+  ('30000000-0000-4000-8000-000000000013', '20000000-0000-4000-8000-000000000005', '13131313-1313-4313-8313-131313131313', 'H original', now()),
+  ('30000000-0000-4000-8000-000000000014', '20000000-0000-4000-8000-000000000005', '12121212-1212-4212-8212-121212121212', 'Delete me', now()),
+  ('30000000-0000-4000-8000-000000000012', '20000000-0000-4000-8000-000000000005', '12121212-1212-4212-8212-121212121212', 'Locked text', now())
+on conflict (id) do nothing;
+
+select set_config('request.jwt.claim.sub', '12121212-1212-4212-8212-121212121212', false);
+set role authenticated;
+do $$
+begin
+  perform public.joyheart_edit_message('30000000-0000-4000-8000-000000000010', 'Second text');
+  perform public.joyheart_edit_message('30000000-0000-4000-8000-000000000010', 'Third text');
+  begin
+    perform public.joyheart_edit_message('30000000-0000-4000-8000-000000000010', '   ');
+    raise exception 'A blank edit was accepted';
+  exception when invalid_parameter_value then
+    null;
+  end;
+  perform public.joyheart_delete_message('30000000-0000-4000-8000-000000000014');
+  begin
+    perform public.joyheart_edit_message('30000000-0000-4000-8000-000000000014', 'Edited after delete');
+    raise exception 'A deleted message was edited';
+  exception when insufficient_privilege then
+    if sqlerrm not like '%This message can no longer be edited%' then raise; end if;
+  end;
+end
+$$;
+reset role;
+
+do $$
+begin
+  if (select body from public.messages where id = '30000000-0000-4000-8000-000000000010') <> 'Third text' then
+    raise exception 'Serial edits did not save the latest body';
+  end if;
+  if (select count(*) from private.joyheart_message_revisions where message_id = '30000000-0000-4000-8000-000000000010') <> 2 then
+    raise exception 'Serial edits did not preserve every previous body';
+  end if;
+  if exists (
+    select 1 from private.joyheart_message_revisions
+    where message_id = '30000000-0000-4000-8000-000000000010'
+      and previous_body not in ('First text', 'Second text')
+  ) then
+    raise exception 'Revision history does not match the edited message';
+  end if;
+  if exists (select 1 from private.joyheart_message_revisions where message_id = '30000000-0000-4000-8000-000000000014') then
+    raise exception 'Editing a deleted message created a revision';
+  end if;
+end
+$$;
+
+select set_config('request.jwt.claim.sub', '13131313-1313-4313-8313-131313131313', false);
+set role authenticated;
+do $$
+begin
+  begin
+    perform public.joyheart_edit_message('30000000-0000-4000-8000-000000000010', 'H rewrote G');
+    raise exception 'The other member edited the message';
+  exception when insufficient_privilege then
+    if sqlerrm not like '%This message can no longer be edited%' then raise; end if;
+  end;
+end
+$$;
+reset role;
+
+do $$
+begin
+  if (select count(*) from private.joyheart_message_revisions where message_id = '30000000-0000-4000-8000-000000000010') <> 2 then
+    raise exception 'A rejected cross-member edit created a revision';
+  end if;
+end
+$$;
+
+insert into public.profile_blocks (blocker_id, blocked_id)
+values ('12121212-1212-4212-8212-121212121212', '13131313-1313-4313-8313-131313131313');
+
+select set_config('request.jwt.claim.sub', '12121212-1212-4212-8212-121212121212', false);
+set role authenticated;
+do $$
+begin
+  begin
+    perform public.joyheart_edit_message('30000000-0000-4000-8000-000000000012', 'Edited while blocking');
+    raise exception 'A blocker edited while the match was still active';
+  exception when insufficient_privilege then
+    if sqlerrm not like '%Conversation is unavailable%' then raise; end if;
+  end;
+end
+$$;
+select set_config('request.jwt.claim.sub', '13131313-1313-4313-8313-131313131313', false);
+do $$
+begin
+  begin
+    perform public.joyheart_edit_message('30000000-0000-4000-8000-000000000013', 'Edited after being blocked');
+    raise exception 'A blocked member edited while the match was still active';
+  exception when insufficient_privilege then
+    if sqlerrm not like '%Conversation is unavailable%' then raise; end if;
+  end;
+end
+$$;
+reset role;
+
+delete from public.profile_blocks
+where blocker_id = '12121212-1212-4212-8212-121212121212'
+  and blocked_id = '13131313-1313-4313-8313-131313131313';
+insert into public.profile_blocks (blocker_id, blocked_id)
+values ('13131313-1313-4313-8313-131313131313', '12121212-1212-4212-8212-121212121212');
+
+select set_config('request.jwt.claim.sub', '12121212-1212-4212-8212-121212121212', false);
+set role authenticated;
+do $$
+begin
+  begin
+    perform public.joyheart_edit_message('30000000-0000-4000-8000-000000000012', 'Edited after the other block');
+    raise exception 'The sender edited after the other participant blocked them';
+  exception when insufficient_privilege then
+    if sqlerrm not like '%Conversation is unavailable%' then raise; end if;
+  end;
+end
+$$;
+reset role;
+
+do $$
+begin
+  if exists (select 1 from private.joyheart_message_revisions where message_id = '30000000-0000-4000-8000-000000000012') then
+    raise exception 'A blocked edit created a revision';
+  end if;
+  if (select body from public.messages where id = '30000000-0000-4000-8000-000000000012') <> 'Locked text' then
+    raise exception 'A blocked edit changed the message';
+  end if;
+end
+$$;
+
+delete from public.profile_blocks
+where blocker_id = '13131313-1313-4313-8313-131313131313'
+  and blocked_id = '12121212-1212-4212-8212-121212121212';
+update public.profile_matches
+set status = 'unmatched', ended_at = now()
+where id = '10000000-0000-4000-8000-000000000005';
+
+select set_config('request.jwt.claim.sub', '12121212-1212-4212-8212-121212121212', false);
+set role authenticated;
+do $$
+begin
+  begin
+    perform public.joyheart_edit_message('30000000-0000-4000-8000-000000000012', 'Edited after unmatch');
+    raise exception 'An unmatched conversation was edited';
+  exception when insufficient_privilege then
+    if sqlerrm not like '%Conversation is unavailable%' then raise; end if;
+  end;
+end
+$$;
+reset role;
+
+create extension if not exists dblink;
+select dblink_connect(
+  'edit_race',
+  format('host=127.0.0.1 port=%s dbname=%s user=postgres', inet_server_port(), current_database())
+);
+select dblink_exec('edit_race', 'begin');
+select *
+from dblink(
+  'edit_race',
+  $lock$select id from public.messages where id = '30000000-0000-4000-8000-000000000012' for update$lock$
+) as locked(id uuid);
+
+update public.profile_matches
+set status = 'active', ended_at = null
+where id = '10000000-0000-4000-8000-000000000005';
+
+select set_config('lock_timeout', '400ms', false);
+select set_config('request.jwt.claim.sub', '12121212-1212-4212-8212-121212121212', false);
+set role authenticated;
+do $$
+begin
+  begin
+    perform public.joyheart_edit_message('30000000-0000-4000-8000-000000000012', 'Concurrent edit');
+    raise exception 'A concurrent edit bypassed the message lock';
+  exception when lock_not_available then
+    null;
+  end;
+end
+$$;
+reset role;
+select set_config('lock_timeout', '0', false);
+select dblink_exec('edit_race', 'rollback');
+select dblink_disconnect('edit_race');
+
+do $$
+begin
+  if exists (select 1 from private.joyheart_message_revisions where message_id = '30000000-0000-4000-8000-000000000012') then
+    raise exception 'A locked concurrent edit created a revision';
+  end if;
+  if (select body from public.messages where id = '30000000-0000-4000-8000-000000000012') <> 'Locked text' then
+    raise exception 'A locked concurrent edit changed the message';
+  end if;
+end
+$$;
+
+update public.messages
+set deleted_at = pg_catalog.now(), body = 'SECRET_DELETED_BODY'
+where id = '30000000-0000-4000-8000-000000000002';
+
+select set_config('request.jwt.claim.sub', '77777777-7777-4777-8777-777777777777', false);
+set role authenticated;
+do $$
+declare
+  v_open jsonb;
+begin
+  v_open := public.joyheart_open_member_report('40000000-0000-4000-8000-000000000001');
+  if v_open::text like '%SECRET_DELETED_BODY%' or v_open::text like '%Original from B%' then
+    raise exception 'Report context exposed protected message text';
+  end if;
+  begin
+    perform private.joyheart_edit_message('30000000-0000-4000-8000-000000000010', 'private call');
+    raise exception 'A staff member called the private edit function';
+  exception when insufficient_privilege then
+    null;
+  end;
+  begin
+    perform private.joyheart_report_message_revisions('40000000-0000-4000-8000-000000000001');
+    raise exception 'A moderator called the private revision function';
+  exception when insufficient_privilege then
+    null;
+  end;
+  begin
+    update private.joyheart_report_review_audit set action = 'open_report';
+    raise exception 'Staff changed an audit record';
+  exception when insufficient_privilege then
+    null;
+  end;
+end
+$$;
+reset role;
+
+select set_config('request.jwt.claim.sub', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', false);
+set role authenticated;
+do $$
+begin
+  begin
+    perform * from public.joyheart_list_member_reports();
+    raise exception 'Banned staff listed reports';
+  exception when insufficient_privilege then
+    if sqlerrm not like '%JOYHEART_STAFF_REQUIRED%' then raise; end if;
+  end;
+end
+$$;
+select set_config('request.jwt.claim.sub', 'dddddddd-dddd-4ddd-8ddd-dddddddddddd', false);
+do $$
+begin
+  begin
+    perform public.joyheart_open_member_report('40000000-0000-4000-8000-000000000001');
+    raise exception 'Removed staff opened a report';
+  exception when insufficient_privilege then
+    if sqlerrm not like '%JOYHEART_STAFF_REQUIRED%' then raise; end if;
+  end;
+end
+$$;
+reset role;
+
+set role anon;
+do $$
+begin
+  begin
+    perform private.joyheart_edit_message('30000000-0000-4000-8000-000000000010', 'anon private');
+    raise exception 'Anonymous user called the private edit function';
+  exception when insufficient_privilege then
+    null;
+  end;
+  begin
+    perform private.joyheart_list_member_reports(null, null, 50);
+    raise exception 'Anonymous user called the private report list';
+  exception when insufficient_privilege then
+    null;
+  end;
+end
+$$;
+reset role;
+
+do $$
+begin
+  begin
+    update private.joyheart_report_review_audit set action = 'open_report';
+    raise exception 'Audit record was updated';
+  exception when insufficient_privilege then
+    if sqlerrm not like '%JOYHEART_REPORT_AUDIT_IMMUTABLE%' then raise; end if;
+  end;
+  begin
+    delete from private.joyheart_report_review_audit;
+    raise exception 'Audit record was deleted';
+  exception when insufficient_privilege then
+    if sqlerrm not like '%JOYHEART_REPORT_AUDIT_IMMUTABLE%' then raise; end if;
+  end;
+end
+$$;
+
