@@ -38,7 +38,7 @@ export default async function StaffPhotosPage() {
   }));
 
   return <>
-    {isSuperAdmin === true && <p className="staff-admin-link"><a href="/staff/roles">Manage staff roles</a></p>}
+    <p className="staff-admin-link"><a href="/staff/reports">Review reports</a>{isSuperAdmin === true && <a href="/staff/roles">Manage staff roles</a>}</p>
     <PhotoModerationQueue initialPhotos={photos} />
   </>;
 }

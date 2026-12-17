@@ -21,6 +21,8 @@ test("admin and super admin member destinations still land on the staff dashboar
 test("admin and super admin may open photo review, and only a super admin may open role management", () => {
   assert.equal(postLoginDestination("/staff/photos", "admin", origin), "/staff/photos");
   assert.equal(postLoginDestination("/staff/photos", "super_admin", origin), "/staff/photos");
+  assert.equal(postLoginDestination("/staff/reports", "admin", origin), "/staff/reports");
+  assert.equal(postLoginDestination("/staff/reports", "super_admin", origin), "/staff/reports");
   assert.equal(postLoginDestination("/staff/roles", "super_admin", origin), "/staff/roles");
   assert.equal(postLoginDestination("/staff/roles", "admin", origin), "/staff/dashboard");
 });
@@ -41,6 +43,7 @@ test("moderators and ordinary members keep safe destinations and default to the 
   assert.equal(postLoginDestination(null, "owner", origin), "/account");
   assert.equal(postLoginDestination("/discover?welcome=1", null, origin), "/discover?welcome=1");
   assert.equal(postLoginDestination("/messages/abc#latest", "moderator", origin), "/messages/abc#latest");
+  assert.equal(postLoginDestination("/staff/reports", "moderator", origin), "/staff/reports");
   assert.equal(postLoginDestination("/staff/roles", "moderator", origin), "/staff/roles");
   assert.equal(postLoginDestination("https://evil.example/steal", null, origin), "/account");
   assert.equal(postLoginDestination("//evil.example/phish", "moderator", origin), "/account");

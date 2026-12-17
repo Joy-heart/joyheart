@@ -28,10 +28,10 @@ function dashboardHtml(role: "admin" | "super_admin") {
     <a class="staff-console-brand" href="/staff/dashboard"><img src="${logo}" alt="" width="36" height="36"><span>JoyHeart</span></a>
     <p class="staff-console-kicker">Staff dashboard</p>
     <div class="staff-console-account"><p>${role === "super_admin" ? "Super Admin" : "Admin"}</p><button class="staff-console-signout" type="button">Sign out</button></div>
-    <details class="staff-console-drawer"><summary>Menu</summary><nav><a href="/staff/dashboard" aria-current="page">Dashboard</a><a href="/staff/photos">Photo review</a>${staffLink}</nav></details>
+    <details class="staff-console-drawer"><summary>Menu</summary><nav><a href="/staff/dashboard" aria-current="page">Dashboard</a><a href="/staff/photos">Photo review</a><a href="/staff/reports">Member reports</a>${staffLink}</nav></details>
   </header>
   <div class="staff-console-body">
-    <aside class="staff-console-sidebar"><p>Navigation</p><nav><a href="/staff/dashboard" aria-current="page">Dashboard</a><a href="/staff/photos">Photo review</a>${staffLink}</nav></aside>
+    <aside class="staff-console-sidebar"><p>Navigation</p><nav><a href="/staff/dashboard" aria-current="page">Dashboard</a><a href="/staff/photos">Photo review</a><a href="/staff/reports">Member reports</a>${staffLink}</nav></aside>
     <main class="staff-console-main">
       <section class="staff-console-welcome"><p>Welcome</p><h1>Staff control center</h1><p>You are signed in as <strong>${role === "super_admin" ? "Super Admin" : "Admin"}</strong>.</p><p class="staff-console-email">jonathankenyanya4@gmail.com</p></section>
       <section class="staff-console-metrics">
@@ -40,7 +40,7 @@ function dashboardHtml(role: "admin" | "super_admin") {
         <article class="staff-console-card"><span>System status</span><strong>Checked</strong><small>Photo review queue: available. This only reports data this page could read.</small></article>
       </section>
       ${activity}
-      <section class="staff-console-panel"><h2>Staff tools</h2><ul><li><a href="/staff/photos"><strong>Review pending photos</strong><span>Open the private queue and approve or reject photos that are waiting.</span></a></li></ul></section>
+      <section class="staff-console-panel"><h2>Staff tools</h2><ul><li><a href="/staff/photos"><strong>Review pending photos</strong><span>Open the private queue and approve or reject photos that are waiting.</span></a></li><li><a href="/staff/reports"><strong>Review member reports</strong><span>Review member reports. Deleted-message evidence is limited to a Super Admin.</span></a></li></ul></section>
     </main>
   </div>
 </div>

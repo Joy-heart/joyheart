@@ -1,31 +1,72 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/app/lib/supabase/client";
 import { MemberShareButton } from "@/app/components/profile/MemberActions";
+import { mergeMessages, olderMessageFilter, preservedScrollTop } from "@/app/lib/messaging/message-history";
 
 export type ChatMessage = {
   id: string; sender_id: string; body: string; created_at: string;
   read_at?: string | null; reply_to_message_id?: string | null;
   edited_at?: string | null; deleted_at?: string | null;
 };
-const MESSAGE_FIELDS = "id,sender_id,body,created_at,read_at,reply_to_message_id,edited_at,deleted_at";
+export const MESSAGE_FIELDS = "id,sender_id,body,created_at,read_at,reply_to_message_id,edited_at,deleted_at";
+const PAGE_SIZE = 100;
 
-export default function ConversationClient({ conversationId, matchId, currentUserId, otherMemberId, initialMessages }: { conversationId: string; matchId: string; currentUserId: string; otherMemberId: string; initialMessages: ChatMessage[] }) {
+export default function ConversationClient({ conversationId, matchId, currentUserId, otherMemberId, initialMessages, initialHasMore }: { conversationId: string; matchId: string; currentUserId: string; otherMemberId: string; initialMessages: ChatMessage[]; initialHasMore: boolean }) {
   const router = useRouter();
   const [messages, setMessages] = useState(initialMessages);
   const [body, setBody] = useState("");
   const [busy, setBusy] = useState(false);
+  const [loadingEarlier, setLoadingEarlier] = useState(false);
+  const [hasMore, setHasMore] = useState(initialHasMore);
   const [notice, setNotice] = useState("");
+  const [historyError, setHistoryError] = useState("");
   const [conversationClosed, setConversationClosed] = useState(false);
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
   const [editing, setEditing] = useState<ChatMessage | null>(null);
+  const scrollerRef = useRef<HTMLDivElement | null>(null);
+  const stickToBottom = useRef(true);
+  const pendingScrollRestore = useRef<{ height: number; top: number } | null>(null);
+
+  useEffect(() => {
+    const scroller = scrollerRef.current;
+    if (!scroller) return;
+    const restore = pendingScrollRestore.current;
+    if (restore) {
+      scroller.scrollTop = preservedScrollTop(restore.height, restore.top, scroller.scrollHeight);
+      pendingScrollRestore.current = null;
+      return;
+    }
+    if (stickToBottom.current) scroller.scrollTop = scroller.scrollHeight;
+  }, [messages]);
 
   async function refreshMessages() {
     if (!supabase) return;
-    const { data, error } = await supabase.from("messages").select(MESSAGE_FIELDS).eq("conversation_id", conversationId).order("created_at", { ascending: true }).limit(100);
-    if (!error && data) setMessages(data as ChatMessage[]);
+    const { data, error } = await supabase.from("messages").select(MESSAGE_FIELDS).eq("conversation_id", conversationId).order("created_at", { ascending: false }).order("id", { ascending: false }).limit(PAGE_SIZE);
+    if (!error && data) {
+      stickToBottom.current = true;
+      setMessages((current) => mergeMessages(current, data as ChatMessage[]));
+    }
+  }
+
+  async function loadEarlier() {
+    const oldest = messages[0];
+    const scroller = scrollerRef.current;
+    if (!supabase || !oldest || loadingEarlier || !hasMore) return;
+    setLoadingEarlier(true);
+    setHistoryError("");
+    const { data, error } = await supabase.from("messages").select(MESSAGE_FIELDS).eq("conversation_id", conversationId).or(olderMessageFilter(oldest)).order("created_at", { ascending: false }).order("id", { ascending: false }).limit(PAGE_SIZE);
+    setLoadingEarlier(false);
+    if (error || !data) {
+      setHistoryError("Earlier messages could not be loaded. Please try again.");
+      return;
+    }
+    if (scroller) pendingScrollRestore.current = { height: scroller.scrollHeight, top: scroller.scrollTop };
+    stickToBottom.current = false;
+    setHasMore(data.length === PAGE_SIZE);
+    setMessages((current) => mergeMessages(current, data as ChatMessage[]));
   }
 
   useEffect(() => {
@@ -40,10 +81,7 @@ export default function ConversationClient({ conversationId, matchId, currentUse
         }
         const row = payload.new as ChatMessage;
         if (!row?.id) return;
-        setMessages((current) => {
-          const exists = current.some((message) => message.id === row.id);
-          return exists ? current.map((message) => message.id === row.id ? { ...message, ...row } : message) : [...current, row].sort((a, b) => a.created_at.localeCompare(b.created_at));
-        });
+        setMessages((current) => mergeMessages(current, [row]));
         if (row.sender_id !== currentUserId && !row.read_at) void supabase.rpc("joyheart_mark_conversation_read", { p_conversation_id: conversationId });
       }).subscribe();
     return () => { void supabase.removeChannel(channel); };
@@ -56,7 +94,7 @@ export default function ConversationClient({ conversationId, matchId, currentUse
     setBusy(true); setNotice("");
     const { error } = await supabase.rpc("joyheart_send_message", { p_conversation_id: conversationId, p_body: clean, p_reply_to_message_id: replyTo?.id ?? null });
     if (error) setNotice("Your message could not be sent. The conversation may be unavailable.");
-    else { setBody(""); setReplyTo(null); await refreshMessages(); }
+    else { setBody(""); setReplyTo(null); stickToBottom.current = true; await refreshMessages(); }
     setBusy(false);
   }
 
@@ -101,7 +139,13 @@ export default function ConversationClient({ conversationId, matchId, currentUse
   }
 
   return <section className="member-panel chat-layout">
-    <div className="chat-messages" aria-live="polite">
+    <div className="chat-messages" ref={scrollerRef} onScroll={() => {
+      const scroller = scrollerRef.current;
+      if (!scroller) return;
+      stickToBottom.current = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 48;
+    }} aria-live="polite">
+      {hasMore ? <button type="button" className="member-action secondary" onClick={() => void loadEarlier()} disabled={loadingEarlier}>{loadingEarlier ? "Loading earlier messages…" : "Load earlier messages"}</button> : null}
+      {historyError ? <p className="member-alert chat-history-status" role="status">{historyError}</p> : null}
       {messages.length === 0 ? <div className="member-empty"><div className="empty-mark">♡</div><h2>Say hello</h2><p>Start with a kind message. Respect and kindness make every connection better.</p></div> : messages.map((message) => {
         const own = message.sender_id === currentUserId;
         const quoted = message.reply_to_message_id ? messages.find((item) => item.id === message.reply_to_message_id) : null;

@@ -11,7 +11,10 @@ export function dashboardAccess(input: {
 }
 
 export function staffDashboardTools(role: LeadershipRole) {
-  const tools = [{ href: "/staff/photos", label: "Review pending photos" }];
+  const tools = [
+    { href: "/staff/photos", label: "Review pending photos" },
+    { href: "/staff/reports", label: "Review member reports" },
+  ];
   if (role === "super_admin") tools.push({ href: "/staff/roles", label: "Manage staff roles" });
   return tools;
 }
