@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { signOutCurrentAccount } from "@/app/lib/auth/staff-sign-out";
 import { supabase } from "@/app/lib/supabase/client";
 
 const navigation = [
@@ -53,8 +54,8 @@ export default function SiteHeader() {
   async function logout() {
     if (!supabase) return;
     setLogoutError("");
-    const { error } = await supabase.auth.signOut({ scope: "local" });
-    if (error) { setLogoutError("We could not sign you out. Please try again."); return; }
+    const result = await signOutCurrentAccount(supabase, "account");
+    if (!result.ok) { setLogoutError(result.message); return; }
     window.location.assign("/");
   }
 
