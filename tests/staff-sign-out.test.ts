@@ -81,6 +81,67 @@ test("member and staff sign-out failures do not revoke the wrong account", async
   assert.equal(moderator.calls.filter((call) => call.scope === "local").length, 0);
 });
 
+test("thrown role-check and sign-out failures stay on the safe message", async () => {
+  const roleCalls: string[] = [];
+  const roleThrew = {
+    rpc: async (name: "joyheart_current_staff_role") => {
+      roleCalls.push(name);
+      throw new Error("role rpc exploded");
+    },
+    auth: {
+      signOut: async () => {
+        roleCalls.push("sign-out");
+        return { error: null };
+      },
+    },
+  };
+  assert.deepEqual(await signOutCurrentAccount(roleThrew, "account"), {
+    ok: false,
+    scope: null,
+    message: STAFF_ROLE_CHECK_FAILURE,
+  });
+  assert.deepEqual(roleCalls, ["joyheart_current_staff_role"]);
+
+  const globalThrew = {
+    calls: [] as string[],
+    rpc: async () => ({ data: "admin", error: null }),
+    auth: {
+      signOut: async (options: { scope: "local" | "global" }) => {
+        globalThrew.calls.push(options.scope);
+        throw new Error("global logout exploded");
+      },
+    },
+  };
+  assert.deepEqual(await signOutCurrentAccount(globalThrew, "staff"), {
+    ok: false,
+    scope: "global",
+    message: STAFF_REVOCATION_FAILURE,
+  });
+  assert.deepEqual(await signOutCurrentAccount(globalThrew, "account"), {
+    ok: false,
+    scope: "global",
+    message: STAFF_REVOCATION_FAILURE,
+  });
+  assert.deepEqual(globalThrew.calls, ["global", "global"]);
+
+  const localThrew = {
+    calls: [] as string[],
+    rpc: async () => ({ data: null, error: null }),
+    auth: {
+      signOut: async (options: { scope: "local" | "global" }) => {
+        localThrew.calls.push(options.scope);
+        throw new Error("local logout exploded");
+      },
+    },
+  };
+  assert.deepEqual(await signOutCurrentAccount(localThrew, "account"), {
+    ok: false,
+    scope: "local",
+    message: MEMBER_SIGNOUT_FAILURE,
+  });
+  assert.deepEqual(localThrew.calls, ["local"]);
+});
+
 test("the staff button revokes globally and member auth flows stay local", () => {
   const staffButton = readFileSync(new URL("../app/components/staff/StaffSignOut.tsx", import.meta.url), "utf8");
   const header = readFileSync(new URL("../app/components/SiteHeader.tsx", import.meta.url), "utf8");

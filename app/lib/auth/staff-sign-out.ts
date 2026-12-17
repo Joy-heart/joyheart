@@ -17,16 +17,35 @@ type SignOutClient = {
 
 export async function signOutCurrentAccount(client: SignOutClient, mode: "staff" | "account") {
   if (mode === "staff") {
-    const { error } = await client.auth.signOut({ scope: "global" });
-    if (error) return { ok: false as const, scope: "global" as const, message: STAFF_REVOCATION_FAILURE };
+    try {
+      const { error } = await client.auth.signOut({ scope: "global" });
+      if (error) return { ok: false as const, scope: "global" as const, message: STAFF_REVOCATION_FAILURE };
+    } catch {
+      return { ok: false as const, scope: "global" as const, message: STAFF_REVOCATION_FAILURE };
+    }
     return { ok: true as const, scope: "global" as const };
   }
 
-  const { data, error: roleError } = await client.rpc("joyheart_current_staff_role");
-  if (roleError) return { ok: false as const, scope: null, message: STAFF_ROLE_CHECK_FAILURE };
-  const scope = signOutScopeForRole(typeof data === "string" ? data : null);
-  const { error } = await client.auth.signOut({ scope });
-  if (error) {
+  let role: unknown;
+  try {
+    const result = await client.rpc("joyheart_current_staff_role");
+    if (result.error) return { ok: false as const, scope: null, message: STAFF_ROLE_CHECK_FAILURE };
+    role = result.data;
+  } catch {
+    return { ok: false as const, scope: null, message: STAFF_ROLE_CHECK_FAILURE };
+  }
+
+  const scope = signOutScopeForRole(typeof role === "string" ? role : null);
+  try {
+    const { error } = await client.auth.signOut({ scope });
+    if (error) {
+      return {
+        ok: false as const,
+        scope,
+        message: scope === "global" ? STAFF_REVOCATION_FAILURE : MEMBER_SIGNOUT_FAILURE,
+      };
+    }
+  } catch {
     return {
       ok: false as const,
       scope,
