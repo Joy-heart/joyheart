@@ -42,15 +42,26 @@ const ROLE_LABELS: Record<string, string> = {
   moderator: "Moderator",
 };
 
-export function staffConsoleNavigation(role: LeadershipRole): StaffConsoleLink[] {
+export function staffConsoleNavigation(role: LeadershipRole, currentHref = "/staff/dashboard"): StaffConsoleLink[] {
   const links: StaffConsoleLink[] = [
-    { href: "/staff/dashboard", label: "Dashboard", current: true },
+    { href: "/staff/dashboard", label: "Dashboard", current: false },
     { href: "/staff/photos", label: "Photo review", current: false },
+    { href: "/staff/reports", label: "Member reports", current: false },
   ];
   if (role === "super_admin") {
     links.push({ href: "/staff/roles", label: "Staff roles", current: false });
   }
-  return links;
+  return links.map((item) => ({ ...item, current: item.href === currentHref }));
+}
+
+export function staffReportNavigation(role: "moderator" | LeadershipRole): StaffConsoleLink[] {
+  if (role === "moderator") {
+    return [
+      { href: "/staff/photos", label: "Photo review", current: false },
+      { href: "/staff/reports", label: "Member reports", current: true },
+    ];
+  }
+  return staffConsoleNavigation(role, "/staff/reports");
 }
 
 export function staffDashboardMetrics(input: {

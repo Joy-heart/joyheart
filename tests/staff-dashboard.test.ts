@@ -5,6 +5,7 @@ import {
   describeStaffAudit,
   staffActivityView,
   staffConsoleNavigation,
+  staffReportNavigation,
   staffDashboardMetrics,
 } from "../app/lib/staff/staff-dashboard.ts";
 import { resolveJoyheartTheme } from "../app/lib/staff/staff-theme.ts";
@@ -14,7 +15,7 @@ const view = readFileSync(new URL("../app/components/staff/StaffDashboard.tsx", 
 const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
 
 test("admin navigation and metrics omit staff management", () => {
-  assert.deepEqual(staffConsoleNavigation("admin").map((item) => item.href), ["/staff/dashboard", "/staff/photos"]);
+  assert.deepEqual(staffConsoleNavigation("admin").map((item) => item.href), ["/staff/dashboard", "/staff/photos", "/staff/reports"]);
   const metrics = staffDashboardMetrics({
     role: "admin",
     pendingPhotos: { available: true, count: 0 },
@@ -116,6 +117,14 @@ test("staff audit descriptions use the recorded action, email, and role", () => 
     "Super Admin appointed a staff account as Admin.",
   );
   assert.doesNotMatch(describeStaffAudit(row("assign")), /recorded assign/);
+});
+
+test("report navigation follows the staff role", () => {
+  assert.deepEqual(staffReportNavigation("moderator").map((item) => item.href), ["/staff/photos", "/staff/reports"]);
+  assert.equal(staffReportNavigation("moderator").find((item) => item.href === "/staff/reports")?.current, true);
+  assert.equal(staffReportNavigation("admin").some((item) => item.href === "/staff/roles"), false);
+  assert.equal(staffReportNavigation("super_admin").some((item) => item.href === "/staff/roles"), true);
+  assert.equal(staffConsoleNavigation("admin").find((item) => item.href === "/staff/dashboard")?.current, true);
 });
 
 test("the private dashboard is not indexable and follows the site theme", () => {

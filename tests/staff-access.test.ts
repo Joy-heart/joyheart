@@ -21,6 +21,7 @@ test("signed-out and unverified visitors are sent to login instead of the dashbo
 test("only a super admin receives the staff-role management tool", () => {
   const admin = staffDashboardTools("admin").map((tool) => tool.href);
   const superAdmin = staffDashboardTools("super_admin").map((tool) => tool.href);
-  assert.deepEqual(admin, ["/staff/photos"]);
-  assert.deepEqual(superAdmin, ["/staff/photos", "/staff/roles"]);
+  assert.deepEqual(admin, ["/staff/photos", "/staff/reports"]);
+  assert.deepEqual(superAdmin, ["/staff/photos", "/staff/reports", "/staff/roles"]);
+  assert.equal(admin.includes("/staff/roles"), false);
 });

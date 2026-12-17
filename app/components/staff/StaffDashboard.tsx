@@ -5,6 +5,7 @@ import type { StaffActivityView, StaffConsoleLink, StaffMetric } from "@/app/lib
 
 const TOOL_COPY: Record<string, string> = {
   "/staff/photos": "Open the private queue and approve or reject photos that are waiting.",
+  "/staff/reports": "Review member reports. Deleted-message evidence is limited to a Super Admin.",
   "/staff/roles": "Appoint staff, change a role, or remove access. Super Admin only.",
 };
 
