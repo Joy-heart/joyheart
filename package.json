@@ -9,7 +9,7 @@
     "build": "vinext build",
     "start": "vinext start",
     "check:compatibility": "vinext check",
-    "test:photo-cleanup": "node --test tests/photo-cleanup.test.mjs",
+    "test:photo-cleanup": "node --test tests/photo-cleanup.test.mjs && node --experimental-strip-types --import ./tests/register-photo-cleanup-loader.mjs --test tests/photo-cleanup-auth.test.ts",
     "test:photo-mime": "node --experimental-strip-types --test tests/photo-mime.test.ts",
     "test:photo-upload-fetch": "node scripts/test-photo-upload-fetch.mjs",
     "test:photo-worker-runtime": "node scripts/test-photo-worker-runtime.mjs",

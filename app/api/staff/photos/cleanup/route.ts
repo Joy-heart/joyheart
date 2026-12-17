@@ -16,8 +16,8 @@ export async function POST(request: NextRequest) {
   const supabase = await createSupabaseServerClient();
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user?.email_confirmed_at) return NextResponse.json({ error: "Sign in with a verified staff account." }, { status: 401 });
-  const { data: isStaff, error: staffError } = await supabase.rpc("joyheart_is_active_staff");
-  if (staffError || !isStaff) return NextResponse.json({ error: "Staff access is required." }, { status: 403 });
+  const { data: isSuperAdmin, error: roleError } = await supabase.rpc("joyheart_is_active_super_admin");
+  if (roleError || isSuperAdmin !== true) return NextResponse.json({ error: "Super Admin access is required." }, { status: 403 });
 
   let admin;
   try { admin = createSupabaseAdminClient(); }
