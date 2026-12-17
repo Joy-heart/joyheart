@@ -18,6 +18,8 @@ import {
   type DiscoveryFilters,
 } from "@/app/lib/discovery/filters";
 import { DIALOG_FOCUSABLE, nextFocusableIndex, restoreDialogFocus } from "@/app/lib/discovery/dialog-focus";
+import { discoveryEmptyCopy } from "@/app/lib/discovery/empty-state";
+import { countPhotos, emptyPhotoCounts, type PhotoCounts } from "@/app/lib/profile/completion";
 
 type MatchResult = { matched?: boolean; match_id?: string | null };
 
@@ -37,6 +39,10 @@ export default function DiscoveryExperience() {
   const [dragX, setDragX] = useState(0);
   const [dragging, setDragging] = useState(false);
   const [canUndo, setCanUndo] = useState(false);
+  const [launchOpen, setLaunchOpen] = useState<boolean | null>(null);
+  const [detailsSaved, setDetailsSaved] = useState(false);
+  const [publicationStatus, setPublicationStatus] = useState<string | null>(null);
+  const [photoCounts, setPhotoCounts] = useState<PhotoCounts>(emptyPhotoCounts());
   const pointer = useRef<{ id: number; startX: number; startY: number } | null>(null);
   const lastAction = useRef<{ candidate: DiscoveryCandidate; action: "like" | "pass"; matched: boolean } | null>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
@@ -68,6 +74,17 @@ export default function DiscoveryExperience() {
     setError(false);
     setNotice("");
     const { data, error: requestError } = await supabase.rpc("joyheart_discover_candidates", { p_limit: 20 });
+    const [settings, photoRows, launch, ownProfile] = await Promise.all([
+      supabase.rpc("joyheart_get_own_profile_private_settings"),
+      supabase.from("profile_photos").select("moderation_status"),
+      supabase.rpc("joyheart_discovery_launch_open"),
+      supabase.from("profiles").select("user_id").maybeSingle(),
+    ]);
+    const statusRow = Array.isArray(settings.data) ? settings.data[0] : settings.data;
+    setDetailsSaved(Boolean(ownProfile.data));
+    setPublicationStatus(statusRow?.publication_status ?? null);
+    setPhotoCounts(countPhotos((photoRows.data ?? []).map((row) => String((row as { moderation_status?: string }).moderation_status ?? ""))));
+    setLaunchOpen(!launch.error && typeof launch.data === "boolean" ? launch.data : null);
     if (requestError) {
       setError(true);
       setNotice("We couldn't load recommendations. Please try again.");
@@ -309,7 +326,7 @@ export default function DiscoveryExperience() {
 
       {welcome && (
         <p className="profile-form-notice success" role="status">
-          Welcome to Discovery. Your profile details are saved. Photos still awaiting safety review stay hidden from other members, and you do not need an approved photo to look around.
+          Welcome. Your profile details are saved. Other members only see a published profile and approved photos. Pending photos stay hidden.
         </p>
       )}
 
@@ -323,7 +340,13 @@ export default function DiscoveryExperience() {
               <input inputMode="numeric" autoComplete="off" value={ageDraft.max} aria-describedby="discovery-age-note" onChange={(event) => setAgeDraft((draft) => ({ ...draft, max: typeAgeDraft(draft.max, event.target.value) }))} onBlur={(event) => commitAges({ ...ageDraftRef.current, max: event.currentTarget.value })} />
             </label>
             <label>Country
-              <input value={filters.country} onChange={(event) => setFilters((currentFilters) => ({ ...currentFilters, country: event.target.value }))} placeholder="Any country" />
+              <input value={filters.country} onChange={(event) => setFilters((currentFilters) => ({ ...currentFilters, country: event.target.value }))} placeholder="Any country · worldwide" />
+            </label>
+            <label>Region, state or county
+              <input value={filters.region} onChange={(event) => setFilters((currentFilters) => ({ ...currentFilters, region: event.target.value }))} placeholder="Any region" />
+            </label>
+            <label>City or town
+              <input value={filters.city} onChange={(event) => setFilters((currentFilters) => ({ ...currentFilters, city: event.target.value }))} placeholder="Any city" />
             </label>
             <label>Intention
               <select value={filters.intention} onChange={(event) => setFilters((currentFilters) => ({ ...currentFilters, intention: event.target.value }))}>
@@ -340,7 +363,7 @@ export default function DiscoveryExperience() {
             <button type="button" className="member-action" onClick={() => commitAges()}>Apply filters</button>
             <button type="button" className="member-action secondary" onClick={resetFilters}>Reset filters</button>
           </div>
-          <p className="discovery-filter-note">Saved age, country, intention and mutual preferences still apply on the server. Precise locations are never shown.</p>
+          <p className="discovery-filter-note">Empty location filters mean worldwide discovery. Saved mutual preferences still apply on the server. Precise locations are never shown.</p>
         </div>
       )}
 
@@ -360,11 +383,23 @@ export default function DiscoveryExperience() {
         <div className="member-panel">
           <div className="member-empty">
             <div className="empty-mark" aria-hidden="true">♡</div>
-            <h2>{items.length === 0 ? "Your discovery space is being prepared" : "No profiles match these filters"}</h2>
+            <h2>{discoveryEmptyCopy({
+              loadedCount: items.length,
+              visibleCount: visible.length,
+              launchOpen,
+              detailsSaved,
+              publicationStatus,
+              photos: photoCounts,
+            }).title}</h2>
             <p>
-              {items.length === 0
-                ? "Discovery stays closed until JoyHeart opens the global launch gate, or until someone matches your saved preferences. Nothing private is shown, and unapproved photos stay hidden."
-                : "Try widening the age range, clearing a country, or resetting filters. Only people already approved for you are in this list."}
+              {discoveryEmptyCopy({
+                loadedCount: items.length,
+                visibleCount: visible.length,
+                launchOpen,
+                detailsSaved,
+                publicationStatus,
+                photos: photoCounts,
+              }).body}
             </p>
             <div className="discovery-empty-actions">
               {items.length > 0 && <button type="button" className="member-action" onClick={resetFilters}>Reset filters</button>}
@@ -418,7 +453,7 @@ export default function DiscoveryExperience() {
                 <h2>{current.display_name}, {current.age}</h2>
                 <span className="discovery-score">{current.compatibility_score}% match</span>
               </div>
-              <p className="discovery-location">{[current.city, current.country].filter(Boolean).join(", ")}</p>
+              <p className="discovery-location">{[current.city, current.region, current.country].filter(Boolean).join(", ")}</p>
               {current.relationship_intention && <p className="discovery-intention">{current.relationship_intention}</p>}
               {current.bio && <p className="discovery-bio">{current.bio}</p>}
               {current.interests?.length ? (
@@ -448,7 +483,7 @@ export default function DiscoveryExperience() {
               <h2 id={detailsTitleId}>{current.display_name}, {current.age}</h2>
               <button ref={detailsCloseRef} type="button" className="member-action secondary" onClick={() => { setDetailsOpen(false); restoreFocus(); }}>Close</button>
             </div>
-            <p>{[current.city, current.country].filter(Boolean).join(", ") || "International member"}</p>
+            <p>{[current.city, current.region, current.country].filter(Boolean).join(", ") || "International member"}</p>
             {current.relationship_intention && <p><strong>Looking for:</strong> {current.relationship_intention}</p>}
             {current.bio && <p>{current.bio}</p>}
             {current.interests?.length ? <div className="discovery-interests">{current.interests.map((interest) => <span key={interest}>{interest}</span>)}</div> : null}

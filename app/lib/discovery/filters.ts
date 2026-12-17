@@ -1,3 +1,6 @@
+import { countryMatches } from "../locations/countries.ts";
+import { regionMatches } from "../locations/regions.ts";
+
 /** Pure helpers for Discovery client-side refinement.
  * These never decide eligibility. The server RPC already returns only
  * profiles the member is allowed to see. These helpers only further
@@ -9,6 +12,7 @@ export type DiscoveryCandidate = {
   display_name: string;
   age: number;
   country: string;
+  region?: string | null;
   city: string | null;
   bio: string | null;
   interests: string[] | null;
@@ -21,6 +25,8 @@ export type DiscoveryFilters = {
   ageMin: number;
   ageMax: number;
   country: string;
+  region: string;
+  city: string;
   intention: string;
   interest: string;
 };
@@ -29,6 +35,8 @@ export const DEFAULT_DISCOVERY_FILTERS: DiscoveryFilters = {
   ageMin: 18,
   ageMax: 99,
   country: "",
+  region: "",
+  city: "",
   intention: "",
   interest: "",
 };
@@ -66,6 +74,8 @@ export function normalizeDiscoveryFilters(filters: Partial<DiscoveryFilters> | n
     ageMin: boundedAge(filters?.ageMin, DEFAULT_DISCOVERY_FILTERS.ageMin),
     ageMax: boundedAge(filters?.ageMax, DEFAULT_DISCOVERY_FILTERS.ageMax),
     country: String(filters?.country ?? ""),
+    region: String(filters?.region ?? ""),
+    city: String(filters?.city ?? ""),
     intention: String(filters?.intention ?? ""),
     interest: String(filters?.interest ?? ""),
   };
@@ -125,15 +135,20 @@ export function applyDiscoveryFilters(
   const safe = normalizeDiscoveryFilters(filters);
   if (safe.ageMin > safe.ageMax) return [];
 
-  const country = normalize(safe.country);
+  const country = safe.country;
+  const region = safe.region;
+  const city = normalize(safe.city);
   const intention = normalize(safe.intention);
   const interest = normalize(safe.interest);
+  const regionKnown = list.some((candidate) => candidate && Object.prototype.hasOwnProperty.call(candidate, "region"));
 
   return list.filter((candidate) => {
     if (!candidate || typeof candidate.candidate_id !== "string" || !candidate.candidate_id) return false;
     const age = Number(candidate.age);
     if (!Number.isFinite(age) || age < safe.ageMin || age > safe.ageMax) return false;
-    if (country && !normalize(candidate.country).includes(country)) return false;
+    if (!countryMatches(candidate.country, country)) return false;
+    if (regionKnown && !regionMatches(candidate.region, region)) return false;
+    if (city && !normalize(candidate.city).includes(city)) return false;
     if (intention && normalize(candidate.relationship_intention) !== intention) return false;
     if (interest) {
       const interests = Array.isArray(candidate.interests) ? candidate.interests : [];
@@ -164,6 +179,8 @@ export function filterSummary(filters: DiscoveryFilters): string {
   const parts: string[] = [`${safe.ageMin}–${safe.ageMax}`];
   if (filtersAreReversed(safe)) parts.push("no overlap");
   if (safe.country.trim()) parts.push(safe.country.trim());
+  if (safe.region.trim()) parts.push(safe.region.trim());
+  if (safe.city.trim()) parts.push(safe.city.trim());
   if (safe.intention) parts.push(safe.intention);
   if (safe.interest.trim()) parts.push(`interest: ${safe.interest.trim()}`);
   return parts.join(" · ");

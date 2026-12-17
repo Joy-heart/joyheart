@@ -2,6 +2,8 @@
 
 import { ChangeEvent, useCallback, useEffect, useState } from "react";
 import { supabase } from "@/app/lib/supabase/client";
+import { photoStatusLabel } from "@/app/lib/photos/photo-status";
+import { countPhotos, type PhotoCounts } from "@/app/lib/profile/completion";
 
 type PhotoRow = {
   id: string;
@@ -21,7 +23,7 @@ function formatSize(bytes: number) {
   return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-export default function ProfilePhotoUpload({ profileReady }: { profileReady: boolean }) {
+export default function ProfilePhotoUpload({ profileReady, onCounts }: { profileReady: boolean; onCounts?: (counts: PhotoCounts) => void }) {
   const [photos, setPhotos] = useState<PhotoPreview[]>([]);
   const [loading, setLoading] = useState(profileReady);
   const [busy, setBusy] = useState(false);
@@ -44,11 +46,12 @@ export default function ProfilePhotoUpload({ profileReady }: { profileReady: boo
         return { ...photo, previewUrl: signedError ? null : signed?.signedUrl ?? null };
       }));
       setPhotos(previews);
+      onCounts?.(countPhotos(rows.map((photo) => photo.moderation_status)));
     } catch {
       setFailed(true);
       setNotice("We could not load your private photo previews. Please refresh and try again.");
     } finally { setLoading(false); }
-  }, [profileReady]);
+  }, [profileReady, onCounts]);
 
   useEffect(() => { void refresh(); }, [refresh]);
 
@@ -110,7 +113,7 @@ export default function ProfilePhotoUpload({ profileReady }: { profileReady: boo
       {!profileReady && <p className="profile-photo-help">Save your basic profile details above before adding a photo.</p>}
       <label className={`profile-photo-upload-button${!profileReady || busy || activeCount >= MAX_PHOTOS ? " disabled" : ""}`}>
         <input type="file" accept="image/jpeg,image/png,image/webp" onChange={upload} disabled={!profileReady || busy || activeCount >= MAX_PHOTOS} />
-        <span aria-hidden="true">＋</span>{busy ? "Working…" : "Choose a photo"}
+        <span aria-hidden="true">＋</span>{busy ? "Uploading…" : "Choose a photo"}
       </label>
       <p className="profile-photo-help">Photos are decoded and re-encoded on the server before entering private storage. Only you and authorised safety reviewers can access them before approval.</p>
       {loading && <p className="profile-photo-help">Loading your photos…</p>}
@@ -120,13 +123,14 @@ export default function ProfilePhotoUpload({ profileReady }: { profileReady: boo
             : <div className="profile-photo-file-icon" aria-hidden="true">▧</div>}
           <div className="profile-photo-file-details">
             <strong>{photo.storage_path.split("/").pop()}</strong>
-            <span>{formatSize(photo.file_size_bytes)} · {photo.moderation_status === "pending" ? "Waiting for review" : photo.moderation_status}</span>
+            <span>{formatSize(photo.file_size_bytes)} · {photoStatusLabel(photo.moderation_status)}</span>
           </div>
           {photo.moderation_status !== "removed" && <button type="button" onClick={() => removePhoto(photo)} disabled={busy} aria-label="Remove photo">Remove</button>}
         </li>)}
       </ul>}
       {notice && <p className={failed ? "profile-form-notice error" : "profile-form-notice success"} role="status">{notice}</p>}
       <p className="profile-photo-count">{activeCount} of {MAX_PHOTOS} active photos</p>
+      <p className="profile-photo-help">A waiting or rejected photo is never shown to other members. Only an approved photo can make you eligible for Discovery.</p>
     </section>
   );
 }

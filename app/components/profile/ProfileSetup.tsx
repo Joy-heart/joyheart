@@ -1,12 +1,17 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/app/lib/supabase/client";
 import ProfilePhotoUpload from "@/app/components/profile/ProfilePhotoUpload";
+import { ISO_COUNTRIES } from "@/app/lib/locations/countries";
+import { regionsForCountry, validateRegion } from "@/app/lib/locations/regions";
+import { describeProfileSaveError, saveMemberProfile } from "@/app/lib/profile/profile-save";
+import { completionChecklist, compatibilityComplete, countPhotos, nextProfileStep, type PhotoCounts } from "@/app/lib/profile/completion";
 
 type Profile = {
   display_name: string;
   country: string;
+  region?: string | null;
   city: string | null;
   bio: string;
   gender: string;
@@ -16,16 +21,6 @@ type Profile = {
   explore_interests: string[];
   publication_status: string;
 };
-
-const countries = [
-  ["KE", "Kenya"], ["UG", "Uganda"], ["TZ", "Tanzania"], ["RW", "Rwanda"], ["NG", "Nigeria"],
-  ["GH", "Ghana"], ["ZA", "South Africa"], ["ET", "Ethiopia"], ["US", "United States"],
-  ["GB", "United Kingdom"], ["CA", "Canada"], ["AU", "Australia"], ["NZ", "New Zealand"],
-  ["IE", "Ireland"], ["DE", "Germany"], ["FR", "France"], ["NL", "Netherlands"],
-  ["SE", "Sweden"], ["NO", "Norway"], ["CH", "Switzerland"], ["AE", "United Arab Emirates"],
-  ["SA", "Saudi Arabia"], ["IN", "India"], ["PK", "Pakistan"], ["PH", "Philippines"],
-  ["BR", "Brazil"], ["MX", "Mexico"], ["JP", "Japan"], ["SG", "Singapore"],
-] as const;
 
 const intentionOptions = [
   "Long-term relationship",
@@ -48,6 +43,7 @@ const interestOptions = [
 export default function ProfileSetup({ initialProfile }: { initialProfile: Profile | null }) {
   const [displayName, setDisplayName] = useState(initialProfile?.display_name ?? "");
   const [countryCode, setCountryCode] = useState(initialProfile?.country ?? "");
+  const [region, setRegion] = useState(initialProfile?.region ?? "");
   const [city, setCity] = useState(initialProfile?.city ?? "");
   const [aboutMe, setAboutMe] = useState(initialProfile?.bio ?? "");
   const [gender, setGender] = useState(initialProfile?.gender ?? "");
@@ -59,11 +55,53 @@ export default function ProfileSetup({ initialProfile }: { initialProfile: Profi
   const [failed, setFailed] = useState(false);
   const [savedStatus, setSavedStatus] = useState(initialProfile?.publication_status ?? "draft");
   const [profileSaved, setProfileSaved] = useState(Boolean(initialProfile));
+  const [photos, setPhotos] = useState<PhotoCounts>(countPhotos([]));
+  const [answerKeys, setAnswerKeys] = useState<string[]>([]);
+  const [launchOpen, setLaunchOpen] = useState<boolean | null>(null);
+  const noticeRef = useRef<HTMLParagraphElement | null>(null);
 
+  const regionOptions = useMemo(() => regionsForCountry(countryCode), [countryCode]);
   const selectedCountry = useMemo(
-    () => countries.find(([code]) => code === countryCode)?.[1] ?? "",
+    () => ISO_COUNTRIES.find(([code]) => code === countryCode)?.[1] ?? "",
     [countryCode],
   );
+  const step = nextProfileStep({
+    detailsSaved: profileSaved,
+    publicationStatus: profileSaved ? savedStatus : null,
+    photos,
+    answeredQuestionKeys: answerKeys,
+    discoveryLaunchOpen: launchOpen,
+  });
+  const checklist = completionChecklist({
+    detailsSaved: profileSaved,
+    publicationStatus: profileSaved ? savedStatus : null,
+    photos,
+    answeredQuestionKeys: answerKeys,
+    discoveryLaunchOpen: launchOpen,
+  });
+
+  useEffect(() => {
+    if (!notice) return;
+    noticeRef.current?.scrollIntoView({ block: "center" });
+  }, [notice]);
+
+  useEffect(() => {
+    if (!supabase || !profileSaved) return;
+    let active = true;
+    void (async () => {
+      const [answers, launch] = await Promise.all([
+        supabase.from("member_personality_answers").select("answers").maybeSingle(),
+        supabase.rpc("joyheart_discovery_launch_open"),
+      ]);
+      if (!active) return;
+      const stored = answers.data?.answers;
+      if (stored && typeof stored === "object" && !Array.isArray(stored)) {
+        setAnswerKeys(Object.keys(stored as Record<string, string>));
+      }
+      if (!launch.error && typeof launch.data === "boolean") setLaunchOpen(launch.data);
+    })();
+    return () => { active = false; };
+  }, [profileSaved]);
 
   function toggleInterest(value: string) {
     setInterests((current) =>
@@ -93,6 +131,17 @@ export default function ProfileSetup({ initialProfile }: { initialProfile: Profi
       setNotice("Please choose your country.");
       return;
     }
+    const regionResult = validateRegion(countryCode, region);
+    if (!regionResult.ok) {
+      setFailed(true);
+      setNotice(regionResult.message);
+      return;
+    }
+    if (city.trim().length > 80) {
+      setFailed(true);
+      setNotice("City or town must be 80 characters or fewer.");
+      return;
+    }
     if (!gender || !seeking) {
       setFailed(true);
       setNotice("Please choose your gender and who you would like to meet.");
@@ -114,6 +163,7 @@ export default function ProfileSetup({ initialProfile }: { initialProfile: Profi
       const editableFields = {
         display_name: displayName.trim(),
         country: countryCode,
+        region: regionResult.ok ? regionResult.value : null,
         city: city.trim() || null,
         bio: aboutMe.trim(),
         gender,
@@ -122,34 +172,59 @@ export default function ProfileSetup({ initialProfile }: { initialProfile: Profi
         interests,
       };
 
-      // Keep INSERT and UPDATE explicit so column-scoped UPDATE grants do not
-      // require members to update user_id or protected moderation fields.
-      const { data: existingProfile, error: lookupError } = await supabase
-        .from("profiles")
-        .select("user_id")
-        .eq("user_id", user.id)
-        .maybeSingle();
-      if (lookupError) throw lookupError;
-
-      const saveResult = existingProfile
-        ? await supabase.from("profiles").update(editableFields).eq("user_id", user.id)
-        : await supabase.from("profiles").insert({ user_id: user.id, ...editableFields });
-
-      if (saveResult.error) throw saveResult.error;
-      setSavedStatus(initialProfile?.publication_status ?? "draft");
+      const saved = await saveMemberProfile(supabase, user.id, editableFields);
       setProfileSaved(true);
-      if (!existingProfile) {
-        setNotice("Your profile is saved. Photos still waiting for safety review stay hidden. Opening Discovery.");
-        window.location.assign("/discover?welcome=1");
-        return;
-      }
-      setNotice("Changes saved.");
+      const regionNote = saved.regionStored
+        ? ""
+        : " Region will be stored after the reviewed location migration is applied.";
+      setNotice(saved.hadProfile && !saved.recoveredDuplicate
+        ? `Changes saved. Your profile is still ${savedStatus.replaceAll("_", " ")}. Saving does not publish it.${regionNote}`
+        : `Profile details saved. Next, add a photo. Nothing is published yet.${regionNote}`);
     } catch (error) {
       setFailed(true);
-      const message = error instanceof Error ? error.message : "";
-      setNotice(message.includes("profiles")
-        ? "The profile service is not ready yet. The profile database migration must be reviewed and applied before saving."
-        : message || "We could not save your profile. Please try again.");
+      setNotice(describeProfileSaveError(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitForReview() {
+    if (!supabase || busy) return;
+    setBusy(true);
+    setFailed(false);
+    setNotice("");
+    try {
+      const ready = nextProfileStep({
+        detailsSaved: profileSaved,
+        publicationStatus: savedStatus,
+        photos,
+        answeredQuestionKeys: compatibilityComplete(answerKeys) ? answerKeys : [],
+        discoveryLaunchOpen: launchOpen,
+      });
+      if (savedStatus === "draft" && ready.id !== "submit-review" && !compatibilityComplete(answerKeys)) {
+        throw new Error("Finish the missing steps before submitting. Photos still in review can be submitted, but every compatibility question is required.");
+      }
+      if (photos.pending + photos.approved < 1) {
+        throw new Error("Upload a photo before submitting your profile for review.");
+      }
+      if (!compatibilityComplete(answerKeys)) {
+        throw new Error("Complete the compatibility questions before submitting your profile for review.");
+      }
+      const { data, error } = await supabase.rpc("joyheart_submit_profile_for_review");
+      if (error) {
+        if (/could not find the function|schema cache/i.test(error.message)) {
+          throw new Error("Submission is not available until the reviewed profile migration is applied. Your details stay saved as a draft.");
+        }
+        throw error;
+      }
+      const status = typeof data === "string" ? data : "pending_review";
+      setSavedStatus(status);
+      setNotice(status === "published"
+        ? "Your profile is already published. Saving details does not change that."
+        : "Submitted for review. You are not discoverable until JoyHeart publishes your profile and at least one photo is approved.");
+    } catch (error) {
+      setFailed(true);
+      setNotice(error instanceof Error ? error.message : "We could not submit your profile.");
     } finally {
       setBusy(false);
     }
@@ -177,17 +252,28 @@ export default function ProfileSetup({ initialProfile }: { initialProfile: Profi
             <div className="profile-form-grid">
               <div>
                 <label htmlFor="profile-country">Country <em>Required</em></label>
-                <select id="profile-country" value={countryCode} onChange={(event) => setCountryCode(event.target.value)} required>
+                <select id="profile-country" value={countryCode} onChange={(event) => { setCountryCode(event.target.value); setRegion(""); }} required>
                   <option value="">Choose your country</option>
-                  {countries.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+                  {ISO_COUNTRIES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
                 </select>
               </div>
               <div>
-                <label htmlFor="profile-city">City <small>Optional</small></label>
-                <input id="profile-city" value={city} onChange={(event) => setCity(event.target.value)} maxLength={80} placeholder="Your city" />
+                <label htmlFor="profile-region">Region, state or county <small>Optional</small></label>
+                {regionOptions.length > 0 ? (
+                  <select id="profile-region" value={region} onChange={(event) => setRegion(event.target.value)}>
+                    <option value="">No region selected</option>
+                    {regionOptions.map((name) => <option key={name} value={name}>{name}</option>)}
+                  </select>
+                ) : (
+                  <input id="profile-region" value={region} onChange={(event) => setRegion(event.target.value)} maxLength={80} placeholder="Optional region, state or county" />
+                )}
+              </div>
+              <div>
+                <label htmlFor="profile-city">City or town <small>Optional</small></label>
+                <input id="profile-city" value={city} onChange={(event) => setCity(event.target.value)} maxLength={80} placeholder="Your city or town" />
               </div>
             </div>
-            {selectedCountry && <p className="profile-field-hint">Country selected: {selectedCountry}. Your exact address is never requested.</p>}
+            {selectedCountry && <p className="profile-field-hint">Country selected: {selectedCountry}. Only this broad location is used. Your exact address and GPS are never requested. Leaving region and city empty is allowed. Discovery stays worldwide unless you add a location filter.</p>}
           </div>
 
           <div className="profile-form-section">
@@ -247,13 +333,29 @@ export default function ProfileSetup({ initialProfile }: { initialProfile: Profi
             <p className="profile-field-hint">{aboutMe.length} of 500 characters</p>
           </div>
 
-          <ProfilePhotoUpload profileReady={profileSaved} />
+          <div id="profile-photos">
+            <ProfilePhotoUpload profileReady={profileSaved} onCounts={setPhotos} />
+          </div>
 
-          {notice && <p className={failed ? "profile-form-notice error" : "profile-form-notice success"} role="status">{notice}</p>}
+          {notice && <p ref={noticeRef} className={failed ? "profile-form-notice error" : "profile-form-notice success"} role="status">{notice}</p>}
           <button className="button button-primary profile-save-button" type="submit" disabled={busy}>
             {busy ? "Saving your profile…" : "Save profile details"}
           </button>
-          <p className="profile-draft-note">The first time these required details save, you go to Discovery. Later edits stay on this page. Other members only see a published profile and approved photos.</p>
+          <section id="profile-review" className="profile-photo-next" aria-label="Profile completion">
+            <span aria-hidden="true">♡</span>
+            <div>
+              <strong>{step.title}</strong>
+              <p>{step.message}</p>
+              <ul>
+                {checklist.map((item) => <li key={item.id}>{item.done ? "Done" : "Not yet"} — {item.label}{item.note ? ` (${item.note})` : ""}</li>)}
+              </ul>
+              {savedStatus === "draft" && profileSaved && (
+                <button className="button button-secondary" type="button" onClick={() => void submitForReview()} disabled={busy}>Submit profile for review</button>
+              )}
+              {step.href === "/discover" && <p><a href="/discover">Open Discovery</a></p>}
+            </div>
+          </section>
+          <p className="profile-draft-note">Saving stays on this page. Other members only see a published profile and approved photos. You are not discoverable just because details were saved.</p>
           {savedStatus === "published" && <p className="profile-draft-note">Your current profile is published. Saving changes here does not change its publication status.</p>}
         </form>
       </section>
