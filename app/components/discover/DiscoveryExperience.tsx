@@ -17,7 +17,7 @@ import {
   type DiscoveryCandidate,
   type DiscoveryFilters,
 } from "@/app/lib/discovery/filters";
-import { DIALOG_FOCUSABLE, nextFocusableIndex } from "@/app/lib/discovery/dialog-focus";
+import { DIALOG_FOCUSABLE, nextFocusableIndex, restoreDialogFocus } from "@/app/lib/discovery/dialog-focus";
 
 type MatchResult = { matched?: boolean; match_id?: string | null };
 
@@ -40,6 +40,8 @@ export default function DiscoveryExperience() {
   const pointer = useRef<{ id: number; startX: number; startY: number } | null>(null);
   const lastAction = useRef<{ candidate: DiscoveryCandidate; action: "like" | "pass"; matched: boolean } | null>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
+  const discardOpener = useRef(false);
+  const filtersButtonRef = useRef<HTMLButtonElement | null>(null);
   const cardRef = useRef<HTMLElement | null>(null);
   const detailsCloseRef = useRef<HTMLButtonElement | null>(null);
   const matchCloseRef = useRef<HTMLButtonElement | null>(null);
@@ -84,12 +86,16 @@ export default function DiscoveryExperience() {
   }, []);
 
   function rememberFocus() {
+    discardOpener.current = false;
     returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : cardRef.current;
   }
 
   function restoreFocus() {
-    const target = returnFocus.current ?? cardRef.current;
-    window.requestAnimationFrame(() => target?.focus());
+    const discard = discardOpener.current;
+    window.requestAnimationFrame(() => {
+      const target = restoreDialogFocus(returnFocus.current, cardRef.current, filtersButtonRef.current, discard);
+      target?.focus();
+    });
   }
 
   useEffect(() => {
@@ -178,6 +184,7 @@ export default function DiscoveryExperience() {
     setDetailsOpen(false);
     if (didMatch) {
       rememberFocus();
+      discardOpener.current = true;
       setMatched(candidate);
       setNotice("");
     } else {
@@ -222,6 +229,7 @@ export default function DiscoveryExperience() {
     }
     setItems((currentItems) => currentItems.filter((item) => item.candidate_id !== current.candidate_id));
     setDetailsOpen(false);
+    discardOpener.current = true;
     restoreFocus();
     setNotice("Member blocked. They will not appear in Discovery.");
   }
@@ -280,7 +288,7 @@ export default function DiscoveryExperience() {
           <p className="discovery-toolbar-copy">Meet people with intention. Swipe right to like, left to pass, or use the buttons.</p>
         </div>
         <div className="discovery-toolbar-actions">
-          <button type="button" className="member-action secondary" onClick={() => setFiltersOpen((open) => !open)} aria-expanded={filtersOpen}>
+          <button ref={filtersButtonRef} type="button" className="member-action secondary" onClick={() => setFiltersOpen((open) => !open)} aria-expanded={filtersOpen}>
             {filtersOpen ? "Hide filters" : "Filters"}
           </button>
           <button type="button" className="member-action secondary" onClick={() => void undoLast()} disabled={busy || !canUndo}>
