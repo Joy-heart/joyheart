@@ -59,6 +59,7 @@ where id <> 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 do $$
 declare
   v_status text;
+  v_rejected boolean;
 begin
   perform set_config('request.jwt.claim.sub', '99999999-9999-4999-8999-999999999999', false);
   begin
@@ -118,16 +119,51 @@ begin
   exception when raise_exception then
     if position('JOYHEART_PROFILE_NOT_READY' in sqlerrm) = 0 then raise; end if;
   end;
+  v_rejected := false;
   begin
     perform public.joyheart_publish_member_profile('66666666-6666-4666-8666-666666666666');
-    raise exception 'a deleted account was published';
-  exception when raise_exception then null;
+  exception when raise_exception then
+    if sqlerrm not like '%JOYHEART_PROFILE_NOT_READY%' then
+      raise exception 'deleted account was rejected as %', sqlerrm;
+    end if;
+    v_rejected := true;
   end;
+  if not v_rejected then
+    raise exception 'publication of a deleted account succeeded';
+  end if;
+  if exists (
+    select 1 from public.profile_publication_reviews
+    where profile_user_id = '66666666-6666-4666-8666-666666666666'
+  ) then
+    raise exception 'a deleted account created an audit row';
+  end if;
+  if (select publication_status from public.profiles where user_id = '66666666-6666-4666-8666-666666666666')
+     is distinct from 'pending_review' then
+    raise exception 'a deleted account did not remain unpublished';
+  end if;
+
+  v_rejected := false;
   begin
     perform public.joyheart_publish_member_profile('77777777-7777-4777-8777-777777777777');
-    raise exception 'a banned account was published';
-  exception when raise_exception then null;
+  exception when raise_exception then
+    if sqlerrm not like '%JOYHEART_PROFILE_NOT_READY%' then
+      raise exception 'banned account was rejected as %', sqlerrm;
+    end if;
+    v_rejected := true;
   end;
+  if not v_rejected then
+    raise exception 'publication of a banned account succeeded';
+  end if;
+  if exists (
+    select 1 from public.profile_publication_reviews
+    where profile_user_id = '77777777-7777-4777-8777-777777777777'
+  ) then
+    raise exception 'a banned account created an audit row';
+  end if;
+  if (select publication_status from public.profiles where user_id = '77777777-7777-4777-8777-777777777777')
+     is distinct from 'pending_review' then
+    raise exception 'a banned account did not remain unpublished';
+  end if;
 
   if exists (select 1 from public.profile_publication_reviews) then
     raise exception 'a rejected publication was audited as approved';
