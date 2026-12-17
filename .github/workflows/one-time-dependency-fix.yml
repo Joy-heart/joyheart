@@ -1,0 +1,52 @@
+name: One-time dependency security repair
+
+on:
+  push:
+    branches:
+      - fix/dependency-security-audit
+    paths:
+      - .github/workflows/one-time-dependency-fix.yml
+
+permissions:
+  contents: write
+
+jobs:
+  repair:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out dependency repair branch
+        uses: actions/checkout@v4
+        with:
+          ref: fix/dependency-security-audit
+          persist-credentials: true
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install current locked dependencies
+        run: npm ci
+      - name: Apply non-forced security fixes
+        run: npm audit fix
+      - name: Verify clean install
+        run: npm ci
+      - name: Require zero dependency vulnerabilities
+        run: npm audit
+      - name: Run photo cleanup tests
+        run: npm run test:photo-cleanup
+      - name: Test image decoders in Cloudflare Workers runtime
+        run: npm run test:photo-worker-runtime
+      - name: Check Vinext compatibility
+        run: npm run check:compatibility
+      - name: Build production application
+        run: npm run build
+      - name: Commit only dependency manifest changes
+        run: |
+          if ! git diff --quiet -- package.json package-lock.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add package.json package-lock.json
+            git commit -m "fix: resolve audited dependency vulnerabilities"
+            git push origin HEAD:fix/dependency-security-audit
+          else
+            echo "No dependency manifest changes were needed."
+          fi
