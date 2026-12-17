@@ -193,32 +193,59 @@ begin
 
   update private.joyheart_feature_flags set enabled = true where flag_key = 'member_discovery';
 
-  if private.joyheart_country_code('Kenya') <> 'KE'
-     or private.joyheart_country_code('KE') <> 'KE'
-     or private.joyheart_country_code('United Kingdom') <> 'GB'
-     or private.joyheart_country_code('UK') <> 'GB'
-     or private.joyheart_country_code('United Kingdom of Great Britain and Northern Ireland') <> 'GB'
-     or private.joyheart_country_code('United States') <> 'US'
-     or private.joyheart_country_code('USA') <> 'US'
-     or private.joyheart_country_code('United States of America') <> 'US'
-     or private.joyheart_country_code('Uganda') <> 'UG' then
-    raise exception 'country aliases did not resolve to ISO codes';
+  if private.joyheart_country_code('United Kingdom') is distinct from 'GB' then
+    raise exception 'United Kingdom resolved to %', private.joyheart_country_code('United Kingdom');
+  end if;
+  if private.joyheart_country_code('UK') is distinct from 'GB' then
+    raise exception 'UK resolved to %', private.joyheart_country_code('UK');
+  end if;
+  if private.joyheart_country_code('United States') is distinct from 'US' then
+    raise exception 'United States resolved to %', private.joyheart_country_code('United States');
+  end if;
+  if private.joyheart_country_code('USA') is distinct from 'US' then
+    raise exception 'USA resolved to %', private.joyheart_country_code('USA');
+  end if;
+  if private.joyheart_country_code('United Kingdom of Great Britain and Northern Ireland') is distinct from 'GB'
+     or private.joyheart_country_code('United States of America') is distinct from 'US'
+     or private.joyheart_country_code('Kenya') is distinct from 'KE'
+     or private.joyheart_country_code('KE') is distinct from 'KE'
+     or private.joyheart_country_code('Uganda') is distinct from 'UG' then
+    raise exception 'official names or ISO codes did not resolve';
+  end if;
+
+  update public.member_discovery_preferences set preferred_countries = array['UK'] where user_id = v_actor;
+  update public.member_discovery_preferences set preferred_countries = array['United Kingdom'] where user_id = v_ke;
+  update public.profiles set country = 'GB' where user_id = v_actor;
+  update public.profiles set country = 'GB' where user_id = v_ke;
+  if not private.joyheart_can_discover_pair(v_actor, v_ke) then
+    raise exception 'mutual UK and United Kingdom preferences did not match GB';
+  end if;
+  update public.profiles set country = 'US' where user_id = v_ke;
+  if private.joyheart_can_discover_pair(v_actor, v_ke) then
+    raise exception 'a United Kingdom preference incorrectly matched a US profile';
+  end if;
+
+  update public.member_discovery_preferences set preferred_countries = array['USA'] where user_id = v_actor;
+  update public.member_discovery_preferences set preferred_countries = array['United States'] where user_id = v_ke;
+  update public.profiles set country = 'US' where user_id = v_actor;
+  update public.profiles set country = 'US' where user_id = v_ke;
+  if not private.joyheart_can_discover_pair(v_actor, v_ke) then
+    raise exception 'mutual USA and United States preferences did not match US';
+  end if;
+  update public.profiles set country = 'GB' where user_id = v_ke;
+  if private.joyheart_can_discover_pair(v_actor, v_ke) then
+    raise exception 'a United States preference incorrectly matched a GB profile';
   end if;
 
   update public.member_discovery_preferences set preferred_countries = array['Kenya'] where user_id = v_actor;
+  update public.member_discovery_preferences set preferred_countries = array['United States'] where user_id = v_ke;
+  update public.profiles set country = 'US' where user_id = v_actor;
+  update public.profiles set country = 'KE' where user_id = v_ke;
   if not private.joyheart_can_discover_pair(v_actor, v_ke) then
     raise exception 'saved preference Kenya did not match profile KE';
   end if;
-  update public.member_discovery_preferences set preferred_countries = array['United Kingdom'] where user_id = v_actor;
-  update public.profiles set country = 'GB' where user_id = v_ke;
-  if not private.joyheart_can_discover_pair(v_actor, v_ke) then
-    raise exception 'United Kingdom did not match GB';
-  end if;
-  update public.member_discovery_preferences set preferred_countries = array['United States'] where user_id = v_ke;
-  update public.profiles set country = 'US' where user_id = v_actor;
-  if not private.joyheart_can_discover_pair(v_ke, v_actor) then
-    raise exception 'existing preference United States did not match US';
-  end if;
+
+  update public.profiles set country = 'US', region = 'California', city = 'Los Angeles' where user_id = v_actor;
   update public.profiles set country = 'KE', region = 'Kisii', city = 'Kisii' where user_id = v_ke;
   update public.member_discovery_preferences
     set preferred_countries = '{}'
@@ -270,6 +297,17 @@ begin
 end $$;
 
 update private.joyheart_feature_flags set enabled = false where flag_key = 'member_discovery';
+select input, private.joyheart_country_code(input) as resolved
+from (values
+  ('United Kingdom'),
+  ('UK'),
+  ('United States'),
+  ('USA'),
+  ('GB'),
+  ('US'),
+  ('Kenya'),
+  ('KE')
+) as sample(input);
 select not private.joyheart_discovery_is_open() as discovery_ends_closed \gset
 \if :discovery_ends_closed
 \else

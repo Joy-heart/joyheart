@@ -526,6 +526,11 @@ test("review migration source keeps submission and discovery restrictions", () =
   assert.match(sql, /function private\.joyheart_discover_candidates[\s\S]{0,700}as \$\$/);
   assert.match(sql, /when 'united kingdom' then 'GB'/);
   assert.match(sql, /when 'united states' then 'US'/);
+  assert.match(sql, /joyheart_country_aliases/);
+  assert.match(sql, /'united kingdom', 'GB'/);
+  assert.match(sql, /'uk', 'GB'/);
+  assert.match(sql, /'united states', 'US'/);
+  assert.match(sql, /'usa', 'US'/);
   assert.match(sql, /profile_blocks/);
   assert.match(sql, /action\s*=\s*'pass'/);
   assert.match(sql, /profile_matches/);

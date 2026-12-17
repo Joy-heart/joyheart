@@ -441,6 +441,21 @@ insert into private.joyheart_iso_countries(code, name) values
   ('ZW', 'Zimbabwe')
 on conflict (code) do update set name = excluded.name;
 
+-- Common names that are not the official ISO catalogue entry.
+-- These do not widen a preference: UK and United Kingdom both mean GB,
+-- and USA and United States both mean US. They never match each other.
+create table if not exists private.joyheart_country_aliases (
+  alias text primary key,
+  code text not null
+);
+revoke all on table private.joyheart_country_aliases from public, anon, authenticated;
+insert into private.joyheart_country_aliases(alias, code) values
+  ('united kingdom', 'GB'),
+  ('uk', 'GB'),
+  ('united states', 'US'),
+  ('usa', 'US')
+on conflict (alias) do update set code = excluded.code;
+
 create or replace function private.joyheart_country_code(p_value text)
 returns text
 language sql
@@ -452,6 +467,7 @@ as $$
     when p_value is null or btrim(p_value) = '' then null
     else coalesce(
       (select country.code from private.joyheart_iso_countries country where country.code = upper(btrim(p_value))),
+      (select alias.code from private.joyheart_country_aliases alias where alias.alias = lower(btrim(p_value))),
       case lower(btrim(p_value))
         when 'united kingdom' then 'GB'
         when 'uk' then 'GB'
