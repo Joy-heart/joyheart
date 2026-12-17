@@ -11,6 +11,7 @@ import {
 const page = readFileSync(new URL("../app/messages/[conversationId]/page.tsx", import.meta.url), "utf8");
 const client = readFileSync(new URL("../app/components/messaging/ConversationClient.tsx", import.meta.url), "utf8");
 const migration = readFileSync(new URL("../supabase/migrations/20261217190000_joyheart_message_revisions_and_report_review.sql", import.meta.url), "utf8");
+const editGuard = readFileSync(new URL("../supabase/migrations/20261217201000_joyheart_secure_message_edit.sql", import.meta.url), "utf8");
 
 test("the newest page is shown in chronological order", () => {
   const newestFirst = [
@@ -50,6 +51,10 @@ test("edit revisions stay private and force RLS is not enabled", () => {
   assert.match(migration, /JOYHEART_MESSAGE_REVISION_IMMUTABLE/);
   assert.match(migration, /revoke all on table private\.joyheart_message_revisions from public, anon, authenticated/);
   assert.doesNotMatch(migration, /force row level security/i);
+  assert.match(editGuard, /profile_blocks/);
+  assert.match(editGuard, /pg_advisory_xact_lock/);
+  assert.match(editGuard, /revoke all on function private\.joyheart_edit_message\(uuid, text\) from public, anon, authenticated/);
+  assert.doesNotMatch(editGuard, /force row level security/i);
   assert.match(client, /joyheart_edit_message/);
   assert.match(client, /joyheart_delete_message/);
 });

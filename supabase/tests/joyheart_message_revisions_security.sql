@@ -326,11 +326,7 @@ grant execute on function public.joyheart_mark_conversation_read(uuid) to authen
 grant execute on function private.joyheart_mark_conversation_read(uuid) to authenticated;
 
 \ir ../migrations/20261217190000_joyheart_message_revisions_and_report_review.sql
-
-create or replace function public.joyheart_edit_message(p_message_id uuid, p_body text)
-returns void language sql security invoker set search_path = '' as $$ select private.joyheart_edit_message(p_message_id, p_body); $$;
-revoke all on function public.joyheart_edit_message(uuid, text) from public, anon;
-grant execute on function public.joyheart_edit_message(uuid, text) to authenticated;
+\ir ../migrations/20261217201000_joyheart_secure_message_edit.sql
 
 insert into auth.users (id, email, email_confirmed_at) values
   ('11111111-1111-4111-8111-111111111111', 'member.a@example.com', now()),
@@ -544,6 +540,9 @@ end
 $$;
 reset role;
 
+insert into private.joyheart_message_revisions (message_id, conversation_id, editor_id, previous_body)
+values ('30000000-0000-4000-8000-000000000004', '20000000-0000-4000-8000-000000000004', '55555555-5555-4555-8555-555555555555', 'Hidden from this report');
+
 select set_config('request.jwt.claim.sub', '88888888-8888-4888-8888-888888888888', false);
 set role authenticated;
 do $$
@@ -614,8 +613,690 @@ begin
   if has_function_privilege('authenticated', 'private.joyheart_list_member_reports(timestamptz,uuid,integer)', 'EXECUTE') then
     raise exception 'Authenticated role can execute the private report list directly';
   end if;
+  if has_function_privilege('authenticated', 'private.joyheart_edit_message(uuid,text)', 'EXECUTE')
+     or has_function_privilege('anon', 'private.joyheart_edit_message(uuid,text)', 'EXECUTE') then
+    raise exception 'Clients can execute the private edit function directly';
+  end if;
+  if (select prosecdef from pg_proc where oid = 'public.joyheart_edit_message(uuid,text)'::regprocedure) is not true then
+    raise exception 'Public edit wrapper is not security definer';
+  end if;
   if has_table_privilege('authenticated', 'private.joyheart_message_revisions', 'SELECT') then
     raise exception 'Authenticated role has a table privilege on revisions';
   end if;
 end
 $$;
+
+insert into auth.users (id, email, email_confirmed_at, banned_until) values
+  ('12121212-1212-4212-8212-121212121212', 'member.g@example.com', now(), null),
+  ('13131313-1313-4313-8313-131313131313', 'member.h@example.com', now(), null),
+  ('cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'banned.staff@example.com', now(), now() + interval '1 day'),
+  ('dddddddd-dddd-4ddd-8ddd-dddddddddddd', 'removed.staff@example.com', now(), null)
+on conflict (id) do nothing;
+
+insert into public.staff_roles (user_id, role, is_active)
+values ('cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'admin', true)
+on conflict (user_id) do nothing;
+
+insert into public.profile_matches (id, member_low, member_high, status)
+values ('10000000-0000-4000-8000-000000000005', '12121212-1212-4212-8212-121212121212', '13131313-1313-4313-8313-131313131313', 'active')
+on conflict (id) do nothing;
+
+insert into public.conversations (id, match_id)
+values ('20000000-0000-4000-8000-000000000005', '10000000-0000-4000-8000-000000000005')
+on conflict (id) do nothing;
+
+insert into public.messages (id, conversation_id, sender_id, body, created_at) values
+  ('30000000-0000-4000-8000-000000000010', '20000000-0000-4000-8000-000000000005', '12121212-1212-4212-8212-121212121212', 'First text', now()),
+  ('30000000-0000-4000-8000-000000000013', '20000000-0000-4000-8000-000000000005', '13131313-1313-4313-8313-131313131313', 'H original', now()),
+  ('30000000-0000-4000-8000-000000000014', '20000000-0000-4000-8000-000000000005', '12121212-1212-4212-8212-121212121212', 'Delete me', now()),
+  ('30000000-0000-4000-8000-000000000012', '20000000-0000-4000-8000-000000000005', '12121212-1212-4212-8212-121212121212', 'Locked text', now())
+on conflict (id) do nothing;
+
+select set_config('request.jwt.claim.sub', '12121212-1212-4212-8212-121212121212', false);
+set role authenticated;
+do $$
+begin
+  perform public.joyheart_edit_message('30000000-0000-4000-8000-000000000010', 'Second text');
+  perform public.joyheart_edit_message('30000000-0000-4000-8000-000000000010', 'Third text');
+  begin
+    perform public.joyheart_edit_message('30000000-0000-4000-8000-000000000010', '   ');
+    raise exception 'A blank edit was accepted';
+  exception when invalid_parameter_value then
+    null;
+  end;
+  perform public.joyheart_delete_message('30000000-0000-4000-8000-000000000014');
+  begin
+    perform public.joyheart_edit_message('30000000-0000-4000-8000-000000000014', 'Edited after delete');
+    raise exception 'A deleted message was edited';
+  exception when insufficient_privilege then
+    if sqlerrm not like '%This message can no longer be edited%' then raise; end if;
+  end;
+end
+$$;
+reset role;
+
+do $$
+begin
+  if (select body from public.messages where id = '30000000-0000-4000-8000-000000000010') <> 'Third text' then
+    raise exception 'Serial edits did not save the latest body';
+  end if;
+  if (select count(*) from private.joyheart_message_revisions where message_id = '30000000-0000-4000-8000-000000000010') <> 2 then
+    raise exception 'Serial edits did not preserve every previous body';
+  end if;
+  if exists (
+    select 1 from private.joyheart_message_revisions
+    where message_id = '30000000-0000-4000-8000-000000000010'
+      and previous_body not in ('First text', 'Second text')
+  ) then
+    raise exception 'Revision history does not match the edited message';
+  end if;
+  if exists (select 1 from private.joyheart_message_revisions where message_id = '30000000-0000-4000-8000-000000000014') then
+    raise exception 'Editing a deleted message created a revision';
+  end if;
+end
+$$;
+
+select set_config('request.jwt.claim.sub', '13131313-1313-4313-8313-131313131313', false);
+set role authenticated;
+do $$
+begin
+  begin
+    perform public.joyheart_edit_message('30000000-0000-4000-8000-000000000010', 'H rewrote G');
+    raise exception 'The other member edited the message';
+  exception when insufficient_privilege then
+    if sqlerrm not like '%This message can no longer be edited%' then raise; end if;
+  end;
+end
+$$;
+reset role;
+
+do $$
+begin
+  if (select count(*) from private.joyheart_message_revisions where message_id = '30000000-0000-4000-8000-000000000010') <> 2 then
+    raise exception 'A rejected cross-member edit created a revision';
+  end if;
+end
+$$;
+
+insert into public.profile_blocks (blocker_id, blocked_id)
+values ('12121212-1212-4212-8212-121212121212', '13131313-1313-4313-8313-131313131313');
+
+select set_config('request.jwt.claim.sub', '12121212-1212-4212-8212-121212121212', false);
+set role authenticated;
+do $$
+begin
+  begin
+    perform public.joyheart_edit_message('30000000-0000-4000-8000-000000000012', 'Edited while blocking');
+    raise exception 'A blocker edited while the match was still active';
+  exception when insufficient_privilege then
+    if sqlerrm not like '%Conversation is unavailable%' then raise; end if;
+  end;
+end
+$$;
+select set_config('request.jwt.claim.sub', '13131313-1313-4313-8313-131313131313', false);
+do $$
+begin
+  begin
+    perform public.joyheart_edit_message('30000000-0000-4000-8000-000000000013', 'Edited after being blocked');
+    raise exception 'A blocked member edited while the match was still active';
+  exception when insufficient_privilege then
+    if sqlerrm not like '%Conversation is unavailable%' then raise; end if;
+  end;
+end
+$$;
+reset role;
+
+delete from public.profile_blocks
+where blocker_id = '12121212-1212-4212-8212-121212121212'
+  and blocked_id = '13131313-1313-4313-8313-131313131313';
+insert into public.profile_blocks (blocker_id, blocked_id)
+values ('13131313-1313-4313-8313-131313131313', '12121212-1212-4212-8212-121212121212');
+
+select set_config('request.jwt.claim.sub', '12121212-1212-4212-8212-121212121212', false);
+set role authenticated;
+do $$
+begin
+  begin
+    perform public.joyheart_edit_message('30000000-0000-4000-8000-000000000012', 'Edited after the other block');
+    raise exception 'The sender edited after the other participant blocked them';
+  exception when insufficient_privilege then
+    if sqlerrm not like '%Conversation is unavailable%' then raise; end if;
+  end;
+end
+$$;
+reset role;
+
+do $$
+begin
+  if exists (select 1 from private.joyheart_message_revisions where message_id = '30000000-0000-4000-8000-000000000012') then
+    raise exception 'A blocked edit created a revision';
+  end if;
+  if (select body from public.messages where id = '30000000-0000-4000-8000-000000000012') <> 'Locked text' then
+    raise exception 'A blocked edit changed the message';
+  end if;
+end
+$$;
+
+delete from public.profile_blocks
+where blocker_id = '13131313-1313-4313-8313-131313131313'
+  and blocked_id = '12121212-1212-4212-8212-121212121212';
+update public.profile_matches
+set status = 'unmatched', ended_at = now()
+where id = '10000000-0000-4000-8000-000000000005';
+
+select set_config('request.jwt.claim.sub', '12121212-1212-4212-8212-121212121212', false);
+set role authenticated;
+do $$
+begin
+  begin
+    perform public.joyheart_edit_message('30000000-0000-4000-8000-000000000012', 'Edited after unmatch');
+    raise exception 'An unmatched conversation was edited';
+  exception when insufficient_privilege then
+    if sqlerrm not like '%Conversation is unavailable%' then raise; end if;
+  end;
+end
+$$;
+reset role;
+
+create extension if not exists dblink;
+select dblink_connect(
+  'edit_race',
+  format('host=127.0.0.1 port=%s dbname=%s user=postgres', inet_server_port(), current_database())
+);
+select dblink_exec('edit_race', 'begin');
+select *
+from dblink(
+  'edit_race',
+  $lock$select id from public.messages where id = '30000000-0000-4000-8000-000000000012' for update$lock$
+) as locked(id uuid);
+
+update public.profile_matches
+set status = 'active', ended_at = null
+where id = '10000000-0000-4000-8000-000000000005';
+
+select set_config('lock_timeout', '400ms', false);
+select set_config('request.jwt.claim.sub', '12121212-1212-4212-8212-121212121212', false);
+set role authenticated;
+do $$
+begin
+  begin
+    perform public.joyheart_edit_message('30000000-0000-4000-8000-000000000012', 'Concurrent edit');
+    raise exception 'A concurrent edit bypassed the message lock';
+  exception when lock_not_available then
+    null;
+  end;
+end
+$$;
+reset role;
+select set_config('lock_timeout', '0', false);
+select dblink_exec('edit_race', 'rollback');
+select dblink_disconnect('edit_race');
+
+do $$
+begin
+  if exists (select 1 from private.joyheart_message_revisions where message_id = '30000000-0000-4000-8000-000000000012') then
+    raise exception 'A locked concurrent edit created a revision';
+  end if;
+  if (select body from public.messages where id = '30000000-0000-4000-8000-000000000012') <> 'Locked text' then
+    raise exception 'A locked concurrent edit changed the message';
+  end if;
+end
+$$;
+
+update public.messages
+set deleted_at = pg_catalog.now(), body = 'SECRET_DELETED_BODY'
+where id = '30000000-0000-4000-8000-000000000002';
+
+select set_config('request.jwt.claim.sub', '77777777-7777-4777-8777-777777777777', false);
+set role authenticated;
+do $$
+declare
+  v_open jsonb;
+begin
+  v_open := public.joyheart_open_member_report('40000000-0000-4000-8000-000000000001');
+  if v_open::text like '%SECRET_DELETED_BODY%' or v_open::text like '%Original from B%' then
+    raise exception 'Report context exposed protected message text';
+  end if;
+  begin
+    perform private.joyheart_edit_message('30000000-0000-4000-8000-000000000010', 'private call');
+    raise exception 'A staff member called the private edit function';
+  exception when insufficient_privilege then
+    null;
+  end;
+  begin
+    perform private.joyheart_report_message_revisions('40000000-0000-4000-8000-000000000001');
+    raise exception 'A moderator called the private revision function';
+  exception when insufficient_privilege then
+    null;
+  end;
+  begin
+    update private.joyheart_report_review_audit set action = 'open_report';
+    raise exception 'Staff changed an audit record';
+  exception when insufficient_privilege then
+    null;
+  end;
+end
+$$;
+reset role;
+
+select set_config('request.jwt.claim.sub', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', false);
+set role authenticated;
+do $$
+begin
+  begin
+    perform * from public.joyheart_list_member_reports();
+    raise exception 'Banned staff listed reports';
+  exception when insufficient_privilege then
+    if sqlerrm not like '%JOYHEART_STAFF_REQUIRED%' then raise; end if;
+  end;
+end
+$$;
+select set_config('request.jwt.claim.sub', 'dddddddd-dddd-4ddd-8ddd-dddddddddddd', false);
+do $$
+begin
+  begin
+    perform public.joyheart_open_member_report('40000000-0000-4000-8000-000000000001');
+    raise exception 'Removed staff opened a report';
+  exception when insufficient_privilege then
+    if sqlerrm not like '%JOYHEART_STAFF_REQUIRED%' then raise; end if;
+  end;
+end
+$$;
+reset role;
+
+set role anon;
+do $$
+begin
+  begin
+    perform private.joyheart_edit_message('30000000-0000-4000-8000-000000000010', 'anon private');
+    raise exception 'Anonymous user called the private edit function';
+  exception when insufficient_privilege then
+    null;
+  end;
+  begin
+    perform private.joyheart_list_member_reports(null, null, 50);
+    raise exception 'Anonymous user called the private report list';
+  exception when insufficient_privilege then
+    null;
+  end;
+end
+$$;
+reset role;
+
+do $$
+begin
+  begin
+    update private.joyheart_report_review_audit set action = 'open_report';
+    raise exception 'Audit record was updated';
+  exception when insufficient_privilege then
+    if sqlerrm not like '%JOYHEART_REPORT_AUDIT_IMMUTABLE%' then raise; end if;
+  end;
+  begin
+    delete from private.joyheart_report_review_audit;
+    raise exception 'Audit record was deleted';
+  exception when insufficient_privilege then
+    if sqlerrm not like '%JOYHEART_REPORT_AUDIT_IMMUTABLE%' then raise; end if;
+  end;
+end
+$$;
+
+-- Two-session block versus edit. A third session holds the match row so the
+-- function that acquires the pair lock first is forced to wait before commit.
+insert into auth.users (id, email, email_confirmed_at) values
+  ('14141414-1414-4414-8414-141414141414', 'member.i@example.com', now()),
+  ('15151515-1515-4515-8515-151515151515', 'member.j@example.com', now()),
+  ('16161616-1616-4616-8616-161616161616', 'member.k@example.com', now()),
+  ('17171717-1717-4717-8717-171717171717', 'member.l@example.com', now())
+on conflict (id) do nothing;
+
+insert into public.profile_matches (id, member_low, member_high, status) values
+  ('10000000-0000-4000-8000-000000000006', '14141414-1414-4414-8414-141414141414', '15151515-1515-4515-8515-151515151515', 'active'),
+  ('10000000-0000-4000-8000-000000000007', '16161616-1616-4616-8616-161616161616', '17171717-1717-4717-8717-171717171717', 'active')
+on conflict (id) do nothing;
+
+insert into public.conversations (id, match_id) values
+  ('20000000-0000-4000-8000-000000000006', '10000000-0000-4000-8000-000000000006'),
+  ('20000000-0000-4000-8000-000000000007', '10000000-0000-4000-8000-000000000007')
+on conflict (id) do nothing;
+
+insert into public.messages (id, conversation_id, sender_id, body, created_at) values
+  ('30000000-0000-4000-8000-000000000020', '20000000-0000-4000-8000-000000000006', '14141414-1414-4414-8414-141414141414', 'Before block race', now()),
+  ('30000000-0000-4000-8000-000000000021', '20000000-0000-4000-8000-000000000007', '16161616-1616-4616-8616-161616161616', 'Before edit waits', now())
+on conflict (id) do nothing;
+
+create extension if not exists dblink;
+
+create temporary table joyheart_deadlock_snapshot as
+select deadlocks as before_count
+from pg_stat_database
+where datname = current_database();
+
+select dblink_connect('hold_edit_first', format('host=127.0.0.1 port=%s dbname=%s user=postgres', inet_server_port(), current_database()));
+select dblink_connect('run_edit_first', format('host=127.0.0.1 port=%s dbname=%s user=postgres', inet_server_port(), current_database()));
+select dblink_connect('run_block_second', format('host=127.0.0.1 port=%s dbname=%s user=postgres', inet_server_port(), current_database()));
+select dblink_exec('hold_edit_first', 'begin');
+select *
+from dblink(
+  'hold_edit_first',
+  $hold$select id from public.profile_matches where id = '10000000-0000-4000-8000-000000000006' for update$hold$
+) as held(id uuid);
+
+select dblink_send_query(
+  'run_edit_first',
+  $edit$
+    /* EDIT_PAIR_LOCK_FIRST */
+    with auth as (
+      select set_config('request.jwt.claim.sub', '14141414-1414-4414-8414-141414141414', false) as jwt
+    )
+    select public.joyheart_edit_message('30000000-0000-4000-8000-000000000020', 'Edited before the block')::text
+    from auth
+  $edit$
+);
+
+do $$
+declare
+  i integer := 0;
+  v_ready boolean;
+begin
+  loop
+    select exists (
+      select 1
+      from pg_stat_activity activity
+      join pg_locks held on held.pid = activity.pid
+      where activity.query like '%EDIT_PAIR_LOCK_FIRST%'
+        and activity.state = 'active'
+        and activity.pid <> pg_catalog.pg_backend_pid()
+        and activity.wait_event_type = 'Lock'
+        and held.locktype = 'advisory'
+        and held.granted
+        and held.mode = 'ExclusiveLock'
+    ) into v_ready;
+    exit when v_ready;
+    i := i + 1;
+    if i > 200 then
+      raise exception 'Edit did not obtain the pair lock before the block';
+    end if;
+    perform pg_catalog.pg_sleep(0.05);
+  end loop;
+end
+$$;
+
+select dblink_send_query(
+  'run_block_second',
+  $block$
+    /* BLOCK_AFTER_EDIT_LOCK */
+    with auth as (
+      select set_config('request.jwt.claim.sub', '15151515-1515-4515-8515-151515151515', false) as jwt
+    )
+    select public.joyheart_block_member('14141414-1414-4414-8414-141414141414')::text
+    from auth
+  $block$
+);
+
+do $$
+declare
+  v_edit_pid integer;
+  v_block_pid integer;
+  i integer := 0;
+  v_blocked boolean;
+begin
+  loop
+    select activity.pid into v_edit_pid
+    from pg_stat_activity activity
+    where activity.query like '%EDIT_PAIR_LOCK_FIRST%'
+      and activity.state = 'active'
+      and activity.pid <> pg_catalog.pg_backend_pid();
+    select activity.pid into v_block_pid
+    from pg_stat_activity activity
+    where activity.query like '%BLOCK_AFTER_EDIT_LOCK%'
+      and activity.state = 'active'
+      and activity.pid <> pg_catalog.pg_backend_pid()
+      and activity.wait_event = 'advisory';
+    select v_edit_pid is not null
+       and v_block_pid is not null
+       and pg_catalog.pg_blocking_pids(v_block_pid) @> array[v_edit_pid]
+       and exists (
+         select 1
+         from pg_locks held
+         join pg_locks waiting
+           on waiting.locktype = 'advisory'
+          and waiting.classid = held.classid
+          and waiting.objid = held.objid
+          and waiting.objsubid = held.objsubid
+          and held.granted
+          and not waiting.granted
+         where held.pid = v_edit_pid
+           and waiting.pid = v_block_pid
+       )
+      into v_blocked;
+    exit when v_blocked;
+    i := i + 1;
+    if i > 200 then
+      raise exception 'Block did not wait for the edit pair lock';
+    end if;
+    perform pg_catalog.pg_sleep(0.05);
+  end loop;
+end
+$$;
+
+select dblink_exec('hold_edit_first', 'commit');
+select * from dblink_get_result('run_edit_first') as edit_result(result text);
+select * from dblink_get_result('run_block_second') as block_result(result text);
+select dblink_disconnect('hold_edit_first');
+select dblink_disconnect('run_edit_first');
+select dblink_disconnect('run_block_second');
+
+select set_config('request.jwt.claim.sub', '14141414-1414-4414-8414-141414141414', false);
+set role authenticated;
+do $$
+begin
+  begin
+    perform public.joyheart_edit_message('30000000-0000-4000-8000-000000000020', 'Edited after the block committed');
+    raise exception 'An edit was accepted after the block committed';
+  exception when insufficient_privilege then
+    if sqlerrm not like '%Conversation is unavailable%' then raise; end if;
+  end;
+end
+$$;
+reset role;
+
+do $$
+begin
+  if (select status from public.profile_matches where id = '10000000-0000-4000-8000-000000000006') <> 'blocked' then
+    raise exception 'Edit-first race did not end the match as blocked';
+  end if;
+  if not exists (
+    select 1 from public.profile_blocks
+    where blocker_id = '15151515-1515-4515-8515-151515151515'
+      and blocked_id = '14141414-1414-4414-8414-141414141414'
+  ) then
+    raise exception 'Edit-first race did not keep the block row';
+  end if;
+  if (select body from public.messages where id = '30000000-0000-4000-8000-000000000020') <> 'Edited before the block' then
+    raise exception 'The edit that held the pair lock did not commit';
+  end if;
+  if (select count(*) from private.joyheart_message_revisions where message_id = '30000000-0000-4000-8000-000000000020') <> 1
+     or (select previous_body from private.joyheart_message_revisions where message_id = '30000000-0000-4000-8000-000000000020') <> 'Before block race' then
+    raise exception 'Edit-first race recorded an unauthorized revision';
+  end if;
+end
+$$;
+
+select dblink_connect('hold_block_first', format('host=127.0.0.1 port=%s dbname=%s user=postgres', inet_server_port(), current_database()));
+select dblink_connect('run_block_first', format('host=127.0.0.1 port=%s dbname=%s user=postgres', inet_server_port(), current_database()));
+select dblink_connect('run_edit_second', format('host=127.0.0.1 port=%s dbname=%s user=postgres', inet_server_port(), current_database()));
+select dblink_exec('hold_block_first', 'begin');
+select *
+from dblink(
+  'hold_block_first',
+  $hold$select id from public.profile_matches where id = '10000000-0000-4000-8000-000000000007' for update$hold$
+) as held(id uuid);
+
+select dblink_send_query(
+  'run_block_first',
+  $block$
+    /* BLOCK_PAIR_LOCK_FIRST */
+    with auth as (
+      select set_config('request.jwt.claim.sub', '17171717-1717-4717-8717-171717171717', false) as jwt
+    )
+    select public.joyheart_block_member('16161616-1616-4616-8616-161616161616')::text
+    from auth
+  $block$
+);
+
+do $$
+declare
+  i integer := 0;
+  v_ready boolean;
+begin
+  loop
+    select exists (
+      select 1
+      from pg_stat_activity activity
+      join pg_locks held on held.pid = activity.pid
+      where activity.query like '%BLOCK_PAIR_LOCK_FIRST%'
+        and activity.state = 'active'
+        and activity.pid <> pg_catalog.pg_backend_pid()
+        and activity.wait_event_type = 'Lock'
+        and held.locktype = 'advisory'
+        and held.granted
+        and held.mode = 'ExclusiveLock'
+    ) into v_ready;
+    exit when v_ready;
+    i := i + 1;
+    if i > 200 then
+      raise exception 'Block did not obtain the pair lock before the edit';
+    end if;
+    perform pg_catalog.pg_sleep(0.05);
+  end loop;
+end
+$$;
+
+select dblink_send_query(
+  'run_edit_second',
+  $edit$
+    /* EDIT_WAITS_FOR_BLOCK */
+    with auth as (
+      select set_config('request.jwt.claim.sub', '16161616-1616-4616-8616-161616161616', false) as jwt
+    )
+    select public.joyheart_edit_message('30000000-0000-4000-8000-000000000021', 'Edited after the other block')::text
+    from auth
+  $edit$
+);
+
+do $$
+declare
+  v_block_pid integer;
+  v_edit_pid integer;
+  i integer := 0;
+  v_blocked boolean;
+begin
+  loop
+    select activity.pid into v_block_pid
+    from pg_stat_activity activity
+    where activity.query like '%BLOCK_PAIR_LOCK_FIRST%'
+      and activity.state = 'active'
+      and activity.pid <> pg_catalog.pg_backend_pid();
+    select activity.pid into v_edit_pid
+    from pg_stat_activity activity
+    where activity.query like '%EDIT_WAITS_FOR_BLOCK%'
+      and activity.state = 'active'
+      and activity.pid <> pg_catalog.pg_backend_pid()
+      and activity.wait_event = 'advisory';
+    select v_block_pid is not null
+       and v_edit_pid is not null
+       and pg_catalog.pg_blocking_pids(v_edit_pid) @> array[v_block_pid]
+       and exists (
+         select 1
+         from pg_locks held
+         join pg_locks waiting
+           on waiting.locktype = 'advisory'
+          and waiting.classid = held.classid
+          and waiting.objid = held.objid
+          and waiting.objsubid = held.objsubid
+          and held.granted
+          and not waiting.granted
+         where held.pid = v_block_pid
+           and waiting.pid = v_edit_pid
+       )
+      into v_blocked;
+    exit when v_blocked;
+    i := i + 1;
+    if i > 200 then
+      raise exception 'Edit did not wait for the block pair lock';
+    end if;
+    perform pg_catalog.pg_sleep(0.05);
+  end loop;
+end
+$$;
+
+do $$
+begin
+  if exists (
+    select 1 from private.joyheart_message_revisions
+    where message_id = '30000000-0000-4000-8000-000000000021'
+  ) then
+    raise exception 'The waiting edit wrote a revision before the block committed';
+  end if;
+end
+$$;
+
+select dblink_exec('hold_block_first', 'commit');
+select * from dblink_get_result('run_block_first') as block_result(result text);
+
+do $$
+begin
+  if exists (select 1 from dblink_get_result('run_edit_second') as edit_result(result text)) then
+    raise exception 'The edit completed after the block obtained the pair lock';
+  end if;
+exception when others then
+  if sqlerrm like '%deadlock%' then
+    raise exception 'Block-first race deadlocked';
+  end if;
+  if sqlerrm not like '%Conversation is unavailable%'
+     and sqlerrm not like '%The edit completed after the block obtained the pair lock%' then
+    raise;
+  end if;
+  if sqlerrm like '%The edit completed after the block obtained the pair lock%' then
+    raise;
+  end if;
+end
+$$;
+
+select dblink_disconnect('hold_block_first');
+select dblink_disconnect('run_block_first');
+select dblink_disconnect('run_edit_second');
+
+do $$
+declare
+  v_before bigint;
+  v_after bigint;
+begin
+  if (select status from public.profile_matches where id = '10000000-0000-4000-8000-000000000007') <> 'blocked' then
+    raise exception 'Block-first race did not end the match as blocked';
+  end if;
+  if not exists (
+    select 1 from public.profile_blocks
+    where blocker_id = '17171717-1717-4717-8717-171717171717'
+      and blocked_id = '16161616-1616-4616-8616-161616161616'
+  ) then
+    raise exception 'Block-first race did not keep the block row';
+  end if;
+  if (select body from public.messages where id = '30000000-0000-4000-8000-000000000021') <> 'Before edit waits' then
+    raise exception 'The rejected edit changed the message';
+  end if;
+  if exists (
+    select 1 from private.joyheart_message_revisions
+    where message_id = '30000000-0000-4000-8000-000000000021'
+  ) then
+    raise exception 'The rejected edit recorded a revision';
+  end if;
+  select deadlocks into v_after from pg_stat_database where datname = current_database();
+  select before_count into v_before from joyheart_deadlock_snapshot;
+  if v_after > v_before then
+    raise exception 'Block versus edit deadlocked';
+  end if;
+end
+$$;
+
+
