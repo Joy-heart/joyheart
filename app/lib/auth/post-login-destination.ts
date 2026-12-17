@@ -12,8 +12,17 @@ export function safeSameOriginPath(value: string | null, origin: string): string
   }
 }
 
+function isMemberAccountPath(path: string, origin: string) {
+  const target = new URL(path, origin);
+  return target.pathname === "/account" || target.pathname === "/account/";
+}
+
 export function postLoginDestination(next: string | null, staffRole: string | null, origin: string): string {
   const explicit = safeSameOriginPath(next, origin);
-  if (explicit) return explicit;
-  return staffRole && LEADERSHIP_ROLES.has(staffRole) ? "/staff/dashboard" : "/account";
+  const leadership = Boolean(staffRole && LEADERSHIP_ROLES.has(staffRole));
+  if (leadership) {
+    if (explicit && !isMemberAccountPath(explicit, origin)) return explicit;
+    return "/staff/dashboard";
+  }
+  return explicit ?? "/account";
 }

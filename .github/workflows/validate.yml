@@ -45,6 +45,9 @@ jobs:
       - name: Test photo MIME aliases
         run: npm run test:photo-mime
 
+      - name: Install the browser used for staff layout checks
+        run: npx playwright-core install --with-deps chromium
+
       - name: Test staff login destination and responsive staff layout
         run: npm run test:staff-dashboard
 
