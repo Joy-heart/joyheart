@@ -31,6 +31,8 @@ $$;
 
 grant usage on schema auth to authenticated, anon;
 grant execute on function auth.uid() to authenticated, anon;
+revoke all on schema private from public, anon;
+grant usage on schema private to authenticated;
 
 create table if not exists public.profile_blocks (
   id uuid primary key default gen_random_uuid(),
@@ -99,8 +101,31 @@ create table if not exists private.joyheart_message_evidence (
 
 revoke all on table private.joyheart_message_evidence from public, anon, authenticated;
 
-alter table public.messages enable row level security;
+alter table public.profile_matches enable row level security;
+alter table public.profile_blocks enable row level security;
 alter table public.conversations enable row level security;
+alter table public.messages enable row level security;
+
+drop policy if exists "match participants read matches" on public.profile_matches;
+create policy "match participants read matches"
+on public.profile_matches for select to authenticated
+using ((select auth.uid()) in (member_low, member_high));
+
+drop policy if exists "members read own blocks" on public.profile_blocks;
+create policy "members read own blocks"
+on public.profile_blocks for select to authenticated
+using (blocker_id = (select auth.uid()));
+
+drop policy if exists "conversation participants read conversations" on public.conversations;
+create policy "conversation participants read conversations"
+on public.conversations for select to authenticated
+using (exists (
+  select 1 from public.profile_matches m
+  where m.id = conversations.match_id
+    and m.status = 'active'
+    and (select auth.uid()) in (m.member_low, m.member_high)
+));
+
 drop policy if exists "conversation participants read messages" on public.messages;
 create policy "conversation participants read messages"
   on public.messages for select to authenticated
@@ -121,8 +146,8 @@ create policy "conversation participants read messages"
       )
   ));
 
-revoke all on public.messages, public.conversations, public.member_reports from anon, authenticated;
-grant select on public.messages, public.conversations to authenticated;
+revoke all on public.profile_blocks, public.profile_matches, public.conversations, public.messages, public.member_reports from anon, authenticated;
+grant select on public.profile_blocks, public.profile_matches, public.conversations, public.messages to authenticated;
 
 create or replace function private.joyheart_account_can_hold_staff(p_user uuid)
 returns boolean
