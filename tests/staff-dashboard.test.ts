@@ -7,9 +7,11 @@ import {
   staffConsoleNavigation,
   staffDashboardMetrics,
 } from "../app/lib/staff/staff-dashboard.ts";
+import { resolveJoyheartTheme } from "../app/lib/staff/staff-theme.ts";
 
 const page = readFileSync(new URL("../app/staff/dashboard/page.tsx", import.meta.url), "utf8");
 const view = readFileSync(new URL("../app/components/staff/StaffDashboard.tsx", import.meta.url), "utf8");
+const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
 
 test("admin navigation and metrics omit staff management", () => {
   assert.deepEqual(staffConsoleNavigation("admin").map((item) => item.href), ["/staff/dashboard", "/staff/photos"]);
@@ -78,6 +80,20 @@ test("staff activity is limited to recorded audit rows", () => {
     new_role: null,
     created_at: "not-a-date",
   }), /removed an account from staff/);
+});
+
+test("the private dashboard is not indexable and follows the site theme", () => {
+  assert.match(page, /index: false/);
+  assert.match(page, /follow: false/);
+  assert.equal(resolveJoyheartTheme(null, true), "light");
+  assert.equal(resolveJoyheartTheme("light", true), "light");
+  assert.equal(resolveJoyheartTheme("dark", false), "dark");
+  assert.equal(resolveJoyheartTheme("system", true), "dark");
+  assert.equal(resolveJoyheartTheme("system", false), "light");
+  const staffCss = css.slice(css.indexOf("body:has(.staff-console)"), css.indexOf("/* Member matching"));
+  assert.match(staffCss, /html\[data-theme="dark"\] \.staff-console/);
+  assert.doesNotMatch(staffCss, /prefers-color-scheme/);
+  assert.match(view, /StaffTheme/);
 });
 
 test("the dashboard still authorizes on the server and only a super admin reads staff records", () => {

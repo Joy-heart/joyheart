@@ -1572,47 +1572,45 @@ body:has(.staff-console) .site-footer { display: none; }
   .staff-console-kicker { font-size: .95rem; }
 }
 
-@media (prefers-color-scheme: dark) {
-  body:has(.staff-console) { background: #1a1418; }
-  .staff-console {
-    color-scheme: dark;
-    color: #fff8f4;
-    background:
-      radial-gradient(circle at 100% 0%, rgba(141, 48, 84, .48), transparent 32%),
-      linear-gradient(180deg, #241c22 0%, #1a1418 100%);
-  }
-  .staff-console-header,
-  .staff-console-sidebar,
-  .staff-console-drawer nav,
-  .staff-console-card,
-  .staff-console-panel {
-    background: #2a2329;
-    border-color: rgba(229, 189, 131, .28);
-    color: #fff8f4;
-  }
-  .staff-console-header { border-bottom-color: rgba(229, 189, 131, .22); }
-  .staff-console-brand,
-  .staff-console-kicker,
-  .staff-console-account p,
-  .staff-console-welcome h1,
-  .staff-console-sidebar a[aria-current="page"],
-  .staff-console-drawer a[aria-current="page"],
-  .staff-console-card span,
-  .staff-console-panel h2,
-  .staff-console-panel a strong { color: #f3c6d1; }
-  .staff-console-welcome p,
-  .staff-console-welcome strong,
-  .staff-console-card small,
-  .staff-console-panel p,
-  .staff-console-panel time,
-  .staff-console-sidebar a,
-  .staff-console-drawer a { color: #efe4e8; }
-  .staff-console-card strong { color: #fff8f4; }
-  .staff-console-drawer summary { color: #f3c6d1; background: #342b31; border-color: rgba(229, 189, 131, .28); }
-  .staff-console-signout { background: #8d3054; }
-  .staff-console-sidebar a[aria-current="page"],
-  .staff-console-drawer a[aria-current="page"] { background: rgba(141, 48, 84, .45); }
+html[data-theme="dark"] body:has(.staff-console) { background: #1a1418; }
+html[data-theme="dark"] .staff-console {
+  color-scheme: dark;
+  color: #fff8f4;
+  background:
+    radial-gradient(circle at 100% 0%, rgba(141, 48, 84, .48), transparent 32%),
+    linear-gradient(180deg, #241c22 0%, #1a1418 100%);
 }
+html[data-theme="dark"] .staff-console-header,
+html[data-theme="dark"] .staff-console-sidebar,
+html[data-theme="dark"] .staff-console-drawer nav,
+html[data-theme="dark"] .staff-console-card,
+html[data-theme="dark"] .staff-console-panel {
+  background: #2a2329;
+  border-color: rgba(229, 189, 131, .28);
+  color: #fff8f4;
+}
+html[data-theme="dark"] .staff-console-header { border-bottom-color: rgba(229, 189, 131, .22); }
+html[data-theme="dark"] .staff-console-brand,
+html[data-theme="dark"] .staff-console-kicker,
+html[data-theme="dark"] .staff-console-account p,
+html[data-theme="dark"] .staff-console-welcome h1,
+html[data-theme="dark"] .staff-console-sidebar a[aria-current="page"],
+html[data-theme="dark"] .staff-console-drawer a[aria-current="page"],
+html[data-theme="dark"] .staff-console-card span,
+html[data-theme="dark"] .staff-console-panel h2,
+html[data-theme="dark"] .staff-console-panel a strong { color: #f3c6d1; }
+html[data-theme="dark"] .staff-console-welcome p,
+html[data-theme="dark"] .staff-console-welcome strong,
+html[data-theme="dark"] .staff-console-card small,
+html[data-theme="dark"] .staff-console-panel p,
+html[data-theme="dark"] .staff-console-panel time,
+html[data-theme="dark"] .staff-console-sidebar a,
+html[data-theme="dark"] .staff-console-drawer a { color: #efe4e8; }
+html[data-theme="dark"] .staff-console-card strong { color: #fff8f4; }
+html[data-theme="dark"] .staff-console-drawer summary { color: #f3c6d1; background: #342b31; border-color: rgba(229, 189, 131, .28); }
+html[data-theme="dark"] .staff-console-signout { background: #8d3054; }
+html[data-theme="dark"] .staff-console-sidebar a[aria-current="page"],
+html[data-theme="dark"] .staff-console-drawer a[aria-current="page"] { background: rgba(141, 48, 84, .45); }
 
 @media (max-width: 760px) {
   .staff-review-page { overflow-x: clip; }

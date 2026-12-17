@@ -6,7 +6,22 @@ import { staffActivityView, staffConsoleNavigation, staffDashboardMetrics, type 
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
-export const metadata = { title: "Staff dashboard" };
+export const metadata = {
+  title: "Staff dashboard",
+  robots: {
+    index: false,
+    follow: false,
+    noarchive: true,
+    nosnippet: true,
+    googleBot: {
+      index: false,
+      follow: false,
+      noimageindex: true,
+      noarchive: true,
+      nosnippet: true,
+    },
+  },
+};
 
 type StaffRow = { is_active?: unknown };
 

@@ -1,4 +1,5 @@
 import StaffSignOut from "@/app/components/staff/StaffSignOut";
+import StaffTheme from "@/app/components/staff/StaffTheme";
 import { roleLabel, type LeadershipRole } from "@/app/lib/staff/staff-access";
 import type { StaffActivityView, StaffConsoleLink, StaffMetric } from "@/app/lib/staff/staff-dashboard";
 
@@ -24,6 +25,7 @@ export default function StaffDashboard({
 }) {
   return (
     <div className="staff-console">
+      <StaffTheme />
       <header className="staff-console-header">
         <a className="staff-console-brand" href="/staff/dashboard">
           <img src="/joyheart-mark.svg" alt="" width="36" height="36" />

@@ -62,7 +62,8 @@ test("staff dashboard stays readable in light and dark at phone and desktop widt
         assert.ok(await page.locator("a[href='/staff/roles']").count() >= 2);
       }
       for (const scheme of ["light", "dark"] as const) {
-        await page.emulateMedia({ colorScheme: scheme });
+        await page.emulateMedia({ colorScheme: scheme === "dark" ? "light" : "dark" });
+        await page.evaluate((theme) => { document.documentElement.dataset.theme = theme; }, scheme);
         for (const width of [320, 360, 390, 430, 1280]) {
           await page.setViewportSize({ width, height: 900 });
           const result = await page.evaluate(() => {
@@ -109,6 +110,10 @@ test("staff dashboard stays readable in light and dark at phone and desktop widt
           }
         }
       }
+      await page.emulateMedia({ colorScheme: "dark" });
+      await page.evaluate(() => { delete document.documentElement.dataset.theme; });
+      const untouched = await page.evaluate(() => getComputedStyle(document.querySelector(".staff-console-card")).backgroundColor);
+      assert.equal(untouched, "rgba(255, 253, 251, 0.94)", `${role} stays light when the app has not selected a theme`);
     }
   } finally {
     await browser.close();
