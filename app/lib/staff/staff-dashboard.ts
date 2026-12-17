@@ -7,7 +7,7 @@ export type StaffConsoleLink = {
 };
 
 export type StaffMetric = {
-  id: "photos" | "staff" | "status";
+  id: "photos" | "publication" | "staff" | "status";
   title: string;
   value: string;
   detail: string;
@@ -46,6 +46,7 @@ export function staffConsoleNavigation(role: LeadershipRole, currentHref = "/sta
   const links: StaffConsoleLink[] = [
     { href: "/staff/dashboard", label: "Dashboard", current: false },
     { href: "/staff/photos", label: "Photo review", current: false },
+    { href: "/staff/profiles", label: "Profile publication", current: false },
     { href: "/staff/reports", label: "Member reports", current: false },
   ];
   if (role === "super_admin") {
@@ -67,9 +68,10 @@ export function staffReportNavigation(role: "moderator" | LeadershipRole): Staff
 export function staffDashboardMetrics(input: {
   role: LeadershipRole;
   pendingPhotos: { available: boolean; count: number | null };
+  pendingPublication: { available: boolean; count: number | null };
   staffDirectory: { available: boolean; active: number; inactive: number } | null;
 }): StaffMetric[] {
-  const metrics: StaffMetric[] = [photoMetric(input.pendingPhotos)];
+  const metrics: StaffMetric[] = [photoMetric(input.pendingPhotos), publicationMetric(input.pendingPublication)];
   if (input.role === "super_admin") metrics.push(staffMetric(input.staffDirectory));
   metrics.push(statusMetric(input));
   return metrics;
@@ -176,13 +178,39 @@ function staffMetric(directory: { available: boolean; active: number; inactive: 
   };
 }
 
+function publicationMetric(pending: { available: boolean; count: number | null }): StaffMetric {
+  if (!pending.available || pending.count === null) {
+    return {
+      id: "publication",
+      title: "Profiles awaiting publication",
+      value: "—",
+      detail: "The publication queue could not be loaded. Nothing was published.",
+      href: "/staff/profiles",
+    };
+  }
+  const count = pending.count;
+  return {
+    id: "publication",
+    title: "Profiles awaiting publication",
+    value: String(count),
+    detail: count === 0
+      ? "No other profiles are waiting for publication."
+      : count === 1
+        ? "One profile is waiting for an Admin or Super Admin."
+        : `${count} profiles are waiting for an Admin or Super Admin.`,
+    href: "/staff/profiles",
+  };
+}
+
 function statusMetric(input: {
   role: LeadershipRole;
   pendingPhotos: { available: boolean };
+  pendingPublication: { available: boolean };
   staffDirectory: { available: boolean } | null;
 }): StaffMetric {
   const checks = [
     `Photo review queue: ${input.pendingPhotos.available ? "available" : "unavailable"}.`,
+    `Profile publication queue: ${input.pendingPublication.available ? "available" : "unavailable"}.`,
   ];
   if (input.role === "super_admin") {
     checks.push(`Staff directory: ${input.staffDirectory?.available ? "available" : "unavailable"}.`);

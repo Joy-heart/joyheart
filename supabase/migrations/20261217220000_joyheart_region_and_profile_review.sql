@@ -83,9 +83,10 @@ begin
     raise exception 'Save your profile details first' using errcode = 'P0001';
   end if;
   -- Already published or already submitted: return the current status.
-  -- This function never writes published. Staff publication stays on
-  -- joyheart_guard_profile_write, which still rejects publication changes
-  -- made as the authenticated role.
+  -- This function never writes published. Staff publication is
+  -- joyheart_publish_member_profile, which still rejects members and
+  -- moderators. joyheart_guard_profile_write still rejects publication
+  -- changes made as the authenticated role.
   if v_status = 'published' or v_status = 'pending_review' then
     return v_status;
   end if;

@@ -50,6 +50,11 @@ export default async function StaffDashboardPage() {
     ? { available: false, count: null }
     : { available: true, count: pending.count };
 
+  const waiting = await supabase.rpc("joyheart_list_profiles_pending_publication");
+  const pendingPublication = waiting.error || !Array.isArray(waiting.data)
+    ? { available: false, count: null }
+    : { available: true, count: waiting.data.length };
+
   let staffDirectory: { available: boolean; active: number; inactive: number } | null = null;
   let audit: { available: boolean; entries: StaffAuditRow[] } | null = null;
   if (leadership === "super_admin") {
@@ -68,7 +73,7 @@ export default async function StaffDashboardPage() {
       email={user?.email ?? ""}
       role={leadership}
       navigation={staffConsoleNavigation(leadership)}
-      metrics={staffDashboardMetrics({ role: leadership, pendingPhotos, staffDirectory })}
+      metrics={staffDashboardMetrics({ role: leadership, pendingPhotos, pendingPublication, staffDirectory })}
       tools={staffDashboardTools(leadership)}
       activity={staffActivityView(leadership, audit)}
     />
