@@ -940,3 +940,363 @@ begin
 end
 $$;
 
+-- Two-session block versus edit. A third session holds the match row so the
+-- function that acquires the pair lock first is forced to wait before commit.
+insert into auth.users (id, email, email_confirmed_at) values
+  ('14141414-1414-4414-8414-141414141414', 'member.i@example.com', now()),
+  ('15151515-1515-4515-8515-151515151515', 'member.j@example.com', now()),
+  ('16161616-1616-4616-8616-161616161616', 'member.k@example.com', now()),
+  ('17171717-1717-4717-8717-171717171717', 'member.l@example.com', now())
+on conflict (id) do nothing;
+
+insert into public.profile_matches (id, member_low, member_high, status) values
+  ('10000000-0000-4000-8000-000000000006', '14141414-1414-4414-8414-141414141414', '15151515-1515-4515-8515-151515151515', 'active'),
+  ('10000000-0000-4000-8000-000000000007', '16161616-1616-4616-8616-161616161616', '17171717-1717-4717-8717-171717171717', 'active')
+on conflict (id) do nothing;
+
+insert into public.conversations (id, match_id) values
+  ('20000000-0000-4000-8000-000000000006', '10000000-0000-4000-8000-000000000006'),
+  ('20000000-0000-4000-8000-000000000007', '10000000-0000-4000-8000-000000000007')
+on conflict (id) do nothing;
+
+insert into public.messages (id, conversation_id, sender_id, body, created_at) values
+  ('30000000-0000-4000-8000-000000000020', '20000000-0000-4000-8000-000000000006', '14141414-1414-4414-8414-141414141414', 'Before block race', now()),
+  ('30000000-0000-4000-8000-000000000021', '20000000-0000-4000-8000-000000000007', '16161616-1616-4616-8616-161616161616', 'Before edit waits', now())
+on conflict (id) do nothing;
+
+create extension if not exists dblink;
+
+create temporary table joyheart_deadlock_snapshot as
+select deadlocks as before_count
+from pg_stat_database
+where datname = current_database();
+
+select dblink_connect('hold_edit_first', format('host=127.0.0.1 port=%s dbname=%s user=postgres', inet_server_port(), current_database()));
+select dblink_connect('run_edit_first', format('host=127.0.0.1 port=%s dbname=%s user=postgres', inet_server_port(), current_database()));
+select dblink_connect('run_block_second', format('host=127.0.0.1 port=%s dbname=%s user=postgres', inet_server_port(), current_database()));
+select dblink_exec('hold_edit_first', 'begin');
+select *
+from dblink(
+  'hold_edit_first',
+  $hold$select id from public.profile_matches where id = '10000000-0000-4000-8000-000000000006' for update$hold$
+) as held(id uuid);
+
+select dblink_send_query(
+  'run_edit_first',
+  $edit$
+    /* EDIT_PAIR_LOCK_FIRST */
+    with auth as (
+      select set_config('request.jwt.claim.sub', '14141414-1414-4414-8414-141414141414', false) as jwt
+    )
+    select public.joyheart_edit_message('30000000-0000-4000-8000-000000000020', 'Edited before the block')::text
+    from auth
+  $edit$
+);
+
+do $$
+declare
+  i integer := 0;
+  v_ready boolean;
+begin
+  loop
+    select exists (
+      select 1
+      from pg_stat_activity activity
+      join pg_locks held on held.pid = activity.pid
+      where activity.query like '%EDIT_PAIR_LOCK_FIRST%'
+        and activity.state = 'active'
+        and activity.pid <> pg_catalog.pg_backend_pid()
+        and activity.wait_event_type = 'Lock'
+        and held.locktype = 'advisory'
+        and held.granted
+        and held.mode = 'ExclusiveLock'
+    ) into v_ready;
+    exit when v_ready;
+    i := i + 1;
+    if i > 200 then
+      raise exception 'Edit did not obtain the pair lock before the block';
+    end if;
+    perform pg_catalog.pg_sleep(0.05);
+  end loop;
+end
+$$;
+
+select dblink_send_query(
+  'run_block_second',
+  $block$
+    /* BLOCK_AFTER_EDIT_LOCK */
+    with auth as (
+      select set_config('request.jwt.claim.sub', '15151515-1515-4515-8515-151515151515', false) as jwt
+    )
+    select public.joyheart_block_member('14141414-1414-4414-8414-141414141414')::text
+    from auth
+  $block$
+);
+
+do $$
+declare
+  v_edit_pid integer;
+  v_block_pid integer;
+  i integer := 0;
+  v_blocked boolean;
+begin
+  loop
+    select activity.pid into v_edit_pid
+    from pg_stat_activity activity
+    where activity.query like '%EDIT_PAIR_LOCK_FIRST%'
+      and activity.state = 'active'
+      and activity.pid <> pg_catalog.pg_backend_pid();
+    select activity.pid into v_block_pid
+    from pg_stat_activity activity
+    where activity.query like '%BLOCK_AFTER_EDIT_LOCK%'
+      and activity.state = 'active'
+      and activity.pid <> pg_catalog.pg_backend_pid()
+      and activity.wait_event = 'advisory';
+    select v_edit_pid is not null
+       and v_block_pid is not null
+       and pg_catalog.pg_blocking_pids(v_block_pid) @> array[v_edit_pid]
+       and exists (
+         select 1
+         from pg_locks held
+         join pg_locks waiting
+           on waiting.locktype = 'advisory'
+          and waiting.classid = held.classid
+          and waiting.objid = held.objid
+          and waiting.objsubid = held.objsubid
+          and held.granted
+          and not waiting.granted
+         where held.pid = v_edit_pid
+           and waiting.pid = v_block_pid
+       )
+      into v_blocked;
+    exit when v_blocked;
+    i := i + 1;
+    if i > 200 then
+      raise exception 'Block did not wait for the edit pair lock';
+    end if;
+    perform pg_catalog.pg_sleep(0.05);
+  end loop;
+end
+$$;
+
+select dblink_exec('hold_edit_first', 'commit');
+select * from dblink_get_result('run_edit_first') as edit_result(result text);
+select * from dblink_get_result('run_block_second') as block_result(result text);
+select dblink_disconnect('hold_edit_first');
+select dblink_disconnect('run_edit_first');
+select dblink_disconnect('run_block_second');
+
+select set_config('request.jwt.claim.sub', '14141414-1414-4414-8414-141414141414', false);
+set role authenticated;
+do $$
+begin
+  begin
+    perform public.joyheart_edit_message('30000000-0000-4000-8000-000000000020', 'Edited after the block committed');
+    raise exception 'An edit was accepted after the block committed';
+  exception when insufficient_privilege then
+    if sqlerrm not like '%Conversation is unavailable%' then raise; end if;
+  end;
+end
+$$;
+reset role;
+
+do $$
+begin
+  if (select status from public.profile_matches where id = '10000000-0000-4000-8000-000000000006') <> 'blocked' then
+    raise exception 'Edit-first race did not end the match as blocked';
+  end if;
+  if not exists (
+    select 1 from public.profile_blocks
+    where blocker_id = '15151515-1515-4515-8515-151515151515'
+      and blocked_id = '14141414-1414-4414-8414-141414141414'
+  ) then
+    raise exception 'Edit-first race did not keep the block row';
+  end if;
+  if (select body from public.messages where id = '30000000-0000-4000-8000-000000000020') <> 'Edited before the block' then
+    raise exception 'The edit that held the pair lock did not commit';
+  end if;
+  if (select count(*) from private.joyheart_message_revisions where message_id = '30000000-0000-4000-8000-000000000020') <> 1
+     or (select previous_body from private.joyheart_message_revisions where message_id = '30000000-0000-4000-8000-000000000020') <> 'Before block race' then
+    raise exception 'Edit-first race recorded an unauthorized revision';
+  end if;
+end
+$$;
+
+select dblink_connect('hold_block_first', format('host=127.0.0.1 port=%s dbname=%s user=postgres', inet_server_port(), current_database()));
+select dblink_connect('run_block_first', format('host=127.0.0.1 port=%s dbname=%s user=postgres', inet_server_port(), current_database()));
+select dblink_connect('run_edit_second', format('host=127.0.0.1 port=%s dbname=%s user=postgres', inet_server_port(), current_database()));
+select dblink_exec('hold_block_first', 'begin');
+select *
+from dblink(
+  'hold_block_first',
+  $hold$select id from public.profile_matches where id = '10000000-0000-4000-8000-000000000007' for update$hold$
+) as held(id uuid);
+
+select dblink_send_query(
+  'run_block_first',
+  $block$
+    /* BLOCK_PAIR_LOCK_FIRST */
+    with auth as (
+      select set_config('request.jwt.claim.sub', '17171717-1717-4717-8717-171717171717', false) as jwt
+    )
+    select public.joyheart_block_member('16161616-1616-4616-8616-161616161616')::text
+    from auth
+  $block$
+);
+
+do $$
+declare
+  i integer := 0;
+  v_ready boolean;
+begin
+  loop
+    select exists (
+      select 1
+      from pg_stat_activity activity
+      join pg_locks held on held.pid = activity.pid
+      where activity.query like '%BLOCK_PAIR_LOCK_FIRST%'
+        and activity.state = 'active'
+        and activity.pid <> pg_catalog.pg_backend_pid()
+        and activity.wait_event_type = 'Lock'
+        and held.locktype = 'advisory'
+        and held.granted
+        and held.mode = 'ExclusiveLock'
+    ) into v_ready;
+    exit when v_ready;
+    i := i + 1;
+    if i > 200 then
+      raise exception 'Block did not obtain the pair lock before the edit';
+    end if;
+    perform pg_catalog.pg_sleep(0.05);
+  end loop;
+end
+$$;
+
+select dblink_send_query(
+  'run_edit_second',
+  $edit$
+    /* EDIT_WAITS_FOR_BLOCK */
+    with auth as (
+      select set_config('request.jwt.claim.sub', '16161616-1616-4616-8616-161616161616', false) as jwt
+    )
+    select public.joyheart_edit_message('30000000-0000-4000-8000-000000000021', 'Edited after the other block')::text
+    from auth
+  $edit$
+);
+
+do $$
+declare
+  v_block_pid integer;
+  v_edit_pid integer;
+  i integer := 0;
+  v_blocked boolean;
+begin
+  loop
+    select activity.pid into v_block_pid
+    from pg_stat_activity activity
+    where activity.query like '%BLOCK_PAIR_LOCK_FIRST%'
+      and activity.state = 'active'
+      and activity.pid <> pg_catalog.pg_backend_pid();
+    select activity.pid into v_edit_pid
+    from pg_stat_activity activity
+    where activity.query like '%EDIT_WAITS_FOR_BLOCK%'
+      and activity.state = 'active'
+      and activity.pid <> pg_catalog.pg_backend_pid()
+      and activity.wait_event = 'advisory';
+    select v_block_pid is not null
+       and v_edit_pid is not null
+       and pg_catalog.pg_blocking_pids(v_edit_pid) @> array[v_block_pid]
+       and exists (
+         select 1
+         from pg_locks held
+         join pg_locks waiting
+           on waiting.locktype = 'advisory'
+          and waiting.classid = held.classid
+          and waiting.objid = held.objid
+          and waiting.objsubid = held.objsubid
+          and held.granted
+          and not waiting.granted
+         where held.pid = v_block_pid
+           and waiting.pid = v_edit_pid
+       )
+      into v_blocked;
+    exit when v_blocked;
+    i := i + 1;
+    if i > 200 then
+      raise exception 'Edit did not wait for the block pair lock';
+    end if;
+    perform pg_catalog.pg_sleep(0.05);
+  end loop;
+end
+$$;
+
+do $$
+begin
+  if exists (
+    select 1 from private.joyheart_message_revisions
+    where message_id = '30000000-0000-4000-8000-000000000021'
+  ) then
+    raise exception 'The waiting edit wrote a revision before the block committed';
+  end if;
+end
+$$;
+
+select dblink_exec('hold_block_first', 'commit');
+select * from dblink_get_result('run_block_first') as block_result(result text);
+
+do $$
+begin
+  if exists (select 1 from dblink_get_result('run_edit_second') as edit_result(result text)) then
+    raise exception 'The edit completed after the block obtained the pair lock';
+  end if;
+exception when others then
+  if sqlerrm like '%deadlock%' then
+    raise exception 'Block-first race deadlocked';
+  end if;
+  if sqlerrm not like '%Conversation is unavailable%'
+     and sqlerrm not like '%The edit completed after the block obtained the pair lock%' then
+    raise;
+  end if;
+  if sqlerrm like '%The edit completed after the block obtained the pair lock%' then
+    raise;
+  end if;
+end
+$$;
+
+select dblink_disconnect('hold_block_first');
+select dblink_disconnect('run_block_first');
+select dblink_disconnect('run_edit_second');
+
+do $$
+declare
+  v_before bigint;
+  v_after bigint;
+begin
+  if (select status from public.profile_matches where id = '10000000-0000-4000-8000-000000000007') <> 'blocked' then
+    raise exception 'Block-first race did not end the match as blocked';
+  end if;
+  if not exists (
+    select 1 from public.profile_blocks
+    where blocker_id = '17171717-1717-4717-8717-171717171717'
+      and blocked_id = '16161616-1616-4616-8616-161616161616'
+  ) then
+    raise exception 'Block-first race did not keep the block row';
+  end if;
+  if (select body from public.messages where id = '30000000-0000-4000-8000-000000000021') <> 'Before edit waits' then
+    raise exception 'The rejected edit changed the message';
+  end if;
+  if exists (
+    select 1 from private.joyheart_message_revisions
+    where message_id = '30000000-0000-4000-8000-000000000021'
+  ) then
+    raise exception 'The rejected edit recorded a revision';
+  end if;
+  select deadlocks into v_after from pg_stat_database where datname = current_database();
+  select before_count into v_before from joyheart_deadlock_snapshot;
+  if v_after > v_before then
+    raise exception 'Block versus edit deadlocked';
+  end if;
+end
+$$;
+
+
