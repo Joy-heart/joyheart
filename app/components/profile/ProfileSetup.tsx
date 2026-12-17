@@ -1,8 +1,9 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/app/lib/supabase/client";
 import ProfilePhotoUpload from "@/app/components/profile/ProfilePhotoUpload";
+import { describeProfileSaveError, PROFILE_SAVE_RETURNING, profileSaveDestination } from "@/app/lib/profile/profile-save";
 
 type Profile = {
   display_name: string;
@@ -59,11 +60,17 @@ export default function ProfileSetup({ initialProfile }: { initialProfile: Profi
   const [failed, setFailed] = useState(false);
   const [savedStatus, setSavedStatus] = useState(initialProfile?.publication_status ?? "draft");
   const [profileSaved, setProfileSaved] = useState(Boolean(initialProfile));
+  const noticeRef = useRef<HTMLParagraphElement | null>(null);
 
   const selectedCountry = useMemo(
     () => countries.find(([code]) => code === countryCode)?.[1] ?? "",
     [countryCode],
   );
+
+  useEffect(() => {
+    if (!notice) return;
+    noticeRef.current?.scrollIntoView({ block: "center" });
+  }, [notice]);
 
   function toggleInterest(value: string) {
     setInterests((current) =>
@@ -132,24 +139,26 @@ export default function ProfileSetup({ initialProfile }: { initialProfile: Profi
       if (lookupError) throw lookupError;
 
       const saveResult = existingProfile
-        ? await supabase.from("profiles").update(editableFields).eq("user_id", user.id)
-        : await supabase.from("profiles").insert({ user_id: user.id, ...editableFields });
+        ? await supabase.from("profiles").update(editableFields).eq("user_id", user.id).select(PROFILE_SAVE_RETURNING)
+        : await supabase.from("profiles").insert({ user_id: user.id, ...editableFields }).select(PROFILE_SAVE_RETURNING);
 
       if (saveResult.error) throw saveResult.error;
+      const savedRow = Array.isArray(saveResult.data) ? saveResult.data[0] : saveResult.data;
+      if (!savedRow || savedRow.user_id !== user.id) {
+        throw new Error("The profile was not saved. Please try again.");
+      }
       setSavedStatus(initialProfile?.publication_status ?? "draft");
       setProfileSaved(true);
-      if (!existingProfile) {
+      const destination = profileSaveDestination(Boolean(existingProfile));
+      if (destination) {
         setNotice("Your profile is saved. Photos still waiting for safety review stay hidden. Opening Discovery.");
-        window.location.assign("/discover?welcome=1");
+        window.location.assign(destination);
         return;
       }
       setNotice("Changes saved.");
     } catch (error) {
       setFailed(true);
-      const message = error instanceof Error ? error.message : "";
-      setNotice(message.includes("profiles")
-        ? "The profile service is not ready yet. The profile database migration must be reviewed and applied before saving."
-        : message || "We could not save your profile. Please try again.");
+      setNotice(describeProfileSaveError(error));
     } finally {
       setBusy(false);
     }
@@ -169,7 +178,7 @@ export default function ProfileSetup({ initialProfile }: { initialProfile: Profi
           <p><strong>Your privacy matters.</strong> Your exact date of birth, email address and private account details are never shown on your member profile.</p>
         </div>
 
-        <form className="profile-setup-form" onSubmit={save}>
+        <form className="profile-setup-form" onSubmit={save} noValidate>
           <div className="profile-form-section">
             <div className="profile-section-title"><span>01</span><div><h2>Basic details</h2><p>Choose how other members will know you.</p></div></div>
             <label htmlFor="profile-display-name">Display name <em>Required</em></label>
@@ -249,10 +258,10 @@ export default function ProfileSetup({ initialProfile }: { initialProfile: Profi
 
           <ProfilePhotoUpload profileReady={profileSaved} />
 
-          {notice && <p className={failed ? "profile-form-notice error" : "profile-form-notice success"} role="status">{notice}</p>}
           <button className="button button-primary profile-save-button" type="submit" disabled={busy}>
             {busy ? "Saving your profile…" : "Save profile details"}
           </button>
+          {notice && <p ref={noticeRef} className={failed ? "profile-form-notice error" : "profile-form-notice success"} role={failed ? "alert" : "status"}>{notice}</p>}
           <p className="profile-draft-note">The first time these required details save, you go to Discovery. Later edits stay on this page. Other members only see a published profile and approved photos.</p>
           {savedStatus === "published" && <p className="profile-draft-note">Your current profile is published. Saving changes here does not change its publication status.</p>}
         </form>

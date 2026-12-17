@@ -1295,14 +1295,14 @@ a:focus-visible {
 .profile-photo-next > span { color: var(--joy-burgundy); font-size: 1.4rem; }
 .profile-photo-next strong { color: var(--joy-burgundy); font-size: .9rem; }
 .profile-photo-next p { margin: 5px 0 0; color: var(--joy-muted); font-size: .82rem; line-height: 1.55; }
-.profile-form-notice { margin: 20px 0 0; padding: 13px 15px; border-radius: 12px; font-size: .86rem; line-height: 1.6; }
+.profile-form-notice { margin: 20px 0 0; padding: 13px 15px; border-radius: 12px; font-size: .86rem; line-height: 1.6; scroll-margin: 96px; }
 .profile-form-notice.success { color: #31523e; background: #f0f7f1; border: 1px solid rgba(82,125,104,.2); }
 .profile-form-notice.error { color: #812b42; background: #fff1f1; border: 1px solid rgba(129,43,66,.2); }
 .profile-save-button { width: 100%; margin-top: 24px; cursor: pointer; }
 .profile-save-button:disabled { opacity: .65; cursor: wait; transform: none; }
 .profile-draft-note { margin: 12px 0 0; color: #75676e; font-size: .76rem; line-height: 1.55; text-align: center; }
 @media (max-width: 600px) {
-  .profile-setup-page { padding: 38px 13px 56px; }
+  .profile-setup-page { padding: 38px 13px calc(120px + env(safe-area-inset-bottom)); }
   .profile-setup-form { padding: 5px 19px 25px; border-radius: 21px; }
   .profile-form-grid, .profile-intention-options { grid-template-columns: 1fr; gap: 7px; }
   .profile-form-section { padding: 23px 0; }
