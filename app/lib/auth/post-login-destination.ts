@@ -12,17 +12,22 @@ export function safeSameOriginPath(value: string | null, origin: string): string
   }
 }
 
-function isMemberAccountPath(path: string, origin: string) {
-  const target = new URL(path, origin);
-  return target.pathname === "/account" || target.pathname === "/account/";
+function routePathname(path: string, origin: string) {
+  const pathname = new URL(path, origin).pathname;
+  return pathname.length > 1 && pathname.endsWith("/") ? pathname.slice(0, -1) : pathname;
+}
+
+function permittedStaffDestination(path: string, staffRole: string, origin: string) {
+  const pathname = routePathname(path, origin);
+  if (pathname === "/staff/photos") return path;
+  if (pathname === "/staff/roles" && staffRole === "super_admin") return path;
+  return null;
 }
 
 export function postLoginDestination(next: string | null, staffRole: string | null, origin: string): string {
   const explicit = safeSameOriginPath(next, origin);
-  const leadership = Boolean(staffRole && LEADERSHIP_ROLES.has(staffRole));
-  if (leadership) {
-    if (explicit && !isMemberAccountPath(explicit, origin)) return explicit;
-    return "/staff/dashboard";
+  if (staffRole && LEADERSHIP_ROLES.has(staffRole)) {
+    return (explicit && permittedStaffDestination(explicit, staffRole, origin)) || "/staff/dashboard";
   }
   return explicit ?? "/account";
 }
