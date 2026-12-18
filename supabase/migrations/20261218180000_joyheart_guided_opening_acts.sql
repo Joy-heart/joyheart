@@ -1,9 +1,35 @@
--- Guided Opening Acts. Do not apply to production until approved.
+-- Guided Opening Acts. Do not apply to production until the pair-lock reconciliation is reviewed.
 -- Private answers stay out of public.messages. Discovery flags are not changed.
 -- Response text is not added to Supabase Realtime. Clients poll an authenticated function.
 -- Lock order for every opening change: pair advisory lock, then profile_matches, then the opening row.
--- The advisory key matches private.joyheart_block_member and message editing (hashtextextended seed 481516).
--- Unmatch locks only the match row, so this order cannot cycle with block, unmatch, or edit.
+-- The key is hashtextextended(member_low::text || ':' || member_high::text, 481516).
+-- 20261218170000 must install that lock on block and message edit before this file.
+-- The original block function does not take it, and no profile_blocks or profile_matches trigger does either.
+-- Unmatch locks only the match row and must not take this advisory lock afterwards.
+
+do $$
+declare
+  v_block text;
+  v_edit text;
+begin
+  if to_regprocedure('private.joyheart_block_member(uuid)') is not null then
+    v_block := pg_catalog.lower(pg_catalog.pg_get_functiondef('private.joyheart_block_member(uuid)'::regprocedure));
+    if pg_catalog.strpos(v_block, 'pg_advisory_xact_lock') = 0
+       or pg_catalog.strpos(v_block, '481516') = 0
+       or pg_catalog.strpos(v_block, 'pg_advisory_xact_lock') > pg_catalog.strpos(v_block, 'insert into public.profile_blocks') then
+      raise exception 'private.joyheart_block_member is missing the pair advisory lock';
+    end if;
+  end if;
+  if to_regprocedure('private.joyheart_edit_message(uuid,text)') is not null then
+    v_edit := pg_catalog.lower(pg_catalog.pg_get_functiondef('private.joyheart_edit_message(uuid,text)'::regprocedure));
+    if pg_catalog.strpos(v_edit, 'pg_advisory_xact_lock') = 0
+       or pg_catalog.strpos(v_edit, '481516') = 0
+       or pg_catalog.strpos(v_edit, 'pg_advisory_xact_lock') > pg_catalog.strpos(v_edit, 'for update of m') then
+      raise exception 'private.joyheart_edit_message is missing the pair advisory lock before the match row';
+    end if;
+  end if;
+end
+$$;
 
 create table if not exists public.opening_prompts (
   id uuid primary key default gen_random_uuid(),

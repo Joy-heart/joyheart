@@ -1,7 +1,8 @@
-// Genuine two-session Postgres checks for Guided Opening Acts.
-// Not part of test:messaging. Run against an empty database:
-//   DATABASE_URL=postgresql://postgres@127.0.0.1:54329/opening_concurrent \
-//   PSQL=/tmp/pg17/bin/psql node tests/opening-acts-concurrency.mjs
+// Two-session Postgres checks for Guided Opening Acts.
+// Uses the original block function (no advisory lock, no table trigger), proves
+// Opening Acts refuses to migrate on top of it, then proves the reconciled
+// block, edit, and unmatch functions against separate sessions.
+// Not part of test:messaging. Requires DATABASE_URL and psql.
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -62,22 +63,26 @@ function openSession(label) {
 }
 
 async function psqlFile(file) {
-  await new Promise((resolveDone, reject) => {
+  const result = await psqlFileResult(file);
+  if (result.code !== 0) throw new Error(`${file} failed\n${result.err}`);
+}
+
+function psqlFileResult(file) {
+  return new Promise((resolveDone) => {
     const child = spawn(psqlBin, [databaseUrl, "-v", "ON_ERROR_STOP=1", "-f", file], { env: process.env, stdio: ["ignore", "pipe", "pipe"] });
     let err = "";
     child.stderr.on("data", (chunk) => { err += chunk.toString(); });
-    child.on("exit", (code) => code === 0 ? resolveDone() : reject(new Error(`${file} failed\n${err}`)));
+    child.on("exit", (code) => resolveDone({ code, err }));
   });
 }
 
-async function setup() {
+async function setupFixture() {
   const security = readFileSync(resolve(root, "supabase/tests/joyheart_opening_acts_security.sql"), "utf8");
   const fixture = security.slice(0, security.indexOf("\\ir "));
   const session = openSession("setup");
-  const created = await session.exec(fixture);
+  const created = await session.exec(fixture, 15000);
   assert(!/ERROR:/.test(created.stderr), created.stderr);
   await session.close();
-  await psqlFile(resolve(root, "supabase/migrations/20261218180000_joyheart_guided_opening_acts.sql"));
 }
 
 function asUser(id) {
@@ -90,25 +95,113 @@ async function queryValue(session, sql) {
   return result.stdout.trim().split("\n").filter(Boolean).at(-1) ?? "";
 }
 
-async function waitForCount(session, predicate, expected, label) {
-  for (let attempt = 0; attempt < 50; attempt += 1) {
-    const value = await queryValue(session, `
-      select count(*)::text from pg_stat_activity
-      where datname = current_database() and pid <> pg_backend_pid() and state = 'active'
-        and wait_event_type = 'Lock' and query ilike ${predicate};
-    `);
-    if (value === expected) return;
+async function waitForValue(session, sql, expected, label) {
+  let last = "";
+  for (let attempt = 0; attempt < 80; attempt += 1) {
+    last = await queryValue(session, sql);
+    if (last === expected) return;
     await new Promise((resolveWait) => setTimeout(resolveWait, 50));
   }
-  throw new Error(`timed out waiting for ${label}`);
+  throw new Error(`timed out waiting for ${label}: ${last}`);
+}
+
+async function waitForCount(session, predicate, expected, label) {
+  await waitForValue(session, `
+    select count(*)::text from pg_stat_activity
+    where datname = current_database() and pid <> pg_backend_pid() and state = 'active'
+      and wait_event_type = 'Lock' and query ilike ${predicate};
+  `, expected, label);
+}
+
+function routine(sql, signature) {
+  const marker = `create or replace function ${signature}`;
+  const start = sql.toLowerCase().indexOf(marker);
+  assert(start >= 0, `missing ${signature}`);
+  const next = sql.toLowerCase().indexOf("create or replace function", start + marker.length);
+  return sql.slice(start, next === -1 ? undefined : next);
+}
+
+function pairState(predicate) {
+  return `
+    select (
+      select count(*) from pg_stat_activity activity
+      join pg_locks held on held.pid = activity.pid and held.granted and held.locktype = 'advisory'
+      where activity.datname = current_database() and activity.pid <> pg_backend_pid()
+        and activity.query ilike ${predicate}
+    )::text || ' ' || (
+      select count(*) from pg_stat_activity activity
+      where activity.datname = current_database() and activity.pid <> pg_backend_pid()
+        and activity.state = 'active' and activity.wait_event_type = 'Lock'
+        and activity.query ilike ${predicate}
+    )::text || ' ' || (
+      select count(*) from pg_stat_activity activity
+      where activity.datname = current_database() and activity.pid <> pg_backend_pid()
+        and activity.state = 'active' and activity.wait_event = 'advisory'
+        and activity.query ilike ${predicate}
+    )::text;
+  `;
+}
+
+async function cancelActive(session, predicate) {
+  return queryValue(session, `
+    select count(*)::text from (
+      select pg_cancel_backend(activity.pid)
+      from pg_stat_activity activity
+      where activity.datname = current_database()
+        and activity.pid <> pg_backend_pid()
+        and activity.state = 'active'
+        and activity.query ilike ${predicate}
+    ) cancelled;
+  `);
 }
 
 async function main() {
-  await setup();
+  await setupFixture();
   const admin = openSession("admin");
   const holder = openSession("holder");
   const left = openSession("left");
   const right = openSession("right");
+  const original = readFileSync(resolve(root, "supabase/migrations/20261109100000_joyheart_matching_and_messaging.sql"), "utf8");
+  const openingMigration = resolve(root, "supabase/migrations/20261218180000_joyheart_guided_opening_acts.sql");
+  const reconcileMigration = resolve(root, "supabase/migrations/20261218170000_joyheart_pair_lock_reconcile.sql");
+
+  async function installProductionShape() {
+    const installed = await admin.exec(`
+      ${routine(original, "private.joyheart_block_member(p_target_id uuid)")}
+      alter function private.joyheart_block_member(uuid) owner to postgres;
+      revoke all on function private.joyheart_block_member(uuid) from public, anon;
+      grant execute on function private.joyheart_block_member(uuid) to authenticated;
+      create or replace function public.joyheart_block_member(p_target_id uuid)
+      returns void language sql security invoker set search_path = '' as $$ select private.joyheart_block_member(p_target_id); $$;
+      revoke all on function public.joyheart_block_member(uuid) from public, anon;
+      grant execute on function public.joyheart_block_member(uuid) to authenticated;
+      ${routine(original, "private.joyheart_unmatch_member(p_match_id uuid)")}
+      alter function private.joyheart_unmatch_member(uuid) owner to postgres;
+      revoke all on function private.joyheart_unmatch_member(uuid) from public, anon;
+      grant execute on function private.joyheart_unmatch_member(uuid) to authenticated;
+      create or replace function public.joyheart_unmatch_member(p_match_id uuid)
+      returns void language sql security invoker set search_path = '' as $$ select private.joyheart_unmatch_member(p_match_id); $$;
+      revoke all on function public.joyheart_unmatch_member(uuid) from public, anon;
+      grant execute on function public.joyheart_unmatch_member(uuid) to authenticated;
+    `, 15000);
+    assert(!/ERROR:/.test(installed.stderr), installed.stderr);
+  }
+
+  await installProductionShape();
+  const shape = await queryValue(admin, `
+    select case
+      when pg_get_functiondef('private.joyheart_block_member(uuid)'::regprocedure) ilike '%pg_advisory%'
+        or pg_get_functiondef('private.joyheart_block_member(uuid)'::regprocedure) ilike '%481516%'
+      then 'has-lock' else 'production-shape' end;
+  `);
+  assert(shape === "production-shape", `original block was not the production shape: ${shape}`);
+  const blockedMigration = await psqlFileResult(openingMigration);
+  assert(blockedMigration.code !== 0 && /missing the pair advisory lock/.test(blockedMigration.err), blockedMigration.err);
+  await admin.exec(`
+    drop function if exists public.joyheart_block_member(uuid);
+    drop function if exists private.joyheart_block_member(uuid);
+  `);
+  await psqlFile(openingMigration);
 
   await holder.exec(`begin;\nselect pg_advisory_xact_lock(hashtextextended(${PAIR}, 481516));`);
   const beginLeft = left.exec(`${asUser(LOW)}\nselect public.joyheart_begin_opening('${CONV}', 'quick_spark');`, 15000);
@@ -158,25 +251,50 @@ async function main() {
   await left.exec(`${asUser(LOW)}\nselect public.joyheart_choose_opening_prompt('${secondId}', '${secondPrompt}');`);
   await left.exec(`${asUser(LOW)}\nselect public.joyheart_save_opening_answer('${secondId}', '${LOW_SECRET}', true);`);
   await right.exec(`${asUser(HIGH)}\nselect public.joyheart_save_opening_answer('${secondId}', '${HIGH_SECRET}', true);`);
+  await installProductionShape();
+  const triggers = await queryValue(admin, `
+    select count(*)::text from pg_trigger
+    where not tgisinternal
+      and tgrelid in ('public.profile_blocks'::regclass, 'public.profile_matches'::regclass);
+  `);
+  assert(triggers === "0", "profile tables grew a lock trigger");
+  const deadlocksBefore = await queryValue(admin, `select deadlocks::text from pg_stat_database where datname = current_database();`);
 
-  await holder.exec(`
-    begin;
-    select pg_advisory_xact_lock(hashtextextended(${PAIR}, 481516));
-    insert into public.profile_blocks(blocker_id, blocked_id) values ('${LOW}', '${HIGH}') on conflict do nothing;
-    update public.profile_matches set status = 'blocked', ended_at = now() where id = '${MATCH}' and status = 'active';
+  await holder.exec(`begin;\nselect id from public.profile_matches where id = '${MATCH}' for update;`);
+  const oldBlock = right.exec(`${asUser(LOW)}\nselect public.joyheart_block_member('${HIGH}');`, 15000);
+  await waitForValue(admin, pairState("'%joyheart_block_member%'"), "0 1 0", "production-shaped block to wait without the pair lock");
+  const oldReveal = left.exec(`${asUser(HIGH)}\nselect public.joyheart_reveal_opening('${secondId}')::text;`, 15000);
+  await waitForValue(admin, pairState("'%joyheart_reveal_opening%'"), "1 1 0", "reveal to obtain the pair lock while the old block is in progress");
+  await cancelActive(admin, "'%joyheart_block_member%'");
+  await cancelActive(admin, "'%joyheart_reveal_opening%'");
+  await Promise.all([oldBlock, oldReveal]);
+  await holder.exec("rollback;");
+  const probedAt = await queryValue(admin, `select coalesce(revealed_at::text, 'null') from public.match_openings where id = '${secondId}';`);
+  assert(probedAt === "null", `the lock-gap probe revealed the opening: ${probedAt}`);
+  const probedBlocks = await queryValue(admin, `select count(*)::text from public.profile_blocks where blocker_id = '${LOW}' and blocked_id = '${HIGH}';`);
+  assert(probedBlocks === "0", "cancelled production-shaped block still committed");
+
+  await psqlFile(reconcileMigration);
+  const upgraded = await queryValue(admin, `
+    select case
+      when position('pg_advisory_xact_lock' in lower(pg_get_functiondef('private.joyheart_block_member(uuid)'::regprocedure)))
+        between 1 and position('insert into public.profile_blocks' in lower(pg_get_functiondef('private.joyheart_block_member(uuid)'::regprocedure))) - 1
+      then 'locked' else 'unlocked' end;
   `);
-  const blockedReveal = right.exec(`${asUser(HIGH)}\nselect public.joyheart_reveal_opening('${secondId}')::text;`, 15000);
-  await waitForCount(admin, "'%joyheart_reveal_opening%'", "1", "reveal behind a block");
-  const holderWaiting = await queryValue(admin, `
-    select count(*)::text from pg_stat_activity
-    where datname = current_database() and pid <> pg_backend_pid() and state = 'active' and wait_event_type = 'Lock'
-      and query ilike '%profile_matches%';
-  `);
-  assert(holderWaiting === "0", "block transaction waited and could deadlock");
+  assert(upgraded === "locked", `reconciled block did not lock before insert: ${upgraded}`);
+
+  await holder.exec(`begin;\nselect id from public.profile_matches where id = '${MATCH}' for update;`);
+  const liveBlock = right.exec(`${asUser(LOW)}\nselect public.joyheart_block_member('${HIGH}');`, 15000);
+  await waitForValue(admin, pairState("'%joyheart_block_member%'"), "1 1 0", "reconciled block to hold the pair lock");
+  const blockedReveal = left.exec(`${asUser(HIGH)}\nselect public.joyheart_reveal_opening('${secondId}')::text;`, 15000);
+  await waitForValue(admin, pairState("'%joyheart_reveal_opening%'"), "0 1 1", "reveal to wait for the block pair lock");
   await holder.exec("commit;");
+  const liveBlockResult = await liveBlock;
   const blockedResult = await blockedReveal;
+  assert(!/ERROR:|deadlock/i.test(liveBlockResult.stderr), liveBlockResult.stderr);
   const blockedText = `${blockedResult.stdout}\n${blockedResult.stderr}`;
   assert(/ERROR:/.test(blockedResult.stderr), `block did not stop reveal\n${blockedText}`);
+  assert(!/deadlock/i.test(blockedText), blockedText);
   assert(!blockedText.includes(LOW_SECRET) && !blockedText.includes(HIGH_SECRET), "block race error included an answer");
   const blockedAt = await queryValue(admin, `select coalesce(revealed_at::text, 'null') from public.match_openings where id = '${secondId}';`);
   assert(blockedAt === "null", `block race set revealed_at to ${blockedAt}`);
@@ -184,31 +302,55 @@ async function main() {
   await admin.exec(`
     delete from public.profile_blocks where blocker_id = '${LOW}' and blocked_id = '${HIGH}';
     update public.profile_matches set status = 'active', ended_at = null where id = '${MATCH}';
+    alter table public.messages add column if not exists deleted_at timestamptz;
+    alter table public.messages add column if not exists edited_at timestamptz;
+    create table if not exists private.joyheart_message_revisions (
+      id uuid primary key default gen_random_uuid(),
+      message_id uuid not null,
+      conversation_id uuid not null,
+      editor_id uuid not null,
+      previous_body text not null,
+      revised_at timestamptz not null default pg_catalog.now()
+    );
   `);
-  const thirdId = (await left.exec(`${asUser(LOW)}\nselect public.joyheart_begin_opening('${CONV}', 'quick_spark');`)).stdout.match(/[0-9a-f-]{36}/gi)?.at(-1);
-  await left.exec(`${asUser(LOW)}\nselect public.joyheart_choose_opening_prompt('${thirdId}', '${secondPrompt}');`);
-  await left.exec(`${asUser(LOW)}\nselect public.joyheart_save_opening_answer('${thirdId}', '${LOW_SECRET}', true);`);
-  await right.exec(`${asUser(HIGH)}\nselect public.joyheart_save_opening_answer('${thirdId}', '${HIGH_SECRET}', true);`);
-  await holder.exec(`
-    begin;
-    select id from public.profile_matches where id = '${MATCH}' for update;
-    update public.profile_matches set status = 'unmatched', ended_at = now() where id = '${MATCH}' and status = 'active';
-  `);
-  const unmatchedReveal = left.exec(`${asUser(LOW)}\nselect public.joyheart_reveal_opening('${thirdId}')::text;`, 15000);
-  await waitForCount(admin, "'%joyheart_reveal_opening%'", "1", "reveal behind an unmatch");
-  const unmatchWaiting = await queryValue(admin, `
+  await holder.exec(`begin;\nselect id from public.profile_matches where id = '${MATCH}' for update;`);
+  const editRace = left.exec(`${asUser(LOW)}\nselect public.joyheart_edit_message('66666666-6666-4666-8666-666666666666', 'edited during the lock');`, 15000);
+  await waitForValue(admin, pairState("'%joyheart_edit_message%'"), "1 1 0", "edit to hold the pair lock before the match row");
+  const editReveal = right.exec(`${asUser(HIGH)}\nselect public.joyheart_reveal_opening('${secondId}')::text;`, 15000);
+  await waitForValue(admin, pairState("'%joyheart_reveal_opening%'"), "0 1 1", "reveal to wait for the edit pair lock");
+  await cancelActive(admin, "'%joyheart_edit_message%'");
+  await cancelActive(admin, "'%joyheart_reveal_opening%'");
+  await Promise.all([editRace, editReveal]);
+  await holder.exec("rollback;");
+  const editedBody = await queryValue(admin, `select body from public.messages where id = '66666666-6666-4666-8666-666666666666';`);
+  assert(editedBody === "hello", `edit race changed the message: ${editedBody}`);
+  const editRevealed = await queryValue(admin, `select coalesce(revealed_at::text, 'null') from public.match_openings where id = '${secondId}';`);
+  assert(editRevealed === "null", `edit race revealed the opening: ${editRevealed}`);
+
+  await holder.exec(`begin;\n${asUser(LOW)}\nselect public.joyheart_unmatch_member('${MATCH}');`);
+  await waitForValue(admin, `
     select count(*)::text from pg_stat_activity
     where datname = current_database() and state = 'idle in transaction'
-      and query ilike '%status = ''unmatched''%';
+      and query ilike '%joyheart_unmatch_member%';
+  `, "1", "unmatch transaction to keep holding the match row");
+  const unmatchedReveal = right.exec(`${asUser(HIGH)}\nselect public.joyheart_reveal_opening('${secondId}')::text;`, 15000);
+  await waitForValue(admin, pairState("'%joyheart_reveal_opening%'"), "1 1 0", "reveal to wait on the unmatched match row");
+  const unmatchWaiting = await queryValue(admin, `
+    select count(*)::text from pg_stat_activity
+    where datname = current_database() and state = 'active' and wait_event_type = 'Lock'
+      and query ilike '%joyheart_unmatch_member%';
   `);
-  assert(unmatchWaiting === "1", "unmatch transaction was not still holding its lock");
+  assert(unmatchWaiting === "0", "unmatch waited on the reveal and could deadlock");
   await holder.exec("commit;");
   const unmatchedResult = await unmatchedReveal;
   const unmatchedText = `${unmatchedResult.stdout}\n${unmatchedResult.stderr}`;
   assert(/ERROR:/.test(unmatchedResult.stderr), `unmatch did not stop reveal\n${unmatchedText}`);
+  assert(!/deadlock/i.test(unmatchedText), unmatchedText);
   assert(!unmatchedText.includes(LOW_SECRET) && !unmatchedText.includes(HIGH_SECRET), "unmatch race error included an answer");
-  const unmatchedAt = await queryValue(admin, `select coalesce(revealed_at::text, 'null') from public.match_openings where id = '${thirdId}';`);
+  const unmatchedAt = await queryValue(admin, `select coalesce(revealed_at::text, 'null') from public.match_openings where id = '${secondId}';`);
   assert(unmatchedAt === "null", `unmatch race set revealed_at to ${unmatchedAt}`);
+  const deadlocksAfter = await queryValue(admin, `select deadlocks::text from pg_stat_database where datname = current_database();`);
+  assert(deadlocksBefore === deadlocksAfter, `deadlocks increased from ${deadlocksBefore} to ${deadlocksAfter}`);
   const messages = await queryValue(admin, `select count(*)::text || ' ' || min(body) from public.messages;`);
   assert(messages === "1 hello", `opening races changed messages: ${messages}`);
 
