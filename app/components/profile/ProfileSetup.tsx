@@ -269,7 +269,7 @@ export default function ProfileSetup({ initialProfile }: { initialProfile: Profi
       const status = typeof data === "string" ? data : "pending_review";
       setSavedStatus(status);
       setNotice(status === "published"
-        ? "Your profile is already published. Saving details does not change that."
+        ? "Your profile is published. You can now discover members."
         : "Submitted for review. You are not discoverable until JoyHeart publishes your profile and at least one photo is approved.");
     } catch (error) {
       setFailed(true);
@@ -418,7 +418,7 @@ export default function ProfileSetup({ initialProfile }: { initialProfile: Profi
                 {checklist.map((item) => <li key={item.id}>{item.done ? "Done" : "Not yet"} — {item.label}{item.note ? ` (${item.note})` : ""}</li>)}
               </ul>
               {savedStatus === "draft" && profileSaved && (
-                <button className="button button-secondary" type="button" onClick={() => void submitForReview()} disabled={busy}>Submit profile for review</button>
+                <button className="button button-secondary" type="button" onClick={() => void submitForReview()} disabled={busy}>Submit profile</button>
               )}
               {step.href === "/discover" && <p><a href="/discover">Open Discovery</a></p>}
             </div>

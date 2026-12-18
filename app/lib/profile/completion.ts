@@ -139,16 +139,16 @@ export function nextProfileStep(input: CompletionInput): NextStep {
   if (status === "draft") {
     return {
       id: "submit-review",
-      title: "Submit your profile for review",
-      message: "Saving details does not publish your profile. Submit it when you are ready. Staff still decide publication. Pending photos stay hidden.",
+      title: "Submit your profile",
+      message: "Saving details does not publish your profile. Submit it when you are ready. Fully eligible profiles with an approved photo are published automatically. Pending photos keep the profile unpublished.",
       href: "#profile-review",
     };
   }
   if (status === "pending_review") {
     return {
       id: "awaiting-publication",
-      title: "Waiting for publication",
-      message: "Your profile is submitted. It is not published and you are not discoverable until JoyHeart publishes it and at least one photo is approved.",
+      title: "Waiting for review",
+      message: "Your profile is being checked. Fully eligible profiles with an approved photo are published automatically. Staff review is required for other cases.",
       href: null,
     };
   }
