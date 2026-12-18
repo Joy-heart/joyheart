@@ -23,7 +23,7 @@ export type ReviewSubmissionInput = {
 };
 
 export type ReviewSubmissionDecision =
-  | { ok: true; status: "pending_review" | "published"; changed: boolean }
+  | { ok: true; status: "pending_review" | "published" | "photo_pending" | "not_ready"; changed: boolean }
   | { ok: false; reason: "unauthenticated" | "unauthorized" | "ineligible-account" | "missing-profile" | "not-draft" | "incomplete-profile" | "missing-photo" | "missing-compatibility" };
 
 function trimmedLength(value: string | null, min: number, max: number) {
@@ -79,8 +79,12 @@ export function reviewSubmissionDecision(input: ReviewSubmissionInput): ReviewSu
     return { ok: false, reason: "missing-compatibility" };
   }
   const hasApprovedPhoto = input.photoStatuses.includes("approved");
+  const hasPendingPhoto = input.photoStatuses.includes("pending");
   if (hasApprovedPhoto) {
     return { ok: true, status: "published", changed: true };
+  }
+  if (hasPendingPhoto) {
+    return { ok: true, status: "photo_pending", changed: false };
   }
   return { ok: true, status: "pending_review", changed: true };
 }

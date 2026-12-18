@@ -188,7 +188,7 @@ test("mocked profile journey saves details, answers, and review without publishi
     accountDeleted: false,
     accountBanned: false,
   });
-  assert.deepEqual(decision, { ok: true, status: "pending_review", changed: true });
+  assert.deepEqual(decision, { ok: true, status: "photo_pending", changed: false });
   const submitted = await supabase.rpc("joyheart_submit_profile_for_review");
   assert.equal(submitted.data, "pending_review");
   assert.equal(supabase.profiles.get(memberId)?.publication_status, "pending_review");

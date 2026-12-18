@@ -415,7 +415,7 @@ test("direct submission without a photo or without compatibility answers fails",
   if (!rejected.ok) assert.equal(rejected.reason, "missing-photo");
   const pending = readySubmission({ photoStatuses: ["pending"] });
   assert.equal(pending.ok, true);
-  if (pending.ok) assert.equal(pending.status, "pending_review");
+  if (pending.ok) assert.equal(pending.status, "photo_pending");
   const approved = readySubmission({ photoStatuses: ["approved"] });
   assert.equal(approved.ok, true);
   if (approved.ok) assert.equal(approved.status, "published");
@@ -676,7 +676,7 @@ test("profile journey reaches review without publishing, and a missing migration
     dateOfBirth: "1997-04-02", photoStatuses: ["pending"], answerKeys, today: "2026-12-17",
     emailConfirmed: true, accountDeleted: false, accountBanned: false,
   });
-  assert.deepEqual(decision, { ok: true, status: "pending_review", changed: true });
+  assert.deepEqual(decision, { ok: true, status: "photo_pending", changed: false });
   const auto = reviewSubmissionDecision({
     actorId, profileUserId: actorId, publicationStatus: "draft", displayName: "Amina", country: "KE",
     gender: "Woman", seeking: "Men", relationshipIntention: "Serious relationship", age: 29,
