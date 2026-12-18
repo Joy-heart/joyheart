@@ -11,10 +11,12 @@ on:
       - "supabase/tests/joyheart_region_profile_review.sql"
       - "supabase/tests/joyheart_profile_migration_reset.sql"
       - "supabase/tests/joyheart_staff_publication.sql"
+      - "supabase/tests/joyheart_automatic_publication.sql"
       - ".github/workflows/profile-migration-validation.yml"
   push:
     branches:
       - "fix/**"
+      - "feat/**"
     paths:
       - "supabase/migrations/**"
       - "supabase/tests/fixtures/joyheart_region_profile_review_fixture.sql"
