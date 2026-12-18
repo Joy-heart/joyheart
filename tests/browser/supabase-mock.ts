@@ -189,6 +189,11 @@ export const supabase = {
       return { data: { matched: false }, error: null };
     }
     if (name === "joyheart_submit_profile_for_review") {
+      const force = new URLSearchParams(window.location.search).get("forceSubmit");
+      if (force === "not_ready") {
+        writeDb(db);
+        return { data: "not_ready", error: null };
+      }
       const hasApproved = db.photos.some((photo) => photo.moderation_status === "approved");
       const hasPending = db.photos.some((photo) => photo.moderation_status === "pending");
       if (hasApproved) {

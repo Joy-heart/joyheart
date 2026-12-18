@@ -328,3 +328,31 @@ test("pending photo keeps draft status and Submit button, then resubmission afte
     server.close();
   }
 });
+
+test("not_ready keeps draft status and Submit button visible", async () => {
+  await bundle();
+  const { server, port } = await startServer();
+  const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || undefined });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    await page.goto(`http://127.0.0.1:${port}/?view=profile&forceSubmit=not_ready`, { waitUntil: "networkidle" });
+    await fillProfile(page);
+    await page.getByRole("button", { name: "Save profile details" }).click();
+    await page.getByText("Next, add a photo.").waitFor();
+    await choosePhoto(page);
+    await page.getByText("waiting for JoyHeart's safety review").waitFor();
+    await answerAll(page);
+    await page.getByRole("button", { name: "Save compatibility settings" }).click();
+    await page.getByText("Saved privately to your account.").waitFor();
+    await page.waitForFunction(() => window.location.hash === "#profile-review");
+
+    await page.getByRole("button", { name: "Submit profile" }).click();
+    await page.getByText("Please check and complete your profile details and compatibility answers").waitFor();
+    const stored = await page.evaluate(() => JSON.parse(sessionStorage.getItem("joyheart-mock-db-v1") || "{}"));
+    assert.equal(stored.profile.publication_status, "draft");
+    assert.equal(await page.getByRole("button", { name: "Submit profile" }).count(), 1);
+    await browser.close();
+  } finally {
+    server.close();
+  }
+});

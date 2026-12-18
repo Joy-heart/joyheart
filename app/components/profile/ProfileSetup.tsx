@@ -275,9 +275,15 @@ export default function ProfileSetup({ initialProfile }: { initialProfile: Profi
         // Do not store the RPC outcome as the publication status, so the
         // Submit button remains available for resubmission after approval.
         setNotice("Your photo is still being reviewed. Your profile will not be published until at least one photo is approved.");
-      } else {
-        setSavedStatus(status);
+      } else if (status === "not_ready") {
+        // Database leaves the profile as draft when required details are incomplete.
+        // Keep the Submit button available so the member can retry after completing them.
+        setNotice("Please check and complete your profile details and compatibility answers, then submit again.");
+      } else if (status === "pending_review") {
+        setSavedStatus("pending_review");
         setNotice("Submitted for review. You are not discoverable until JoyHeart publishes your profile and at least one photo is approved.");
+      } else {
+        setNotice("We could not confirm the submission outcome. Your profile remains a draft — please try again.");
       }
     } catch (error) {
       setFailed(true);
