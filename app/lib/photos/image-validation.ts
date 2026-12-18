@@ -3,6 +3,7 @@ import decodePng, { init as initPngDecoder } from "@jsquash/png/decode";
 import decodeWebp, { init as initWebpDecoder } from "@jsquash/webp/decode";
 import encodeWebp, { init as initWebpEncoder } from "@jsquash/webp/encode";
 import { simd } from "wasm-feature-detect";
+import { canonicalPhotoMime, isGenericPhotoMime } from "@/app/lib/photos/photo-mime";
 import jpegDecoderWasm from "@jsquash/jpeg/codec/dec/mozjpeg_dec.wasm?module";
 import pngDecoderWasm from "@jsquash/png/codec/pkg/squoosh_png_bg.wasm?module";
 import webpDecoderWasm from "@jsquash/webp/codec/dec/webp_dec.wasm?module";
@@ -231,7 +232,12 @@ export async function validateAndNormalizePhoto(input: ArrayBuffer, declaredMime
     if (error instanceof PhotoValidationError) throw error;
     throw new PhotoValidationError("The image header could not be inspected.", "header");
   }
-  if (declaredMimeType && declaredMimeType !== header.mime) fail("The file type does not match its actual image format.");
+  const declaredMime = canonicalPhotoMime(declaredMimeType);
+  // Android/browser file pickers sometimes report a generic MIME type. Trust the
+  // inspected file signature in that case; reject only a specific contradictory type.
+  if (!isGenericPhotoMime(declaredMime) && declaredMime !== header.mime) {
+    fail("The file type does not match its actual image format.", "header");
+  }
   if (header.width > PHOTO_MAX_WIDTH || header.height > PHOTO_MAX_HEIGHT || header.width * header.height > PHOTO_MAX_PIXELS) {
     fail("This photo is too large. Use an image up to 8192 pixels per side and 6 megapixels.");
   }
