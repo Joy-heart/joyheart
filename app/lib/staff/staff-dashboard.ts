@@ -48,6 +48,7 @@ export function staffConsoleNavigation(role: LeadershipRole, currentHref = "/sta
     { href: "/staff/photos", label: "Photo review", current: false },
     { href: "/staff/profiles", label: "Profile publication", current: false },
     { href: "/staff/reports", label: "Member reports", current: false },
+    { href: "/staff/openings", label: "Opening prompts", current: false },
   ];
   if (role === "super_admin") {
     links.push({ href: "/staff/roles", label: "Staff roles", current: false });
@@ -60,9 +61,21 @@ export function staffReportNavigation(role: "moderator" | LeadershipRole): Staff
     return [
       { href: "/staff/photos", label: "Photo review", current: false },
       { href: "/staff/reports", label: "Member reports", current: true },
+      { href: "/staff/openings", label: "Opening prompts", current: false },
     ];
   }
   return staffConsoleNavigation(role, "/staff/reports");
+}
+
+export function staffPromptNavigation(role: "moderator" | LeadershipRole): StaffConsoleLink[] {
+  if (role === "moderator") {
+    return [
+      { href: "/staff/photos", label: "Photo review", current: false },
+      { href: "/staff/reports", label: "Member reports", current: false },
+      { href: "/staff/openings", label: "Opening prompts", current: true },
+    ];
+  }
+  return staffConsoleNavigation(role, "/staff/openings");
 }
 
 export function staffDashboardMetrics(input: {

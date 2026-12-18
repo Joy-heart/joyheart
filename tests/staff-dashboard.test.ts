@@ -15,7 +15,7 @@ const view = readFileSync(new URL("../app/components/staff/StaffDashboard.tsx", 
 const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
 
 test("admin navigation and metrics omit staff management", () => {
-  assert.deepEqual(staffConsoleNavigation("admin").map((item) => item.href), ["/staff/dashboard", "/staff/photos", "/staff/profiles", "/staff/reports"]);
+  assert.deepEqual(staffConsoleNavigation("admin").map((item) => item.href), ["/staff/dashboard", "/staff/photos", "/staff/profiles", "/staff/reports", "/staff/openings"]);
   const metrics = staffDashboardMetrics({
     role: "admin",
     pendingPhotos: { available: true, count: 0 },
@@ -126,7 +126,7 @@ test("staff audit descriptions use the recorded action, email, and role", () => 
 });
 
 test("report navigation follows the staff role", () => {
-  assert.deepEqual(staffReportNavigation("moderator").map((item) => item.href), ["/staff/photos", "/staff/reports"]);
+  assert.deepEqual(staffReportNavigation("moderator").map((item) => item.href), ["/staff/photos", "/staff/reports", "/staff/openings"]);
   assert.equal(staffReportNavigation("moderator").find((item) => item.href === "/staff/reports")?.current, true);
   assert.equal(staffReportNavigation("admin").some((item) => item.href === "/staff/roles"), false);
   assert.equal(staffReportNavigation("super_admin").some((item) => item.href === "/staff/roles"), true);

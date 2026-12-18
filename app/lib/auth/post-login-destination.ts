@@ -19,7 +19,7 @@ function routePathname(path: string, origin: string) {
 
 function permittedStaffDestination(path: string, staffRole: string, origin: string) {
   const pathname = routePathname(path, origin);
-  if (pathname === "/staff/photos" || pathname === "/staff/reports" || pathname === "/staff/profiles") return path;
+  if (pathname === "/staff/photos" || pathname === "/staff/reports" || pathname === "/staff/profiles" || pathname === "/staff/openings") return path;
   if (pathname === "/staff/roles" && staffRole === "super_admin") return path;
   return null;
 }
