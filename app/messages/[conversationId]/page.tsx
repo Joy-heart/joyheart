@@ -13,7 +13,7 @@ export default async function ConversationPage({ params }: { params: Promise<{ c
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect(`/login?next=${encodeURIComponent(`/messages/${conversationId}`)}`);
 
-  const { data: conversation } = await supabase.from("conversations").select("id,match_id").eq("id", conversationId).maybeSingle();
+  const { data: conversation } = await supabase.from("conversations").select("id,match_id,mode,status,last_sender_id,user_a_call_permission,user_b_call_permission").eq("id", conversationId).maybeSingle();
   if (!conversation) notFound();
   const { data: match } = await supabase.from("profile_matches").select("member_low,member_high,status").eq("id", conversation.match_id).maybeSingle();
   if (!match || match.status !== "active" || ![match.member_low, match.member_high].includes(user.id)) notFound();
@@ -27,6 +27,6 @@ export default async function ConversationPage({ params }: { params: Promise<{ c
 
   return <main className="member-area">
     <div className="member-heading"><div><Link href="/matches" className="member-action secondary">← Matches</Link><h1 style={{marginTop:16}}>{profile?.display_name || "Your match"}</h1><p>A private conversation for the two of you.</p></div></div>
-    {error ? <div className="member-panel"><div className="member-alert">Messages are temporarily unavailable. Please refresh the page or return to your matches and try again.</div></div> : <ConversationClient conversationId={conversationId} matchId={conversation.match_id} currentUserId={user.id} initialMessages={history} initialHasMore={history.length === 100} otherMemberId={otherId} />}
+    {error ? <div className="member-panel"><div className="member-alert">Messages are temporarily unavailable. Please refresh the page or return to your matches and try again.</div></div> : <ConversationClient conversationId={conversationId} matchId={conversation.match_id} currentUserId={user.id} initialMessages={history} initialHasMore={history.length === 100} otherMemberId={otherId} meta={{ mode: (conversation.mode as "casual"|"matchmaking") ?? "matchmaking", status: conversation.status ?? "active", last_sender_id: conversation.last_sender_id, user_a_call_permission: conversation.user_a_call_permission ?? "none", user_b_call_permission: conversation.user_b_call_permission ?? "none" }} />}
   </main>;
 }

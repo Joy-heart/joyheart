@@ -14,7 +14,15 @@ export type ChatMessage = {
 export const MESSAGE_FIELDS = "id,sender_id,body,created_at,read_at,reply_to_message_id,edited_at,deleted_at";
 const PAGE_SIZE = 100;
 
-export default function ConversationClient({ conversationId, matchId, currentUserId, otherMemberId, initialMessages, initialHasMore }: { conversationId: string; matchId: string; currentUserId: string; otherMemberId: string; initialMessages: ChatMessage[]; initialHasMore: boolean }) {
+export type ConversationMeta = {
+  mode: "casual" | "matchmaking";
+  status: string;
+  last_sender_id: string | null;
+  user_a_call_permission: string;
+  user_b_call_permission: string;
+};
+
+export default function ConversationClient({ conversationId, matchId, currentUserId, otherMemberId, initialMessages, initialHasMore, meta }: { conversationId: string; matchId: string; currentUserId: string; otherMemberId: string; initialMessages: ChatMessage[]; initialHasMore: boolean; meta?: ConversationMeta }) {
   const router = useRouter();
   const [messages, setMessages] = useState(initialMessages);
   const [body, setBody] = useState("");
@@ -138,7 +146,14 @@ export default function ConversationClient({ conversationId, matchId, currentUse
     else { setConversationClosed(true); setBody(""); setNotice("This member has been blocked. This conversation is now closed."); }
   }
 
+  const modeLabel = meta?.mode === "casual" ? "Quick Spark" : "Deep Dive";
+  const yourTurn = meta?.last_sender_id && meta.last_sender_id !== currentUserId;
+
   return <section className="member-panel chat-layout">
+    <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:12,padding:"0 4px"}}>
+      <span style={{background:"#E5BD83",color:"#29232A",padding:"4px 10px",borderRadius:999,fontSize:12,fontWeight:600}}>{modeLabel}</span>
+      {yourTurn && <span style={{color:"#527D68",fontSize:13,fontWeight:600}}>Your turn</span>}
+    </div>
     <div className="chat-messages" ref={scrollerRef} onScroll={() => {
       const scroller = scrollerRef.current;
       if (!scroller) return;
