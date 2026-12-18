@@ -1689,6 +1689,14 @@ html[data-theme="dark"] .staff-console-drawer a[aria-current="page"] { backgroun
 .chat-theme-dusk .chat-messages{background:linear-gradient(#3c2c22,#241810);border-radius:18px;padding:12px}
 .chat-theme-dusk .chat-bubble{background:#5c4636;color:#fff8f4}
 .chat-theme-dusk .chat-bubble.mine{background:#8a5a32;color:#fff8f4}
+.chat-stack{display:flex;flex-direction:column;align-items:flex-start;max-width:100%}
+.chat-row.mine .chat-stack{align-items:flex-end}
+.chat-reactions,.chat-reaction-picker{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.chat-reaction{min-height:44px;min-width:44px;border:1px solid var(--joy-border);border-radius:999px;background:#fff;color:var(--joy-charcoal);font:inherit;display:inline-flex;align-items:center;justify-content:center;gap:4px;padding:0 10px;cursor:pointer}
+.chat-reaction[aria-pressed="true"]{background:#f6e9ec;border-color:var(--joy-burgundy);color:var(--joy-burgundy)}
+.chat-typing{min-height:1.25rem;margin:0;color:var(--joy-burgundy);font-size:.82rem;letter-spacing:.04em}
+.chat-theme-evening .chat-reaction,.chat-theme-dusk .chat-reaction{background:transparent;color:#fff8f4;border-color:rgba(255,248,244,.4)}
+.chat-theme-evening .chat-typing,.chat-theme-dusk .chat-typing{color:#e5bd83}
 @media (max-width:800px){
   .chat-layout.with-menu{grid-template-columns:1fr}
   .conversation-menu{max-height:none}

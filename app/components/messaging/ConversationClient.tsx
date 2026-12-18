@@ -6,6 +6,8 @@ import { supabase } from "@/app/lib/supabase/client";
 import { mergeMessages, olderMessageFilter, preservedScrollTop, MESSAGE_FIELDS, type ChatMessage } from "@/app/lib/messaging/message-history";
 import { avatarDisplay, initialsFromName, loadConversationPhotos, messagePhotoPlacement } from "@/app/lib/messaging/conversation-photos";
 import { applyPrefsPatch, replyExcerpt, saveConversationPrefs, visibleMessages, type ConversationPrefs } from "@/app/lib/messaging/conversation-desk";
+import { groupedReactions, reactionFromRow, reactionsForMessage, removeReaction, toggleMemberReaction, upsertReaction, REACTION_GLYPHS, REACTION_KEYS, REACTION_LABELS, type MessageReaction, type ReactionKey } from "@/app/lib/messaging/reactions";
+import { canSendTyping, otherIsTyping, shouldRefreshTyping, typingPayload, typingStatusFromChannel, typingTopic, TYPING_IDLE_MS, type TypingLink } from "@/app/lib/messaging/typing";
 import ConversationMenu from "@/app/components/messaging/ConversationMenu";
 
 export type { ChatMessage };
@@ -37,9 +39,17 @@ export default function ConversationClient({ conversationId, matchId, currentUse
   const [prefs, setPrefs] = useState(initialPrefs);
   const [menuOpen, setMenuOpen] = useState(false);
   const [undoPrefs, setUndoPrefs] = useState<ConversationPrefs | null>(null);
+  const [reactions, setReactions] = useState<MessageReaction[]>([]);
+  const [reactionsReady, setReactionsReady] = useState(false);
+  const [pickerFor, setPickerFor] = useState<string | null>(null);
+  const [otherTyping, setOtherTyping] = useState(false);
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const stickToBottom = useRef(true);
   const pendingScrollRestore = useRef<{ height: number; top: number } | null>(null);
+  const typingChannelRef = useRef<{ track: (payload: { typing: true }) => Promise<unknown>; untrack: () => Promise<unknown> } | null>(null);
+  const typingIdle = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastTypingSent = useRef(0);
+  const typingLink = useRef<TypingLink>("joining");
 
   useEffect(() => {
     let cancelled = false;
@@ -137,15 +147,124 @@ export default function ConversationClient({ conversationId, matchId, currentUse
         const row = payload.new as ChatMessage;
         if (!row?.id) return;
         setMessages((current) => mergeMessages(current, [row]));
+        if (row.deleted_at) setReactions((current) => current.filter((reaction) => reaction.message_id !== row.id));
         if (row.sender_id !== currentUserId && !row.read_at) void supabase.rpc("joyheart_mark_conversation_read", { p_conversation_id: conversationId });
       }).subscribe();
     return () => { void supabase.removeChannel(channel); };
   }, [conversationId, currentUserId]);
 
+  const shown = visibleMessages(messages, prefs.hiddenBefore);
+  const reactionIds = shown.filter((message) => !message.deleted_at).map((message) => message.id).join(",");
+
+  useEffect(() => {
+    if (!supabase) return;
+    const ids = reactionIds ? reactionIds.split(",") : [];
+    if (ids.length === 0) {
+      setReactions([]);
+      setReactionsReady(false);
+      return;
+    }
+    let cancelled = false;
+    void supabase.from("message_reactions").select("message_id,user_id,reaction,conversation_id").in("message_id", ids).then(({ data, error }) => {
+      if (cancelled) return;
+      if (error || !data) {
+        setReactionsReady(false);
+        return;
+      }
+      setReactions(data.map((row) => reactionFromRow(row)).filter((row): row is MessageReaction => row !== null));
+      setReactionsReady(true);
+    });
+    return () => { cancelled = true; };
+  }, [conversationId, reactionIds]);
+
+  useEffect(() => {
+    if (!supabase) return;
+    const channel = supabase.channel("joyheart-reactions-" + conversationId)
+      .on("postgres_changes", { event: "*", schema: "public", table: "message_reactions", filter: "conversation_id=eq." + conversationId }, (payload) => {
+        setReactions((current) => {
+          if (payload.eventType === "DELETE") {
+            const oldRow = payload.old as { message_id?: string; user_id?: string };
+            return removeReaction(current, oldRow.message_id ?? "", oldRow.user_id ?? "");
+          }
+          const row = reactionFromRow(payload.new as Record<string, unknown>);
+          if (!row || (row.conversation_id && row.conversation_id !== conversationId)) return current;
+          return upsertReaction(current, row);
+        });
+      }).subscribe();
+    return () => { void supabase.removeChannel(channel); };
+  }, [conversationId]);
+
+  useEffect(() => {
+    if (!supabase) return;
+    const topic = typingTopic(conversationId);
+    if (!topic) return;
+    const channel = supabase.channel(topic, { config: { private: true, presence: { key: currentUserId } } });
+    typingChannelRef.current = channel;
+    typingLink.current = "joining";
+    channel.on("presence", { event: "sync" }, () => {
+      if (typingLink.current !== "subscribed") return;
+      setOtherTyping(otherIsTyping(channel.presenceState() as Record<string, Array<{ typing?: boolean }>>, currentUserId, otherMemberId));
+    });
+    channel.subscribe((status) => {
+      const next = typingStatusFromChannel(status, typingLink.current);
+      typingLink.current = next;
+      if (next === "subscribed") {
+        setOtherTyping(otherIsTyping(channel.presenceState() as Record<string, Array<{ typing?: boolean }>>, currentUserId, otherMemberId));
+        return;
+      }
+      if (typingIdle.current) clearTimeout(typingIdle.current);
+      lastTypingSent.current = 0;
+      setOtherTyping(false);
+    });
+    return () => {
+      if (typingIdle.current) clearTimeout(typingIdle.current);
+      const wasSubscribed = typingLink.current === "subscribed";
+      typingLink.current = "closed";
+      lastTypingSent.current = 0;
+      setOtherTyping(false);
+      typingChannelRef.current = null;
+      if (wasSubscribed) void channel.untrack();
+      void supabase.removeChannel(channel);
+    };
+  }, [conversationId, currentUserId, otherMemberId]);
+
+  function stopTyping() {
+    if (typingIdle.current) clearTimeout(typingIdle.current);
+    lastTypingSent.current = 0;
+    if (canSendTyping(typingLink.current, true)) void typingChannelRef.current?.untrack();
+  }
+
+  function noteTyping() {
+    const channel = typingChannelRef.current;
+    if (!channel || !canSendTyping(typingLink.current, !conversationClosed)) return;
+    const now = Date.now();
+    if (shouldRefreshTyping(lastTypingSent.current, now)) {
+      lastTypingSent.current = now;
+      void channel.track(typingPayload());
+    }
+    if (typingIdle.current) clearTimeout(typingIdle.current);
+    typingIdle.current = setTimeout(() => stopTyping(), TYPING_IDLE_MS);
+  }
+
+  async function toggleReaction(messageId: string, key: ReactionKey) {
+    if (!supabase || !reactionsReady || conversationClosed) return;
+    const previous = reactions;
+    setReactions(toggleMemberReaction(reactions, messageId, currentUserId, key));
+    const removing = previous.some((row) => row.message_id === messageId && row.user_id === currentUserId && row.reaction === key);
+    const result = removing
+      ? await supabase.from("message_reactions").delete().eq("message_id", messageId).eq("user_id", currentUserId)
+      : await supabase.from("message_reactions").upsert({ message_id: messageId, user_id: currentUserId, reaction: key, conversation_id: conversationId }, { onConflict: "message_id,user_id" });
+    if (result.error) {
+      setReactions(previous);
+      setNotice("That reaction could not be saved.");
+    }
+  }
+
   async function sendMessage(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const clean = body.trim();
     if (!clean || busy || conversationClosed || !supabase) return;
+    stopTyping();
     setBusy(true); setNotice("");
     const { error } = await supabase.rpc("joyheart_send_message", { p_conversation_id: conversationId, p_body: clean, p_reply_to_message_id: replyTo?.id ?? null });
     if (error) setNotice("Your message could not be sent. The conversation may be unavailable.");
@@ -179,6 +298,7 @@ export default function ConversationClient({ conversationId, matchId, currentUse
 
   async function unmatchMember() {
     if (!supabase || !window.confirm("Unmatch this member? You will no longer be able to message each other, and this match cannot be reopened.")) return;
+    stopTyping();
     setBusy(true);
     const { error } = await supabase.rpc("joyheart_unmatch_member", { p_match_id: matchId });
     setBusy(false);
@@ -188,12 +308,11 @@ export default function ConversationClient({ conversationId, matchId, currentUse
 
   async function blockMember() {
     if (!supabase || !window.confirm("Block this member? They will no longer be able to message you.")) return;
+    stopTyping();
     const { error } = await supabase.rpc("joyheart_block_member", { p_target_id: otherMemberId });
     if (error) setNotice("We could not block this member. Please try again.");
     else { setConversationClosed(true); setBody(""); setNotice("This member has been blocked. This conversation is now closed."); }
   }
-
-  const shown = visibleMessages(messages, prefs.hiddenBefore);
 
   return <section className={"member-panel chat-layout chat-theme-" + prefs.theme + (menuOpen ? " with-menu" : "")}>
     <div>
@@ -217,6 +336,7 @@ export default function ConversationClient({ conversationId, matchId, currentUse
         const quoted = message.reply_to_message_id ? shown.find((item) => item.id === message.reply_to_message_id) : null;
         return <div key={message.id} className={"chat-row" + (own ? " mine" : "")}>
           <ChatAvatar name={name} src={photoSrc} onFail={() => setPhotoFailed((current) => ({ ...current, [message.sender_id]: true }))} />
+          <div className="chat-stack">
           <article id={"message-" + message.id} className={"chat-bubble " + (own ? "mine" : "")}>
           {message.reply_to_message_id ? <div className="chat-reply-preview"><strong>{quoted ? (quoted.sender_id === currentUserId ? "You" : otherDisplayName) : "Earlier message"}</strong><span>{quoted ? replyExcerpt(quoted.deleted_at ? "Deleted message" : quoted.body) : "Not in this view"}</span></div> : null}
           <div>{message.deleted_at ? "This message was deleted" : message.body}</div>
@@ -229,13 +349,20 @@ export default function ConversationClient({ conversationId, matchId, currentUse
             {!own && !conversationClosed && <button type="button" onClick={() => router.push(`/report?member=${encodeURIComponent(otherMemberId)}&conversation=${encodeURIComponent(conversationId)}&message=${encodeURIComponent(message.id)}`)}>Report message</button>}
           </div>}
           </article>
+          {reactionsReady && !message.deleted_at && !conversationClosed ? <div className="chat-reactions" role="group" aria-label={"Reactions on " + name + "'s message"}>
+            {groupedReactions(reactionsForMessage(reactions, message), currentUserId, otherMemberId, otherDisplayName).map((group) => <button type="button" key={group.key} className="chat-reaction" aria-pressed={group.mine} aria-label={group.label + ", " + group.count + ". " + group.who} onClick={() => void toggleReaction(message.id, group.key)}><span aria-hidden="true">{group.glyph}</span><span>{group.count}</span></button>)}
+            <button type="button" className="chat-reaction chat-reaction-add" aria-expanded={pickerFor === message.id} aria-label="Add a reaction" onClick={() => setPickerFor((current) => current === message.id ? null : message.id)}><span aria-hidden="true">♡</span></button>
+            {pickerFor === message.id ? <div className="chat-reaction-picker" role="group" aria-label="Choose a reaction">{REACTION_KEYS.map((key) => <button type="button" key={key} className="chat-reaction" aria-label={REACTION_LABELS[key]} onClick={() => { setPickerFor(null); void toggleReaction(message.id, key); }}><span aria-hidden="true">{REACTION_GLYPHS[key]}</span></button>)}</div> : null}
+          </div> : null}
+          </div>
         </div>;
       })}
     </div>
     {notice && <p className="member-alert" role="status">{notice} {undoPrefs ? <button type="button" onClick={() => { const previous = undoPrefs; setUndoPrefs(null); void updatePrefs(previous); }}>Undo</button> : null}</p>}
+    <p className="chat-typing" role="status" aria-live="polite">{otherTyping ? "Typing…" : ""}</p>
     {!conversationClosed && <form className="chat-compose" onSubmit={editing ? saveEdit : sendMessage}>
       {(replyTo || editing) && <div className="chat-compose-context">{editing ? "Editing your message" : "Replying to " + (replyTo ? (replyTo.sender_id === currentUserId ? "you" : otherDisplayName) : "") + ": " + replyExcerpt(replyTo?.body ?? "")} <button type="button" onClick={() => { setReplyTo(null); setEditing(null); setBody(""); }}>Cancel</button></div>}
-      <textarea aria-label={editing ? "Edit message" : "Your message"} maxLength={4000} placeholder="Write a thoughtful message…" value={body} onChange={(event) => setBody(event.target.value)} />
+      <textarea aria-label={editing ? "Edit message" : "Your message"} maxLength={4000} placeholder="Write a thoughtful message…" value={body} onBlur={() => stopTyping()} onChange={(event) => { setBody(event.target.value); noteTyping(); }} />
       <button className="member-action" type="submit" disabled={busy || !body.trim()}>{busy ? "Saving…" : editing ? "Save edit" : "Send message"}</button>
     </form>}
     <p style={{color:"var(--joy-muted)",fontSize:".85rem",margin:0}}>Deleted messages are retained securely for safety review. Blocking or unmatching closes this conversation. Reports are private.</p>
