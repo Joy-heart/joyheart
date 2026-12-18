@@ -88,7 +88,7 @@ export default function ConversationMenu({
       <summary>{titles.get("media")}</summary>
       <div className="conversation-menu-body">
         {links.length === 0 ? <p>No links have been shared in the messages loaded here.</p> : <ul className="conversation-link-list">{links.map((url) => <li key={url}><a href={url} rel="noreferrer noopener" target="_blank">{url}</a></li>)}</ul>}
-        <p className="conversation-menu-note">Photos, voice notes and documents are not part of messages yet. Profile photos stay on the private photo route.</p>
+        <p className="conversation-menu-note">JPEG, PNG and WebP images can be sent in a message. Voice notes and documents are not part of messages.</p>
       </div>
     </details>
 
@@ -103,7 +103,7 @@ export default function ConversationMenu({
         <ul className="conversation-search-results">{found.map((message) => <li key={message.id}><button type="button" onClick={() => {
           const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
           document.getElementById("message-" + message.id)?.scrollIntoView({ block: "center", behavior: reduce ? "auto" : "smooth" });
-        }}>{replyExcerpt(message.body, 80)}</button></li>)}</ul>
+        }}>{replyExcerpt(message.body ?? "", 80)}</button></li>)}</ul>
       </div>
     </details>
 

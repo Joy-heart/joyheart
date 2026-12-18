@@ -36,7 +36,7 @@ export default function MemberReportForm({
       setBusy(false);
       return;
     }
-    const { error } = await supabase.rpc("joyheart_report_member", {
+    const { data, error } = await supabase.rpc("joyheart_report_member", {
       p_reported_id: target,
       p_reason: detail,
       p_conversation_id: conversationId,
@@ -46,6 +46,9 @@ export default function MemberReportForm({
     if (error) {
       setNotice("We could not submit this report. Check the member reference and try again.");
       return;
+    }
+    if (typeof data === "string" && messageId) {
+      void fetch("/api/reports/" + data + "/media-evidence", { method: "POST" }).catch(() => undefined);
     }
     setNotice("Your report has been sent privately to the JoyHeart safety team. Thank you for speaking up.");
     setReason("");

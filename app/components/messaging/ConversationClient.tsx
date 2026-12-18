@@ -8,8 +8,12 @@ import { avatarDisplay, initialsFromName, loadConversationPhotos, messagePhotoPl
 import { applyPrefsPatch, replyExcerpt, saveConversationPrefs, visibleMessages, type ConversationPrefs } from "@/app/lib/messaging/conversation-desk";
 import { groupedReactions, reactionFromRow, reactionsForMessage, removeReaction, toggleMemberReaction, upsertReaction, REACTION_GLYPHS, REACTION_KEYS, REACTION_LABELS, type MessageReaction, type ReactionKey } from "@/app/lib/messaging/reactions";
 import { canSendTyping, otherIsTyping, shouldRefreshTyping, typingPayload, typingStatusFromChannel, typingTopic, TYPING_IDLE_MS, type TypingLink } from "@/app/lib/messaging/typing";
+import { imageCommitCaption, imageDraftsSendable, MAX_IMAGES_PER_MESSAGE, messageText } from "@/app/lib/messaging/conversation-images";
 import ConversationMenu from "@/app/components/messaging/ConversationMenu";
 import OpeningActs from "@/app/components/messaging/OpeningActs";
+
+type ChatImage = { id: string; messageId: string; position: number | null; width: number | null; height: number | null; caption: string };
+type ImageDraft = { key: string; previewUrl: string; status: "uploading" | "ready" | "error"; id?: string; width?: number; height?: number; file?: File };
 
 export type { ChatMessage };
 export { MESSAGE_FIELDS };
@@ -44,6 +48,11 @@ export default function ConversationClient({ conversationId, matchId, currentUse
   const [reactions, setReactions] = useState<MessageReaction[]>([]);
   const [reactionsReady, setReactionsReady] = useState(false);
   const [pickerFor, setPickerFor] = useState<string | null>(null);
+  const [images, setImages] = useState<ChatImage[]>([]);
+  const [drafts, setDrafts] = useState<ImageDraft[]>([]);
+  const [viewer, setViewer] = useState<{ items: ChatImage[]; index: number } | null>(null);
+  const [galleryOpen, setGalleryOpen] = useState(false);
+  const fileRef = useRef<HTMLInputElement | null>(null);
   const [otherTyping, setOtherTyping] = useState(false);
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const stickToBottom = useRef(true);
@@ -116,6 +125,14 @@ export default function ConversationClient({ conversationId, matchId, currentUse
       stickToBottom.current = true;
       setMessages((current) => mergeMessages(current, data as ChatMessage[]));
     }
+    await refreshImages();
+  }
+
+  async function refreshImages() {
+    const response = await fetch("/api/conversation-media/conversations/" + conversationId, { headers: { accept: "application/json" } });
+    if (!response.ok) return;
+    const payload = await response.json() as { images?: ChatImage[] };
+    if (Array.isArray(payload.images)) setImages(payload.images);
   }
 
   async function loadEarlier() {
@@ -154,6 +171,12 @@ export default function ConversationClient({ conversationId, matchId, currentUse
       }).subscribe();
     return () => { void supabase.removeChannel(channel); };
   }, [conversationId, currentUserId]);
+
+  useEffect(() => {
+    void refreshImages();
+    // Gallery rows are loaded by id. Message rows stay on MESSAGE_FIELDS.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [conversationId]);
 
   const shown = visibleMessages(messages, prefs.hiddenBefore);
   const reactionIds = shown.filter((message) => !message.deleted_at).map((message) => message.id).join(",");
@@ -262,15 +285,87 @@ export default function ConversationClient({ conversationId, matchId, currentUse
     }
   }
 
+  async function uploadDraft(draftKey: string, file: File) {
+    setDrafts((current) => current.map((draft) => draft.key === draftKey ? { ...draft, status: "uploading" } : draft));
+    const form = new FormData();
+    form.set("conversationId", conversationId);
+    form.set("image", file);
+    const response = await fetch("/api/conversation-media/images", {
+      method: "POST",
+      headers: { "Idempotency-Key": draftKey },
+      body: form,
+    });
+    const payload = await response.json().catch(() => null) as { id?: string; width?: number; height?: number; error?: string } | null;
+    const width = payload?.width;
+    const height = payload?.height;
+    if (!response.ok || !payload?.id || typeof width !== "number" || typeof height !== "number" || !Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1) {
+      setDrafts((current) => current.map((draft) => draft.key === draftKey ? { ...draft, status: "error" } : draft));
+      setNotice(payload?.error || "That image could not be uploaded.");
+      return;
+    }
+    setDrafts((current) => current.map((draft) => draft.key === draftKey ? {
+      ...draft,
+      status: "ready",
+      id: payload.id,
+      width,
+      height,
+    } : draft));
+  }
+
+  function addImages(list: FileList | null) {
+    if (!list || editing) return;
+    const accepted = Array.from(list).filter((file) => /image\/(jpeg|png|webp)/i.test(file.type));
+    const room = Math.max(0, MAX_IMAGES_PER_MESSAGE - drafts.length);
+    const next = accepted.slice(0, room).map((file) => ({
+      key: crypto.randomUUID(),
+      previewUrl: URL.createObjectURL(file),
+      status: "uploading" as const,
+      file,
+    }));
+    if (next.length === 0) {
+      if (accepted.length > 0) setNotice("You can add up to four images on one message.");
+      if (fileRef.current) fileRef.current.value = "";
+      return;
+    }
+    setDrafts((current) => [...current, ...next].slice(0, MAX_IMAGES_PER_MESSAGE));
+    for (const draft of next) void uploadDraft(draft.key, draft.file);
+    if (fileRef.current) fileRef.current.value = "";
+  }
+
+  async function removeDraft(draft: ImageDraft) {
+    if (draft.id) await fetch("/api/conversation-media/images/" + draft.id, { method: "DELETE" });
+    URL.revokeObjectURL(draft.previewUrl);
+    setDrafts((current) => current.filter((item) => item.key !== draft.key));
+  }
+
   async function sendMessage(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const clean = body.trim();
-    if (!clean || busy || conversationClosed || !supabase) return;
+    const ready = drafts.filter((draft) => draft.status === "ready" && draft.id);
+    if (!imageDraftsSendable(body, drafts) || busy || conversationClosed || !supabase) return;
     stopTyping();
     setBusy(true); setNotice("");
-    const { error } = await supabase.rpc("joyheart_send_message", { p_conversation_id: conversationId, p_body: clean, p_reply_to_message_id: replyTo?.id ?? null });
-    if (error) setNotice("Your message could not be sent. The conversation may be unavailable.");
-    else { setBody(""); setReplyTo(null); stickToBottom.current = true; await refreshMessages(); }
+    if (ready.length === 0) {
+      const { error } = await supabase.rpc("joyheart_send_message", { p_conversation_id: conversationId, p_body: body.trim(), p_reply_to_message_id: replyTo?.id ?? null });
+      if (error) setNotice("Your message could not be sent. The conversation may be unavailable.");
+      else { setBody(""); setReplyTo(null); stickToBottom.current = true; await refreshMessages(); }
+      setBusy(false);
+      return;
+    }
+    const { error } = await supabase.rpc("joyheart_commit_image_message", {
+      p_conversation_id: conversationId,
+      p_caption: imageCommitCaption(body),
+      p_media_ids: ready.map((draft) => draft.id),
+      p_reply_to_message_id: replyTo?.id ?? null,
+    });
+    if (error) setNotice("Your image could not be sent. The conversation may be unavailable.");
+    else {
+      for (const draft of drafts) URL.revokeObjectURL(draft.previewUrl);
+      setDrafts([]);
+      setBody("");
+      setReplyTo(null);
+      stickToBottom.current = true;
+      await refreshMessages();
+    }
     setBusy(false);
   }
 
@@ -294,7 +389,7 @@ export default function ConversationClient({ conversationId, matchId, currentUse
   }
 
   async function copyMessage(message: ChatMessage) {
-    try { await navigator.clipboard.writeText(message.body); setNotice("Message copied."); }
+    try { await navigator.clipboard.writeText(messageText(message.body)); setNotice("Message copied."); }
     catch { setNotice("Copy is unavailable in this browser."); }
   }
 
@@ -342,13 +437,14 @@ export default function ConversationClient({ conversationId, matchId, currentUse
           <ChatAvatar name={name} src={photoSrc} onFail={() => setPhotoFailed((current) => ({ ...current, [message.sender_id]: true }))} />
           <div className="chat-stack">
           <article id={"message-" + message.id} className={"chat-bubble " + (own ? "mine" : "")}>
-          {message.reply_to_message_id ? <div className="chat-reply-preview"><strong>{quoted ? (quoted.sender_id === currentUserId ? "You" : otherDisplayName) : "Earlier message"}</strong><span>{quoted ? replyExcerpt(quoted.deleted_at ? "Deleted message" : quoted.body) : "Not in this view"}</span></div> : null}
-          <div>{message.deleted_at ? "This message was deleted" : message.body}</div>
+          {message.reply_to_message_id ? <div className="chat-reply-preview"><strong>{quoted ? (quoted.sender_id === currentUserId ? "You" : otherDisplayName) : "Earlier message"}</strong><span>{quoted ? replyExcerpt(quoted.deleted_at ? "Deleted message" : messageText(quoted.body)) : "Not in this view"}</span></div> : null}
+          <div>{message.deleted_at ? "This message was deleted" : messageText(message.body)}</div>
+          {!message.deleted_at && images.some((image) => image.messageId === message.id) ? <div className="chat-image-grid">{images.filter((image) => image.messageId === message.id).map((image) => <button type="button" key={image.id} onClick={() => setViewer({ items: images.filter((item) => item.messageId === message.id), index: images.filter((item) => item.messageId === message.id).findIndex((item) => item.id === image.id) })}><img src={"/api/conversation-media/images/" + image.id + "/thumb"} alt="" referrerPolicy="no-referrer" /></button>)}</div> : null}
           <small style={{display:"block",opacity:.7,marginTop:6}}>{new Date(message.created_at).toLocaleString()}{message.edited_at && !message.deleted_at ? " · edited" : ""}{own && message.read_at ? " · Seen" : ""}</small>
           {!message.deleted_at && <div className="chat-message-actions">
             <button type="button" onClick={() => void copyMessage(message)}>Copy</button>
             {!conversationClosed && <button type="button" onClick={() => { setReplyTo(message); setEditing(null); }}>Reply</button>}
-            {own && !conversationClosed && <button type="button" onClick={() => { setEditing(message); setBody(message.body); setReplyTo(null); }}>Edit</button>}
+            {own && !conversationClosed && <button type="button" onClick={() => { setEditing(message); setDrafts([]); setBody(messageText(message.body)); setReplyTo(null); }}>Edit</button>}
             {own && !conversationClosed && <button type="button" onClick={() => void deleteMessage(message)} disabled={busy}>Delete</button>}
             {!own && !conversationClosed && <button type="button" onClick={() => router.push(`/report?member=${encodeURIComponent(otherMemberId)}&conversation=${encodeURIComponent(conversationId)}&message=${encodeURIComponent(message.id)}`)}>Report message</button>}
           </div>}
@@ -365,12 +461,30 @@ export default function ConversationClient({ conversationId, matchId, currentUse
     {notice && <p className="member-alert" role="status">{notice} {undoPrefs ? <button type="button" onClick={() => { const previous = undoPrefs; setUndoPrefs(null); void updatePrefs(previous); }}>Undo</button> : null}</p>}
     <p className="chat-typing" role="status" aria-live="polite">{otherTyping ? "Typing…" : ""}</p>
     {!conversationClosed && <form className="chat-compose" onSubmit={editing ? saveEdit : sendMessage}>
-      {(replyTo || editing) && <div className="chat-compose-context">{editing ? "Editing your message" : "Replying to " + (replyTo ? (replyTo.sender_id === currentUserId ? "you" : otherDisplayName) : "") + ": " + replyExcerpt(replyTo?.body ?? "")} <button type="button" onClick={() => { setReplyTo(null); setEditing(null); setBody(""); }}>Cancel</button></div>}
-      <textarea aria-label={editing ? "Edit message" : "Your message"} maxLength={4000} placeholder="Write a thoughtful message…" value={body} onBlur={() => stopTyping()} onChange={(event) => { setBody(event.target.value); noteTyping(); }} />
-      <button className="member-action" type="submit" disabled={busy || !body.trim()}>{busy ? "Saving…" : editing ? "Save edit" : "Send message"}</button>
+      {(replyTo || editing) && <div className="chat-compose-context">{editing ? "Editing your message" : "Replying to " + (replyTo ? (replyTo.sender_id === currentUserId ? "you" : otherDisplayName) : "") + ": " + replyExcerpt(messageText(replyTo?.body))} <button type="button" onClick={() => { setReplyTo(null); setEditing(null); setBody(""); }}>Cancel</button></div>}
+      {drafts.length > 0 && <div className="chat-drafts">{drafts.map((draft) => <div key={draft.key} className="chat-draft">
+        <img src={draft.previewUrl} alt="" />
+        <button type="button" onClick={() => void removeDraft(draft)}>Remove</button>
+        {draft.status === "uploading" ? <span>Uploading…</span> : null}
+        {draft.status === "error" && draft.file ? <button type="button" onClick={() => void uploadDraft(draft.key, draft.file as File)}>Retry</button> : null}
+      </div>)}</div>}
+      <textarea aria-label={editing ? "Edit message" : "Your message"} maxLength={4000} placeholder={editing ? "Write a thoughtful message…" : "Write a message, or add up to four images…"} value={body} onBlur={() => stopTyping()} onChange={(event) => { setBody(event.target.value); noteTyping(); }} />
+      {!editing ? <label className="member-action secondary chat-image-picker">Add images<input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={(event) => addImages(event.target.files)} /></label> : null}
+      {!editing && images.length > 0 ? <button className="member-action secondary" type="button" onClick={() => setGalleryOpen(true)}>Photos</button> : null}
+      <button className="member-action" type="submit" disabled={busy || (editing ? !body.trim() : !imageDraftsSendable(body, drafts))}>{busy ? "Saving…" : editing ? "Save edit" : "Send message"}</button>
     </form>}
     <p style={{color:"var(--joy-muted)",fontSize:".85rem",margin:0}}>Deleted messages are retained securely for safety review. Blocking or unmatching closes this conversation. Reports are private.</p>
     </div>
     {menuOpen ? <ConversationMenu otherName={otherDisplayName} matchedAt={matchedAt} prefs={prefs} messages={shown} busy={busy} onChange={(patch) => void updatePrefs(patch)} onInsert={(text) => { setEditing(null); setReplyTo(null); setBody(text); }} onBlock={() => void blockMember()} onUnmatch={() => void unmatchMember()} onReport={() => router.push(`/report?member=${encodeURIComponent(otherMemberId)}&conversation=${encodeURIComponent(conversationId)}`)} /> : null}
+    {viewer && viewer.items[viewer.index] ? <div className="chat-viewer" role="dialog" aria-modal="true" aria-label="Image viewer">
+      <button type="button" className="member-action secondary" onClick={() => setViewer(null)}>Close</button>
+      {viewer.items.length > 1 ? <button type="button" className="member-action secondary" onClick={() => setViewer({ items: viewer.items, index: (viewer.index + viewer.items.length - 1) % viewer.items.length })}>Previous</button> : null}
+      <img src={"/api/conversation-media/images/" + viewer.items[viewer.index].id} alt="" referrerPolicy="no-referrer" />
+      {viewer.items.length > 1 ? <button type="button" className="member-action secondary" onClick={() => setViewer({ items: viewer.items, index: (viewer.index + 1) % viewer.items.length })}>Next</button> : null}
+    </div> : null}
+    {galleryOpen ? <div className="chat-viewer" role="dialog" aria-modal="true" aria-label="Conversation photos">
+      <button type="button" className="member-action secondary" onClick={() => setGalleryOpen(false)}>Close</button>
+      <div className="chat-image-grid">{images.map((image, index) => <button type="button" key={image.id} onClick={() => { setGalleryOpen(false); setViewer({ items: images, index }); }}><img src={"/api/conversation-media/images/" + image.id + "/thumb"} alt="" referrerPolicy="no-referrer" /></button>)}</div>
+    </div> : null}
   </section>;
 }
