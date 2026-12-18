@@ -171,8 +171,8 @@ export function visibleMessages<T extends { created_at: string }>(messages: T[],
   return messages.filter((message) => message.created_at > hiddenBefore);
 }
 
-export function replyExcerpt(body: string, max = 140) {
-  const clean = body.replace(/\s+/g, " ").trim();
+export function replyExcerpt(body: string | null | undefined, max = 140) {
+  const clean = (body ?? "").replace(/\s+/g, " ").trim();
   if (clean.length <= max) return clean;
   return clean.slice(0, max - 1) + "…";
 }
@@ -184,7 +184,7 @@ export function extractSharedLinks(messages: { body: string; deleted_at?: string
   const links: string[] = [];
   for (const message of messages) {
     if (message.deleted_at) continue;
-    for (const match of message.body.matchAll(LINK_PATTERN)) {
+    for (const match of (message.body ?? "").matchAll(LINK_PATTERN)) {
       const url = match[0].replace(/[),.]+$/, "");
       if (seen.has(url)) continue;
       seen.add(url);
@@ -201,7 +201,7 @@ export function searchMessages<T extends { body: string; created_at: string; del
   return messages.filter((message) => {
     if (message.deleted_at) return false;
     if (day && !message.created_at.startsWith(day)) return false;
-    if (needle && !message.body.toLowerCase().includes(needle)) return false;
+    if (needle && !(message.body ?? "").toLowerCase().includes(needle)) return false;
     return true;
   });
 }

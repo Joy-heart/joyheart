@@ -262,3 +262,58 @@ export async function validateAndNormalizePhoto(input: ArrayBuffer, declaredMime
   return { bytes: normalized, mimeType: "image/webp", sourceMimeType: header.mime, width: decoded.width,
     height: decoded.height, sourceFileSizeBytes: input.byteLength, fileSizeBytes: normalized.byteLength, sha256Hex };
 }
+
+export const CONVERSATION_THUMB_EDGE = 480;
+
+function fittedSize(width: number, height: number, maxEdge: number) {
+  const edge = Math.max(width, height);
+  if (edge <= maxEdge) return { width, height };
+  const scale = maxEdge / edge;
+  return {
+    width: Math.max(1, Math.round(width * scale)),
+    height: Math.max(1, Math.round(height * scale)),
+  };
+}
+
+function downsample(source: ImageData, width: number, height: number) {
+  const dest = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y += 1) {
+    const sy = Math.min(source.height - 1, Math.floor((y + 0.5) * source.height / height));
+    for (let x = 0; x < width; x += 1) {
+      const sx = Math.min(source.width - 1, Math.floor((x + 0.5) * source.width / width));
+      const from = (sy * source.width + sx) * 4;
+      const to = (y * width + x) * 4;
+      dest[to] = source.data[from];
+      dest[to + 1] = source.data[from + 1];
+      dest[to + 2] = source.data[from + 2];
+      dest[to + 3] = source.data[from + 3];
+    }
+  }
+  return new ImageData(dest, width, height);
+}
+
+// A real WebP no wider or taller than 480px. Callers must not store the full
+// image a second time under the thumbnail path.
+export async function webpThumbnail(bytes: ArrayBuffer, maxEdge = CONVERSATION_THUMB_EDGE) {
+  if (!(bytes instanceof ArrayBuffer) || bytes.byteLength < 16) fail("The thumbnail source is empty.", "decode");
+  try { await codecsReady; }
+  catch (error) {
+    if (error instanceof PhotoValidationError) throw error;
+    throw new PhotoValidationError("Image processing is temporarily unavailable.", "webp_encoder_init", { cause: error });
+  }
+  let decoded: ImageData;
+  try { decoded = await withCodecTimeout(decodeWebp(bytes), "WebP thumbnail decode"); }
+  catch { fail("The thumbnail source could not be decoded.", "decode"); }
+  const fitted = fittedSize(decoded.width, decoded.height, maxEdge);
+  if (fitted.width > maxEdge || fitted.height > maxEdge) fail("The thumbnail is too large.", "encode");
+  const image = fitted.width === decoded.width && fitted.height === decoded.height
+    ? decoded
+    : downsample(decoded, fitted.width, fitted.height);
+  let encoded: ArrayBuffer;
+  try { encoded = await withCodecTimeout(encodeWebp(image, { quality: 70, alpha_quality: 80, method: 4 }), "WebP thumbnail encode"); }
+  catch { fail("The thumbnail could not be encoded.", "encode"); }
+  if (!(encoded instanceof ArrayBuffer) || encoded.byteLength < 16 || encoded.byteLength > PHOTO_MAX_BYTES) {
+    fail("The thumbnail could not be created.", "encode");
+  }
+  return { bytes: encoded, width: fitted.width, height: fitted.height };
+}

@@ -47,6 +47,14 @@ type DeletedEvidence = {
   deleted_at: string;
 };
 
+type ReportImage = {
+  media_id: string;
+  message_id: string | null;
+  width: number | null;
+  height: number | null;
+  position: number | null;
+};
+
 const ROLE_LABELS = { moderator: "Moderator", admin: "Admin", super_admin: "Super Admin" };
 
 export default function StaffReportReview({
@@ -71,6 +79,8 @@ export default function StaffReportReview({
   const [deletedEvidence, setDeletedEvidence] = useState<DeletedEvidence[] | null>(null);
   const [evidenceError, setEvidenceError] = useState("");
   const [evidenceLoading, setEvidenceLoading] = useState<"revisions" | "deleted" | null>(null);
+  const [reportImages, setReportImages] = useState<ReportImage[]>([]);
+  const [imageUrl, setImageUrl] = useState<string | null>(null);
 
   async function loadMore() {
     const oldest = reports[reports.length - 1];
@@ -102,6 +112,9 @@ export default function StaffReportReview({
     setRevisions(null);
     setDeletedEvidence(null);
     setEvidenceError("");
+    setReportImages([]);
+    if (imageUrl) URL.revokeObjectURL(imageUrl);
+    setImageUrl(null);
     const { data, error } = await supabase.rpc("joyheart_open_member_report", { p_report_id: reportId });
     setOpening(false);
     if (error || !data || typeof data !== "object") {
@@ -116,6 +129,19 @@ export default function StaffReportReview({
       return;
     }
     setOpened({ report: payload.report, messages: payload.messages ?? [] });
+    const listed = await supabase.rpc("joyheart_list_report_images", { p_report_id: reportId });
+    setReportImages(Array.isArray(listed.data) ? listed.data as ReportImage[] : []);
+  }
+
+  async function viewReportImage(reportId: string, mediaId: string) {
+    const response = await fetch("/api/staff/reports/" + reportId + "/media/" + mediaId);
+    if (!response.ok) {
+      setEvidenceError("This image is not available for your role.");
+      return;
+    }
+    const blob = await response.blob();
+    if (imageUrl) URL.revokeObjectURL(imageUrl);
+    setImageUrl(URL.createObjectURL(blob));
   }
 
   async function loadRevisions() {
@@ -210,12 +236,16 @@ export default function StaffReportReview({
                 <ol>
                   {opened.messages.map((message) => (
                     <li key={message.id}>
-                      <span>{message.deleted_at ? "This message was deleted" : message.body}</span>
+                      <span>{message.deleted_at ? "This message was deleted" : (message.body ?? "")}</span>
                       <time>{new Date(message.created_at).toLocaleString()}{message.edited_at ? " · edited" : ""}</time>
                     </li>
                   ))}
                 </ol>
               )}
+              {reportImages.length > 0 ? <div className="staff-report-images">{reportImages.map((image, index) => (
+                <button className="member-action secondary" type="button" key={image.media_id} onClick={() => void viewReportImage(opened.report.id, image.media_id)}>Image {index + 1}</button>
+              ))}</div> : null}
+              {imageUrl ? <div className="chat-viewer" role="dialog" aria-modal="true" aria-label="Report image"><button className="member-action secondary" type="button" onClick={() => { URL.revokeObjectURL(imageUrl); setImageUrl(null); }}>Close</button><img src={imageUrl} alt="" referrerPolicy="no-referrer" /></div> : null}
               {role === "admin" || role === "super_admin" ? (
                 <button className="member-action secondary" type="button" onClick={() => void loadRevisions()} disabled={evidenceLoading !== null}>
                   {evidenceLoading === "revisions" ? "Loading edit history…" : "Load edit history"}
