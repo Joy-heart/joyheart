@@ -52,8 +52,15 @@ test("opening acts do not replace messages, icebreakers, discovery, or realtime 
   assert.ok((migration.match(/joyheart\.opening_write', 'on', true/g) ?? []).length >= 4);
   assert.match(migration, /joyheart_lock_match_for_opening/);
   assert.match(migration, /hashtextextended\(v_low::text \|\| ':' \|\| v_high::text, 481516\)/);
+  assert.match(migration, /private\.joyheart_block_member is missing the pair advisory lock/);
+  const reconcile = readFileSync(new URL("../supabase/migrations/20261218170000_joyheart_pair_lock_reconcile.sql", import.meta.url), "utf8");
   const block = readFileSync(new URL("../supabase/migrations/20261217201000_joyheart_secure_message_edit.sql", import.meta.url), "utf8");
   assert.match(block, /hashtextextended\(v_low::text \|\| ':' \|\| v_high::text, 481516\)/);
+  assert.match(reconcile, /hashtextextended\(v_low::text \|\| ':' \|\| v_high::text, 481516\)/);
+  assert.doesNotMatch(reconcile, /create trigger|joyheart_unmatch_member|member_discovery|supabase_realtime/i);
+  const original = readFileSync(new URL("../supabase/migrations/20261109100000_joyheart_matching_and_messaging.sql", import.meta.url), "utf8");
+  const originalBlock = original.slice(original.indexOf("function private.joyheart_block_member"), original.indexOf("function private.joyheart_report_member"));
+  assert.doesNotMatch(originalBlock, /pg_advisory|481516/);
   for (const name of ["joyheart_choose_opening_prompt", "joyheart_save_opening_answer", "joyheart_reveal_opening", "joyheart_close_opening"]) {
     const start = migration.indexOf(`function private.${name}`);
     const end = migration.indexOf("create or replace function", start + 10);
