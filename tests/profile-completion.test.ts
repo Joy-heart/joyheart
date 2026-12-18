@@ -442,9 +442,9 @@ test("an unauthorized member cannot submit another profile, and this path never 
   const submitted = readySubmission();
   assert.equal(submitted.ok, true);
   if (submitted.ok) {
-    // Default readySubmission has no approved photo → pending_review
-    assert.equal(submitted.status, "pending_review");
-    assert.equal(submitted.changed, true);
+    // Default readySubmission has a pending photo → photo_pending
+    assert.equal(submitted.status, "photo_pending");
+    assert.equal(submitted.changed, false);
   }
   const autoPublished = readySubmission({ photoStatuses: ["approved"] });
   assert.equal(autoPublished.ok, true);
