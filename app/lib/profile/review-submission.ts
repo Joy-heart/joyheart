@@ -23,7 +23,7 @@ export type ReviewSubmissionInput = {
 };
 
 export type ReviewSubmissionDecision =
-  | { ok: true; status: "pending_review" | "published"; changed: boolean }
+  | { ok: true; status: "pending_review" | "published" | "photo_pending" | "not_ready"; changed: boolean }
   | { ok: false; reason: "unauthenticated" | "unauthorized" | "ineligible-account" | "missing-profile" | "not-draft" | "incomplete-profile" | "missing-photo" | "missing-compatibility" };
 
 function trimmedLength(value: string | null, min: number, max: number) {
@@ -46,7 +46,7 @@ export function hasQualifyingUpload(photoStatuses: string[]) {
 
 /**
  * Pure mirror of joyheart_submit_profile_for_review. The database function is
- * the authority. This never returns a transition to published.
+ * the authority. Fully eligible profiles with an approved photo publish automatically.
  */
 export function reviewSubmissionDecision(input: ReviewSubmissionInput): ReviewSubmissionDecision {
   if (!input.actorId) return { ok: false, reason: "unauthenticated" };
@@ -77,6 +77,14 @@ export function reviewSubmissionDecision(input: ReviewSubmissionInput): ReviewSu
   const present = new Set(input.answerKeys);
   if (!PERSONALITY_QUESTION_KEYS.every((key) => present.has(key))) {
     return { ok: false, reason: "missing-compatibility" };
+  }
+  const hasApprovedPhoto = input.photoStatuses.includes("approved");
+  const hasPendingPhoto = input.photoStatuses.includes("pending");
+  if (hasApprovedPhoto) {
+    return { ok: true, status: "published", changed: true };
+  }
+  if (hasPendingPhoto) {
+    return { ok: true, status: "photo_pending", changed: false };
   }
   return { ok: true, status: "pending_review", changed: true };
 }

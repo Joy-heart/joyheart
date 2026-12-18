@@ -11,16 +11,19 @@ on:
       - "supabase/tests/joyheart_region_profile_review.sql"
       - "supabase/tests/joyheart_profile_migration_reset.sql"
       - "supabase/tests/joyheart_staff_publication.sql"
+      - "supabase/tests/joyheart_automatic_publication.sql"
       - ".github/workflows/profile-migration-validation.yml"
   push:
     branches:
       - "fix/**"
+      - "feat/**"
     paths:
       - "supabase/migrations/**"
       - "supabase/tests/fixtures/joyheart_region_profile_review_fixture.sql"
       - "supabase/tests/joyheart_region_profile_review.sql"
       - "supabase/tests/joyheart_profile_migration_reset.sql"
       - "supabase/tests/joyheart_staff_publication.sql"
+      - "supabase/tests/joyheart_automatic_publication.sql"
       - ".github/workflows/profile-migration-validation.yml"
 
 permissions:
@@ -88,4 +91,13 @@ jobs:
         run: |
           psql -v ON_ERROR_STOP=1 \
             -f supabase/tests/joyheart_staff_publication.sql
-            
+
+      - name: Apply automatic profile publication migration
+        run: |
+          psql -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261218104000_joyheart_automatic_profile_publication.sql
+
+      - name: Test automatic profile publication security
+        run: |
+          psql -v ON_ERROR_STOP=1 \
+            -f supabase/tests/joyheart_automatic_publication.sql

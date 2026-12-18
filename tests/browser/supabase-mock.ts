@@ -188,6 +188,27 @@ export const supabase = {
       writeDb(db);
       return { data: { matched: false }, error: null };
     }
+    if (name === "joyheart_submit_profile_for_review") {
+      const force = new URLSearchParams(window.location.search).get("forceSubmit");
+      if (force === "not_ready") {
+        writeDb(db);
+        return { data: "not_ready", error: null };
+      }
+      const hasApproved = db.photos.some((photo) => photo.moderation_status === "approved");
+      const hasPending = db.photos.some((photo) => photo.moderation_status === "pending");
+      if (hasApproved) {
+        if (db.profile) db.profile.publication_status = "published";
+        writeDb(db);
+        return { data: "published", error: null };
+      }
+      if (hasPending) {
+        // Profile stays draft; photo moderation is still pending.
+        writeDb(db);
+        return { data: "photo_pending", error: null };
+      }
+      writeDb(db);
+      return { data: "pending_review", error: null };
+    }
     writeDb(db);
     return { data: null, error: null };
   },

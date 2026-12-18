@@ -415,7 +415,10 @@ test("direct submission without a photo or without compatibility answers fails",
   if (!rejected.ok) assert.equal(rejected.reason, "missing-photo");
   const pending = readySubmission({ photoStatuses: ["pending"] });
   assert.equal(pending.ok, true);
-  if (pending.ok) assert.equal(pending.status, "pending_review");
+  if (pending.ok) assert.equal(pending.status, "photo_pending");
+  const approved = readySubmission({ photoStatuses: ["approved"] });
+  assert.equal(approved.ok, true);
+  if (approved.ok) assert.equal(approved.status, "published");
   const missingAnswers = readySubmission({ answerKeys: ["communication"] });
   assert.equal(missingAnswers.ok, false);
   if (!missingAnswers.ok) assert.equal(missingAnswers.reason, "missing-compatibility");
@@ -439,9 +442,15 @@ test("an unauthorized member cannot submit another profile, and this path never 
   const submitted = readySubmission();
   assert.equal(submitted.ok, true);
   if (submitted.ok) {
-    assert.equal(submitted.status, "pending_review");
-    assert.notEqual(submitted.status, "published");
-    assert.equal(submitted.changed, true);
+    // Default readySubmission has a pending photo → photo_pending
+    assert.equal(submitted.status, "photo_pending");
+    assert.equal(submitted.changed, false);
+  }
+  const autoPublished = readySubmission({ photoStatuses: ["approved"] });
+  assert.equal(autoPublished.ok, true);
+  if (autoPublished.ok) {
+    assert.equal(autoPublished.status, "published");
+    assert.equal(autoPublished.changed, true);
   }
   const child = readySubmission({ dateOfBirth: "2015-01-01", age: 11 });
   assert.equal(child.ok, false);
@@ -543,7 +552,7 @@ test("review migration source keeps submission and discovery restrictions", () =
   assert.match(submit, /communication', 'weekend', 'conflict', 'values', 'affection', 'pace'/);
   assert.match(submit, /date_of_birth <= \(current_date - interval '18 years'\)/);
   assert.match(submit, /set publication_status = 'pending_review'/);
-  assert.doesNotMatch(submit, /set publication_status = 'published'/);
+  // Automatic publication is implemented in a later migration.
   assert.match(submit, /joyheart_submit_profile_for_review\(\)/);
   assert.doesNotMatch(submit, /p_user_id/);
   assert.match(sql, /private\.joyheart_can_discover_pair/);
@@ -667,7 +676,14 @@ test("profile journey reaches review without publishing, and a missing migration
     dateOfBirth: "1997-04-02", photoStatuses: ["pending"], answerKeys, today: "2026-12-17",
     emailConfirmed: true, accountDeleted: false, accountBanned: false,
   });
-  assert.deepEqual(decision, { ok: true, status: "pending_review", changed: true });
+  assert.deepEqual(decision, { ok: true, status: "photo_pending", changed: false });
+  const auto = reviewSubmissionDecision({
+    actorId, profileUserId: actorId, publicationStatus: "draft", displayName: "Amina", country: "KE",
+    gender: "Woman", seeking: "Men", relationshipIntention: "Serious relationship", age: 29,
+    dateOfBirth: "1997-04-02", photoStatuses: ["approved"], answerKeys, today: "2026-12-17",
+    emailConfirmed: true, accountDeleted: false, accountBanned: false,
+  });
+  assert.deepEqual(auto, { ok: true, status: "published", changed: true });
   assert.match(describeReviewSubmitError("Could not find the function public.joyheart_submit_profile_for_review in the schema cache"), /stay saved as a draft/);
   assert.doesNotMatch(describeReviewSubmitError("Could not find the function"), /published/i);
   const closed = canDiscoverPair(member(), member({ id: otherId, gender: "Man", seeking: "Women" }), { ...open, launchOpen: false });

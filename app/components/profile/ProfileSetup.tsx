@@ -267,10 +267,24 @@ export default function ProfileSetup({ initialProfile }: { initialProfile: Profi
       const { data, error } = await supabase.rpc("joyheart_submit_profile_for_review");
       if (error) throw new Error(describeReviewSubmitError(error.message));
       const status = typeof data === "string" ? data : "pending_review";
-      setSavedStatus(status);
-      setNotice(status === "published"
-        ? "Your profile is already published. Saving details does not change that."
-        : "Submitted for review. You are not discoverable until JoyHeart publishes your profile and at least one photo is approved.");
+      if (status === "published") {
+        setSavedStatus("published");
+        setNotice("Your profile is published. You can now discover members.");
+      } else if (status === "photo_pending") {
+        // Database leaves the profile as draft while the photo is pending.
+        // Do not store the RPC outcome as the publication status, so the
+        // Submit button remains available for resubmission after approval.
+        setNotice("Your photo is still being reviewed. Your profile will not be published until at least one photo is approved.");
+      } else if (status === "not_ready") {
+        // Database leaves the profile as draft when required details are incomplete.
+        // Keep the Submit button available so the member can retry after completing them.
+        setNotice("Please check and complete your profile details and compatibility answers, then submit again.");
+      } else if (status === "pending_review") {
+        setSavedStatus("pending_review");
+        setNotice("Submitted for review. You are not discoverable until JoyHeart publishes your profile and at least one photo is approved.");
+      } else {
+        setNotice("We could not confirm the submission outcome. Your profile remains a draft — please try again.");
+      }
     } catch (error) {
       setFailed(true);
       setNotice(error instanceof Error ? error.message : "We could not submit your profile.");
@@ -418,7 +432,7 @@ export default function ProfileSetup({ initialProfile }: { initialProfile: Profi
                 {checklist.map((item) => <li key={item.id}>{item.done ? "Done" : "Not yet"} — {item.label}{item.note ? ` (${item.note})` : ""}</li>)}
               </ul>
               {savedStatus === "draft" && profileSaved && (
-                <button className="button button-secondary" type="button" onClick={() => void submitForReview()} disabled={busy}>Submit profile for review</button>
+                <button className="button button-secondary" type="button" onClick={() => void submitForReview()} disabled={busy}>Submit profile</button>
               )}
               {step.href === "/discover" && <p><a href="/discover">Open Discovery</a></p>}
             </div>
