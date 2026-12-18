@@ -8,7 +8,7 @@ import {
   preservedScrollTop,
 } from "../app/lib/messaging/message-history.ts";
 
-const page = readFileSync(new URL("../app/messages/[conversationId]/page.tsx", import.meta.url), "utf8");
+const loader = readFileSync(new URL("../app/lib/messaging/message-history.ts", import.meta.url), "utf8");
 const client = readFileSync(new URL("../app/components/messaging/ConversationClient.tsx", import.meta.url), "utf8");
 const migration = readFileSync(new URL("../supabase/migrations/20261217190000_joyheart_message_revisions_and_report_review.sql", import.meta.url), "utf8");
 const editGuard = readFileSync(new URL("../supabase/migrations/20261217201000_joyheart_secure_message_edit.sql", import.meta.url), "utf8");
@@ -20,8 +20,8 @@ test("the newest page is shown in chronological order", () => {
     { id: "m-1", created_at: "2026-12-17T12:00:02.000Z", body: "same second, earlier id" },
   ];
   assert.deepEqual(chronological(newestFirst).map((message) => message.id), ["m-1", "m-2", "m-3"]);
-  assert.match(page, /ascending:\s*false/);
-  assert.match(page, /\.limit\(100\)/);
+  assert.match(loader, /ascending:\s*false/);
+  assert.match(loader, /\.limit\(100\)/);
 });
 
 test("older pages and realtime events do not create duplicate messages", () => {

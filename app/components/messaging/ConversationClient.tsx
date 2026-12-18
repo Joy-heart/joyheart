@@ -4,14 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/app/lib/supabase/client";
 import { MemberShareButton } from "@/app/components/profile/MemberActions";
-import { mergeMessages, olderMessageFilter, preservedScrollTop } from "@/app/lib/messaging/message-history";
+import { mergeMessages, olderMessageFilter, preservedScrollTop, MESSAGE_FIELDS, type ChatMessage } from "@/app/lib/messaging/message-history";
 
-export type ChatMessage = {
-  id: string; sender_id: string; body: string; created_at: string;
-  read_at?: string | null; reply_to_message_id?: string | null;
-  edited_at?: string | null; deleted_at?: string | null;
-};
-export const MESSAGE_FIELDS = "id,sender_id,body,created_at,read_at,reply_to_message_id,edited_at,deleted_at";
+export type { ChatMessage };
+export { MESSAGE_FIELDS };
 const PAGE_SIZE = 100;
 
 export default function ConversationClient({ conversationId, matchId, currentUserId, otherMemberId, initialMessages, initialHasMore }: { conversationId: string; matchId: string; currentUserId: string; otherMemberId: string; initialMessages: ChatMessage[]; initialHasMore: boolean }) {
