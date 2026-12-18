@@ -16,6 +16,6 @@ export default async function ConversationPage({ params }: { params: Promise<{ c
 
   return <main className="member-area">
     <div className="member-heading"><div><Link href="/matches" className="member-action secondary">← Matches</Link><h1 style={{marginTop:16}}>{loaded.status === "ready" ? loaded.displayName : "Your match"}</h1><p>A private conversation for the two of you.</p></div></div>
-    {loaded.status === "unavailable" ? <div className="member-panel"><div className="member-alert">Messages are temporarily unavailable. Please refresh the page or return to your matches and try again.</div></div> : <ConversationClient conversationId={loaded.conversationId} matchId={loaded.matchId} currentUserId={loaded.currentUserId} initialMessages={loaded.messages} initialHasMore={loaded.hasMore} otherMemberId={loaded.otherMemberId} />}
+    {loaded.status === "unavailable" ? <div className="member-panel"><div className="member-alert">Messages are temporarily unavailable. Please refresh the page or return to your matches and try again.</div></div> : <ConversationClient conversationId={loaded.conversationId} matchId={loaded.matchId} currentUserId={loaded.currentUserId} currentDisplayName={loaded.currentDisplayName} otherDisplayName={loaded.displayName} initialMessages={loaded.messages} initialHasMore={loaded.hasMore} otherMemberId={loaded.otherMemberId} />}
   </main>;
 }

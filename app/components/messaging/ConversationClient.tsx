@@ -5,12 +5,21 @@ import { useRouter } from "next/navigation";
 import { supabase } from "@/app/lib/supabase/client";
 import { MemberShareButton } from "@/app/components/profile/MemberActions";
 import { mergeMessages, olderMessageFilter, preservedScrollTop, MESSAGE_FIELDS, type ChatMessage } from "@/app/lib/messaging/message-history";
+import { avatarDisplay, initialsFromName, loadConversationPhotos, messagePhotoPlacement } from "@/app/lib/messaging/conversation-photos";
 
 export type { ChatMessage };
 export { MESSAGE_FIELDS };
 const PAGE_SIZE = 100;
 
-export default function ConversationClient({ conversationId, matchId, currentUserId, otherMemberId, initialMessages, initialHasMore }: { conversationId: string; matchId: string; currentUserId: string; otherMemberId: string; initialMessages: ChatMessage[]; initialHasMore: boolean }) {
+function ChatAvatar({ name, src, onFail }: { name: string; src: string | null; onFail: () => void }) {
+  if (!src) {
+    const letters = initialsFromName(name);
+    return <span className="chat-avatar-fallback" aria-hidden="true">{letters || <img src="/joyheart-mark.svg" alt="" />}</span>;
+  }
+  return <img className="chat-avatar" src={src} alt="" referrerPolicy="no-referrer" onError={onFail} />;
+}
+
+export default function ConversationClient({ conversationId, matchId, currentUserId, otherMemberId, currentDisplayName = "You", otherDisplayName = "Your match", initialMessages, initialHasMore }: { conversationId: string; matchId: string; currentUserId: string; otherMemberId: string; currentDisplayName?: string; otherDisplayName?: string; initialMessages: ChatMessage[]; initialHasMore: boolean }) {
   const router = useRouter();
   const [messages, setMessages] = useState(initialMessages);
   const [body, setBody] = useState("");
@@ -22,9 +31,28 @@ export default function ConversationClient({ conversationId, matchId, currentUse
   const [conversationClosed, setConversationClosed] = useState(false);
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
   const [editing, setEditing] = useState<ChatMessage | null>(null);
+  const [photos, setPhotos] = useState<Record<string, string | null>>({});
+  const [photoFailed, setPhotoFailed] = useState<Record<string, boolean>>({});
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const stickToBottom = useRef(true);
   const pendingScrollRestore = useRef<{ height: number; top: number } | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    let urls: string[] = [];
+    void loadConversationPhotos(currentUserId, otherMemberId).then((loaded) => {
+      urls = Object.values(loaded).filter((url): url is string => typeof url === "string");
+      if (cancelled) {
+        for (const url of urls) URL.revokeObjectURL(url);
+        return;
+      }
+      setPhotos(loaded);
+    });
+    return () => {
+      cancelled = true;
+      for (const url of urls) URL.revokeObjectURL(url);
+    };
+  }, [currentUserId, otherMemberId]);
 
   useEffect(() => {
     const scroller = scrollerRef.current;
@@ -143,9 +171,14 @@ export default function ConversationClient({ conversationId, matchId, currentUse
       {hasMore ? <button type="button" className="member-action secondary" onClick={() => void loadEarlier()} disabled={loadingEarlier}>{loadingEarlier ? "Loading earlier messages…" : "Load earlier messages"}</button> : null}
       {historyError ? <p className="member-alert chat-history-status" role="status">{historyError}</p> : null}
       {messages.length === 0 ? <div className="member-empty"><div className="empty-mark">♡</div><h2>Say hello</h2><p>Start with a kind message. Respect and kindness make every connection better.</p></div> : messages.map((message) => {
-        const own = message.sender_id === currentUserId;
+        const placement = messagePhotoPlacement(message.sender_id, currentUserId);
+        const own = placement.own;
+        const name = own ? currentDisplayName : otherDisplayName;
+        const photoSrc = avatarDisplay(photos[message.sender_id], photoFailed[message.sender_id] === true) === "photo" ? photos[message.sender_id] ?? null : null;
         const quoted = message.reply_to_message_id ? messages.find((item) => item.id === message.reply_to_message_id) : null;
-        return <article key={message.id} className={"chat-bubble " + (own ? "mine" : "")}>
+        return <div key={message.id} className={"chat-row" + (own ? " mine" : "")}>
+          <ChatAvatar name={name} src={photoSrc} onFail={() => setPhotoFailed((current) => ({ ...current, [message.sender_id]: true }))} />
+          <article className={"chat-bubble " + (own ? "mine" : "")}>
           {quoted && <div className="chat-reply-preview">Replying to: {quoted.deleted_at ? "Deleted message" : quoted.body}</div>}
           <div>{message.deleted_at ? "This message was deleted" : message.body}</div>
           <small style={{display:"block",opacity:.7,marginTop:6}}>{new Date(message.created_at).toLocaleString()}{message.edited_at && !message.deleted_at ? " · edited" : ""}{own && message.read_at ? " · Seen" : ""}</small>
@@ -156,7 +189,8 @@ export default function ConversationClient({ conversationId, matchId, currentUse
             {own && !conversationClosed && <button type="button" onClick={() => void deleteMessage(message)} disabled={busy}>Delete</button>}
             {!own && !conversationClosed && <button type="button" onClick={() => router.push(`/report?member=${encodeURIComponent(otherMemberId)}&conversation=${encodeURIComponent(conversationId)}&message=${encodeURIComponent(message.id)}`)}>Report message</button>}
           </div>}
-        </article>;
+          </article>
+        </div>;
       })}
     </div>
     {notice && <p className="member-alert" role="status">{notice}</p>}

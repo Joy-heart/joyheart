@@ -73,9 +73,14 @@ export type LoadedConversation =
       currentUserId: string;
       otherMemberId: string;
       displayName: string;
+      currentDisplayName: string;
       messages: ChatMessage[];
       hasMore: boolean;
     };
+
+export function profileName(value: unknown, fallback: string) {
+  return typeof value === "string" && value.trim() ? value.trim() : fallback;
+}
 
 export async function loadMemberConversation(supabase: ConversationReader, conversationId: string): Promise<LoadedConversation> {
   try {
@@ -95,14 +100,16 @@ export async function loadMemberConversation(supabase: ConversationReader, conve
     if (!match || match.status !== "active" || (user.id !== memberLow && user.id !== memberHigh)) return { status: "not-found" };
 
     const otherId = user.id === memberLow ? memberHigh : memberLow;
-    const [profileQuery, messageQuery] = await Promise.all([
+    const [otherProfileQuery, selfProfileQuery, messageQuery] = await Promise.all([
       supabase.from("profiles").select("display_name").eq("user_id", otherId).maybeSingle(),
+      supabase.from("profiles").select("display_name").eq("user_id", user.id).maybeSingle(),
       supabase.from("messages").select(MESSAGE_FIELDS).eq("conversation_id", conversationId).order("created_at", { ascending: false }).order("id", { ascending: false }).limit(100),
     ]);
-    if (profileQuery.error || messageQuery.error) return { status: "unavailable" };
+    if (otherProfileQuery.error || messageQuery.error) return { status: "unavailable" };
 
     const history = chronological((messageQuery.data ?? []) as ChatMessage[]);
-    const displayName = typeof profileQuery.data?.display_name === "string" && profileQuery.data.display_name ? profileQuery.data.display_name : "Your match";
+    const displayName = profileName(otherProfileQuery.data?.display_name, "Your match");
+    const currentDisplayName = selfProfileQuery.error ? "You" : profileName(selfProfileQuery.data?.display_name, "You");
     return {
       status: "ready",
       conversationId,
@@ -110,6 +117,7 @@ export async function loadMemberConversation(supabase: ConversationReader, conve
       currentUserId: user.id,
       otherMemberId: otherId,
       displayName,
+      currentDisplayName,
       messages: history,
       hasMore: history.length === 100,
     };

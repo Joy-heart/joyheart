@@ -16,19 +16,26 @@ const OUTSIDER = "00000000-0000-4000-8000-000000000099";
 function reader(userId: string | null, options: { messages?: unknown[] | null; messageError?: boolean; throwOnSelect?: boolean } = {}): ConversationReader & { selected: string[] } {
   const selected: string[] = [];
   function query(table: string) {
+    let userFilter = "";
     const builder = {
       select(fields: string) {
         selected.push(fields);
         if (options.throwOnSelect || typeof fields !== "string") throw new TypeError("columns.split is not a function");
         return builder;
       },
-      eq() { return builder; },
+      eq(column: string, value: string) {
+        if (column === "user_id") userFilter = value;
+        return builder;
+      },
       order() { return builder; },
       limit() { return builder; },
       async maybeSingle() {
         if (table === "conversations") return { data: { id: CONVERSATION, match_id: MATCH }, error: null };
         if (table === "profile_matches") return { data: { member_low: LOW, member_high: HIGH, status: "active" }, error: null };
-        if (table === "profiles") return { data: { display_name: "Amina" }, error: null };
+        if (table === "profiles") {
+          const names: Record<string, string> = { [LOW]: "Lina", [HIGH]: "Amina" };
+          return { data: { display_name: names[userFilter] ?? "" }, error: null };
+        }
         return { data: null, error: null };
       },
       then(resolve: (value: { data: unknown[] | null; error: { message: string } | null }) => unknown, reject?: (reason: unknown) => unknown) {
@@ -66,7 +73,8 @@ test("an empty conversation opens for either participant and says nothing was th
     if (loaded.status !== "ready") continue;
     assert.deepEqual(loaded.messages, []);
     assert.equal(loaded.hasMore, false);
-    assert.equal(loaded.displayName, "Amina");
+    assert.equal(loaded.displayName, userId === LOW ? "Amina" : "Lina");
+    assert.equal(loaded.currentDisplayName, userId === LOW ? "Lina" : "Amina");
     assert.equal(loaded.otherMemberId, userId === LOW ? HIGH : LOW);
     assert.equal(supabase.selected.includes(MESSAGE_FIELDS), true);
   }
