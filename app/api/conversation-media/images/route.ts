@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { PhotoValidationError } from "@/app/lib/photos/image-validation";
+import { classifyPhotoUploadFailure } from "@/app/lib/photos/photo-upload-failure";
 import {
   CONVERSATION_MEDIA_BUCKET,
   MAX_MULTIPART_BYTES,
@@ -170,8 +171,15 @@ export async function POST(request: NextRequest) {
       height: prepared.image.height,
     }, { status: 201, headers: { "Cache-Control": "no-store" } });
   } catch (error) {
-    const invalid = error instanceof PhotoValidationError;
-    await fail(invalid ? "INVALID_IMAGE" : "PROCESS_FAILED");
-    return jsonError(invalid ? "Please choose a valid JPEG, PNG or WebP image within the 5 MB limit." : "The image could not be uploaded.", invalid ? 400 : 503);
+    const failureCode = classifyPhotoUploadFailure(error);
+    const invalid = failureCode === "INVALID_IMAGE";
+    // Keep diagnostics useful without logging user identifiers, filenames or image data.
+    console.error("JoyHeart conversation image processing failed", {
+      stage: error instanceof PhotoValidationError ? error.stage : "unexpected",
+      errorName: error instanceof Error ? error.name : typeof error,
+      failureCode,
+    });
+    await fail(failureCode);
+    return jsonError(invalid ? "Please choose a valid JPEG, PNG or WebP image within the 5 MB limit." : "Image processing is temporarily unavailable. Please try again.", invalid ? 400 : 503);
   }
 }
