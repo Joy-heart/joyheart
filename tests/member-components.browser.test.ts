@@ -287,3 +287,44 @@ test("rendered Discovery handles the closed flag, candidates, passes, blocks, an
     server.close();
   }
 });
+
+test("pending photo keeps draft status and Submit button, then resubmission after approval publishes", async () => {
+  await bundle();
+  const { server, port } = await startServer();
+  const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || undefined });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    await page.goto(`http://127.0.0.1:${port}/?view=profile`, { waitUntil: "networkidle" });
+    await fillProfile(page);
+    await page.getByRole("button", { name: "Save profile details" }).click();
+    await page.getByText("Next, add a photo.").waitFor();
+    await choosePhoto(page);
+    await page.getByText("waiting for JoyHeart's safety review").waitFor();
+    await answerAll(page);
+    await page.getByRole("button", { name: "Save compatibility settings" }).click();
+    await page.getByText("Saved privately to your account.").waitFor();
+    await page.waitForFunction(() => window.location.hash === "#profile-review");
+
+    // First submit: photo is pending → notice shown, status stays draft, button remains
+    await page.getByRole("button", { name: "Submit profile" }).click();
+    await page.getByText("Your photo is still being reviewed.").waitFor();
+    const afterPending = await page.evaluate(() => JSON.parse(sessionStorage.getItem("joyheart-mock-db-v1") || "{}"));
+    assert.equal(afterPending.profile.publication_status, "draft");
+    assert.equal(await page.getByRole("button", { name: "Submit profile" }).count(), 1);
+
+    // Approve the photo in the mock, then resubmit
+    await page.evaluate(() => {
+      const db = JSON.parse(sessionStorage.getItem("joyheart-mock-db-v1") || "{}");
+      if (db.photos && db.photos[0]) db.photos[0].moderation_status = "approved";
+      sessionStorage.setItem("joyheart-mock-db-v1", JSON.stringify(db));
+    });
+    await page.getByRole("button", { name: "Submit profile" }).click();
+    await page.getByText("Your profile is published.").waitFor();
+    const afterPublish = await page.evaluate(() => JSON.parse(sessionStorage.getItem("joyheart-mock-db-v1") || "{}"));
+    assert.equal(afterPublish.profile.publication_status, "published");
+    assert.equal(await page.getByRole("button", { name: "Submit profile" }).count(), 0);
+    await browser.close();
+  } finally {
+    server.close();
+  }
+});
