@@ -253,3 +253,61 @@ begin
     raise exception 'the private publisher check is executable by members';
   end if;
 end $$;
+
+
+-- Security: non-string, null, missing, and blank answers must not qualify for publication
+do $$
+declare
+  v_ready boolean;
+begin
+  -- Numeric answers
+  insert into public.member_personality_answers (user_id, answers) values
+    ('99999999-9999-4999-8999-999999999999', '{"communication": 1, "weekend": "home", "conflict": "talk", "values": "honesty", "affection": "words", "pace": "slow"}'::jsonb)
+  on conflict do nothing;
+  insert into public.profiles (user_id, display_name, age, country, gender, seeking, relationship_intention, publication_status)
+  values ('99999999-9999-4999-8999-999999999999', 'Numeric', 30, 'KE', 'Woman', 'Men', 'Serious', 'pending_review')
+  on conflict do nothing;
+  insert into auth.users (id, email_confirmed_at) values ('99999999-9999-4999-8999-999999999999', now()) on conflict do nothing;
+  insert into public.profile_private (user_id, date_of_birth) values ('99999999-9999-4999-8999-999999999999', '1990-01-01') on conflict do nothing;
+  insert into public.profile_photos (user_id, moderation_status) values ('99999999-9999-4999-8999-999999999999', 'approved') on conflict do nothing;
+
+  v_ready := private.joyheart_profile_ready_for_publication('99999999-9999-4999-8999-999999999999');
+  if v_ready then
+    raise exception 'numeric answer type qualified for publication';
+  end if;
+
+  -- Boolean
+  update public.member_personality_answers set answers = '{"communication": true, "weekend": "home", "conflict": "talk", "values": "honesty", "affection": "words", "pace": "slow"}'::jsonb
+  where user_id = '99999999-9999-4999-8999-999999999999';
+  if private.joyheart_profile_ready_for_publication('99999999-9999-4999-8999-999999999999') then
+    raise exception 'boolean answer type qualified for publication';
+  end if;
+
+  -- Null
+  update public.member_personality_answers set answers = '{"communication": null, "weekend": "home", "conflict": "talk", "values": "honesty", "affection": "words", "pace": "slow"}'::jsonb
+  where user_id = '99999999-9999-4999-8999-999999999999';
+  if private.joyheart_profile_ready_for_publication('99999999-9999-4999-8999-999999999999') then
+    raise exception 'null answer type qualified for publication';
+  end if;
+
+  -- Missing key
+  update public.member_personality_answers set answers = '{"weekend": "home", "conflict": "talk", "values": "honesty", "affection": "words", "pace": "slow"}'::jsonb
+  where user_id = '99999999-9999-4999-8999-999999999999';
+  if private.joyheart_profile_ready_for_publication('99999999-9999-4999-8999-999999999999') then
+    raise exception 'missing answer key qualified for publication';
+  end if;
+
+  -- Blank
+  update public.member_personality_answers set answers = '{"communication": "   ", "weekend": "home", "conflict": "talk", "values": "honesty", "affection": "words", "pace": "slow"}'::jsonb
+  where user_id = '99999999-9999-4999-8999-999999999999';
+  if private.joyheart_profile_ready_for_publication('99999999-9999-4999-8999-999999999999') then
+    raise exception 'blank answer qualified for publication';
+  end if;
+
+  -- Valid strings should still work
+  update public.member_personality_answers set answers = '{"communication": "direct", "weekend": "home", "conflict": "talk", "values": "honesty", "affection": "words", "pace": "slow"}'::jsonb
+  where user_id = '99999999-9999-4999-8999-999999999999';
+  if not private.joyheart_profile_ready_for_publication('99999999-9999-4999-8999-999999999999') then
+    raise exception 'valid string answers did not qualify';
+  end if;
+end $$;

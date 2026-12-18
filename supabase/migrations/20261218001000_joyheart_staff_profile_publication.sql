@@ -79,6 +79,12 @@ as $$
         where answers.user_id = profile.user_id
           and pg_catalog.jsonb_typeof(answers.answers) = 'object'
           and answers.answers ?& array['communication', 'weekend', 'conflict', 'values', 'affection', 'pace']
+          and jsonb_typeof(answers.answers -> 'communication') = 'string'
+          and jsonb_typeof(answers.answers -> 'weekend') = 'string'
+          and jsonb_typeof(answers.answers -> 'conflict') = 'string'
+          and jsonb_typeof(answers.answers -> 'values') = 'string'
+          and jsonb_typeof(answers.answers -> 'affection') = 'string'
+          and jsonb_typeof(answers.answers -> 'pace') = 'string'
           and char_length(btrim(answers.answers ->> 'communication')) between 1 and 80
           and char_length(btrim(answers.answers ->> 'weekend')) between 1 and 80
           and char_length(btrim(answers.answers ->> 'conflict')) between 1 and 80
