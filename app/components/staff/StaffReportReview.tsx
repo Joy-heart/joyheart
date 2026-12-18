@@ -129,11 +129,22 @@ export default function StaffReportReview({
       return;
     }
     setOpened({ report: payload.report, messages: payload.messages ?? [] });
+    const reportedMessageId = payload.report.message_id;
+    if (!reportedMessageId) {
+      setReportImages([]);
+      return;
+    }
     const listed = await supabase.rpc("joyheart_list_report_images", { p_report_id: reportId });
-    setReportImages(Array.isArray(listed.data) ? listed.data as ReportImage[] : []);
+    const images = Array.isArray(listed.data) ? listed.data as ReportImage[] : [];
+    setReportImages(images.filter((image) => image.message_id === reportedMessageId));
   }
 
   async function viewReportImage(reportId: string, mediaId: string) {
+    const reportedMessageId = opened?.report.message_id;
+    if (!reportedMessageId || !reportImages.some((image) => image.media_id === mediaId && image.message_id === reportedMessageId)) {
+      setEvidenceError("This image is not available for your role.");
+      return;
+    }
     const response = await fetch("/api/staff/reports/" + reportId + "/media/" + mediaId);
     if (!response.ok) {
       setEvidenceError("This image is not available for your role.");
@@ -242,7 +253,7 @@ export default function StaffReportReview({
                   ))}
                 </ol>
               )}
-              {reportImages.length > 0 ? <div className="staff-report-images">{reportImages.map((image, index) => (
+              {opened.report.message_id && reportImages.some((image) => image.message_id === opened.report.message_id) ? <div className="staff-report-images">{reportImages.filter((image) => image.message_id === opened.report.message_id).map((image, index) => (
                 <button className="member-action secondary" type="button" key={image.media_id} onClick={() => void viewReportImage(opened.report.id, image.media_id)}>Image {index + 1}</button>
               ))}</div> : null}
               {imageUrl ? <div className="chat-viewer" role="dialog" aria-modal="true" aria-label="Report image"><button className="member-action secondary" type="button" onClick={() => { URL.revokeObjectURL(imageUrl); setImageUrl(null); }}>Close</button><img src={imageUrl} alt="" referrerPolicy="no-referrer" /></div> : null}

@@ -13,6 +13,13 @@ declare
   v_access text;
   v_count integer;
   v_sha text := repeat('ab', 32);
+  v_media_b uuid;
+  v_message_b uuid;
+  v_plain uuid;
+  v_report_b uuid;
+  v_pending uuid;
+  v_width integer;
+  v_height integer;
 begin
   if exists (
     select 1 from pg_catalog.pg_publication_tables
@@ -208,6 +215,126 @@ begin
   v_access := public.joyheart_authorize_report_image(v_report, v_other);
   if v_access <> 'evidence' then
     raise exception 'TEST_FAILED super admin evidence access returned %', v_access;
+  end if;
+  reset role;
+
+  -- Report images stay on the exact reported message.
+  perform set_config('request.jwt.claim.sub', '22222222-2222-4222-8222-222222222222', true);
+  set local role authenticated;
+  v_media_b := public.joyheart_prepare_image_upload('55555555-5555-4555-8555-555555555552', '50000000-0000-4000-8000-000000000070');
+  reset role;
+  set local role service_role;
+  perform public.joyheart_complete_image_upload(v_media_b, '22222222-2222-4222-8222-222222222222', 32, 4, 4, v_sha);
+  reset role;
+  perform set_config('request.jwt.claim.sub', '22222222-2222-4222-8222-222222222222', true);
+  set local role authenticated;
+  v_message_b := public.joyheart_commit_image_message('55555555-5555-4555-8555-555555555552', 'Second image', array[v_media_b], null);
+  reset role;
+  perform set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', true);
+  set local role authenticated;
+  v_report_b := public.joyheart_report_member('22222222-2222-4222-8222-222222222222', 'Review only this image', '55555555-5555-4555-8555-555555555552', v_message_b);
+  v_plain := public.joyheart_report_member('22222222-2222-4222-8222-222222222222', 'Conversation without a message', '55555555-5555-4555-8555-555555555552', null);
+  reset role;
+
+  perform set_config('request.jwt.claim.sub', '44444444-4444-4444-8444-444444444401', true);
+  set local role authenticated;
+  if public.joyheart_authorize_report_image(v_report, v_media_b) <> 'denied' then
+    raise exception 'TEST_FAILED report of message A exposed message B';
+  end if;
+  if public.joyheart_authorize_report_image(v_report_b, v_other) <> 'denied' then
+    raise exception 'TEST_FAILED report of message B exposed message A';
+  end if;
+  if public.joyheart_authorize_report_image(v_report_b, v_media_b) <> 'live' then
+    raise exception 'TEST_FAILED moderator could not see the reported message image';
+  end if;
+  if public.joyheart_authorize_report_image(v_plain, v_media_b) <> 'denied'
+     or public.joyheart_authorize_report_image(v_plain, v_other) <> 'denied' then
+    raise exception 'TEST_FAILED a report without a message exposed an image';
+  end if;
+  if exists (select 1 from public.joyheart_list_report_images(v_plain)) then
+    raise exception 'TEST_FAILED a report without a message listed images';
+  end if;
+  if exists (select 1 from public.joyheart_list_report_images(v_report) where media_id = v_media_b) then
+    raise exception 'TEST_FAILED message A report listed message B';
+  end if;
+  if exists (select 1 from public.joyheart_list_report_images(v_report_b) where media_id is distinct from v_media_b) then
+    raise exception 'TEST_FAILED message B report listed another image';
+  end if;
+  if not exists (
+    select 1 from public.joyheart_list_report_images(v_report_b)
+    where media_id = v_media_b and message_id = v_message_b
+  ) then
+    raise exception 'TEST_FAILED the reported image was not listed';
+  end if;
+  reset role;
+
+  perform set_config('request.jwt.claim.sub', '44444444-4444-4444-8444-444444444403', true);
+  set local role authenticated;
+  if public.joyheart_authorize_report_image(v_report, v_media_b) <> 'denied' then
+    raise exception 'TEST_FAILED super admin retrieved an unrelated image';
+  end if;
+  if public.joyheart_authorize_report_image(v_report, '30000000-0000-4000-8000-000000000099') <> 'denied' then
+    raise exception 'TEST_FAILED super admin retrieved a changed media id';
+  end if;
+  if public.joyheart_authorize_report_image(v_report_b, v_other) <> 'denied' then
+    raise exception 'TEST_FAILED evidence from another report was retrieved';
+  end if;
+  if public.joyheart_authorize_report_image(v_report, v_other) <> 'evidence' then
+    raise exception 'TEST_FAILED super admin lost evidence for the reported message';
+  end if;
+  if exists (select 1 from public.joyheart_list_report_images(v_report) where media_id is distinct from v_other) then
+    raise exception 'TEST_FAILED super admin listed an image from another message';
+  end if;
+  if not exists (
+    select 1 from public.joyheart_list_report_images(v_report)
+    where media_id = v_other and message_id = v_message
+  ) then
+    raise exception 'TEST_FAILED super admin could not list the reported evidence image';
+  end if;
+  reset role;
+
+  -- A pending retry returns stored dimensions and does not create another row or mark it ready.
+  perform set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', true);
+  set local role authenticated;
+  v_pending := public.joyheart_prepare_image_upload('55555555-5555-4555-8555-555555555552', '50000000-0000-4000-8000-000000000071');
+  begin
+    perform public.joyheart_media_pending_resume(v_pending, '11111111-1111-4111-8111-111111111111', '55555555-5555-4555-8555-555555555552');
+    raise exception 'TEST_FAILED a member read pending upload metadata';
+  exception when insufficient_privilege then
+    null;
+  end;
+  reset role;
+  set local role service_role;
+  perform public.joyheart_complete_image_upload(v_pending, '11111111-1111-4111-8111-111111111111', 40, 5, 6, v_sha);
+  select resume.width, resume.height into v_width, v_height
+  from public.joyheart_media_pending_resume(v_pending, '11111111-1111-4111-8111-111111111111', '55555555-5555-4555-8555-555555555552') resume;
+  if v_width is distinct from 5 or v_height is distinct from 6 then
+    raise exception 'TEST_FAILED pending resume metadata width=% height=%', v_width, v_height;
+  end if;
+  if exists (
+    select 1 from public.joyheart_media_pending_resume(v_pending, '22222222-2222-4222-8222-222222222222', '55555555-5555-4555-8555-555555555552')
+  ) then
+    raise exception 'TEST_FAILED another owner resumed the upload';
+  end if;
+  if exists (
+    select 1 from public.joyheart_media_pending_resume(v_pending, '11111111-1111-4111-8111-111111111111', '33333333-3333-4333-8333-333333333333')
+  ) then
+    raise exception 'TEST_FAILED pending resume ignored the conversation';
+  end if;
+  reset role;
+  if (select status from public.conversation_media where id = v_pending) is distinct from 'pending' then
+    raise exception 'TEST_FAILED resume marked the upload ready';
+  end if;
+  select count(*) into v_count from public.conversation_media
+  where owner_id = '11111111-1111-4111-8111-111111111111'
+    and conversation_id = '55555555-5555-4555-8555-555555555552'
+    and idempotency_key = '50000000-0000-4000-8000-000000000071'
+    and status in ('receiving', 'pending');
+  if v_count <> 1 then raise exception 'TEST_FAILED resume created a duplicate upload'; end if;
+  perform set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', true);
+  set local role authenticated;
+  if public.joyheart_prepare_image_upload('55555555-5555-4555-8555-555555555552', '50000000-0000-4000-8000-000000000071') is distinct from v_pending then
+    raise exception 'TEST_FAILED retry created a second upload';
   end if;
   reset role;
 

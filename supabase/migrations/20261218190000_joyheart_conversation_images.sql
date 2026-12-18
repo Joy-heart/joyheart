@@ -350,6 +350,48 @@ $$;
 alter function private.joyheart_media_upload_target(uuid, uuid) owner to postgres;
 revoke all on function private.joyheart_media_upload_target(uuid, uuid) from public, anon, authenticated;
 
+-- Metadata for an already pending upload. The Worker must read the stored
+-- object back before telling the member the draft can be restored. This does
+-- not change status and does not allocate another object.
+create or replace function private.joyheart_media_pending_resume(p_media_id uuid, p_owner_id uuid, p_conversation_id uuid)
+returns table (
+  media_id uuid,
+  width integer,
+  height integer,
+  byte_size integer,
+  sha256_hex text,
+  storage_bucket text,
+  storage_path text,
+  thumb_path text
+)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  return query
+  select media.id, media.width, media.height, media.byte_size, media.sha256_hex,
+         media.storage_bucket, media.storage_path, media.thumb_path
+  from public.conversation_media media
+  where media.id = p_media_id
+    and media.owner_id = p_owner_id
+    and media.conversation_id = p_conversation_id
+    and media.status = 'pending'
+    and media.message_id is null
+    and media.width is not null
+    and media.height is not null
+    and media.byte_size is not null
+    and media.sha256_hex is not null
+    and media.storage_bucket = 'joyheart-conversation-media'
+    and media.storage_path is not null
+    and media.thumb_path is not null;
+end;
+$$;
+
+alter function private.joyheart_media_pending_resume(uuid, uuid, uuid) owner to postgres;
+revoke all on function private.joyheart_media_pending_resume(uuid, uuid, uuid) from public, anon, authenticated;
+
 create or replace function private.joyheart_complete_image_upload(
   p_media_id uuid,
   p_owner_id uuid,
@@ -678,21 +720,23 @@ set search_path = ''
 as $$
 declare
   v_role text := private.joyheart_staff_role_for(p_user_id);
-  v_conversation uuid;
+  v_message uuid;
   v_deleted timestamptz;
   v_status text;
   v_bucket text;
   v_path text;
+  v_evidence_message uuid;
   v_evidence_path text;
   v_evidence_status text;
 begin
   if v_role is null or p_report_id is null or p_media_id is null then
     return;
   end if;
-  select report.conversation_id into v_conversation
+  select report.message_id into v_message
   from public.member_reports report
   where report.id = p_report_id;
-  if v_conversation is null then
+  -- A report that is not attached to one message cannot expose conversation images.
+  if v_message is null then
     return;
   end if;
   select media.status, media.storage_bucket, media.storage_path, message.deleted_at
@@ -700,7 +744,7 @@ begin
   from public.conversation_media media
   join public.messages message on message.id = media.message_id
   where media.id = p_media_id
-    and media.conversation_id = v_conversation;
+    and media.message_id = v_message;
   if v_status = 'ready' and v_deleted is null and v_path is not null then
     access := 'live';
     storage_bucket := v_bucket;
@@ -711,17 +755,29 @@ begin
   if v_role is distinct from 'super_admin' then
     return;
   end if;
-  select evidence.evidence_bucket, evidence.evidence_path, evidence.copy_status
-    into v_bucket, v_evidence_path, v_evidence_status
+  select evidence.evidence_bucket, evidence.evidence_path, evidence.copy_status, evidence.message_id
+    into v_bucket, v_evidence_path, v_evidence_status, v_evidence_message
   from private.joyheart_media_evidence evidence
   where evidence.report_id = p_report_id
-    and evidence.media_id = p_media_id;
-  if v_evidence_status = 'complete' and v_evidence_path is not null then
-    access := 'evidence';
-    storage_bucket := v_bucket;
-    object_path := v_evidence_path;
-    return next;
+    and evidence.media_id = p_media_id
+    and evidence.message_id = v_message;
+  if v_evidence_message is distinct from v_message
+     or v_evidence_status is distinct from 'complete'
+     or v_evidence_path is null then
+    return;
   end if;
+  if not exists (
+    select 1
+    from public.conversation_media media
+    where media.id = p_media_id
+      and media.message_id = v_message
+  ) then
+    return;
+  end if;
+  access := 'evidence';
+  storage_bucket := v_bucket;
+  object_path := v_evidence_path;
+  return next;
 end;
 $$;
 
@@ -772,23 +828,31 @@ as $$
 declare
   v_actor uuid := auth.uid();
   v_role text := private.joyheart_staff_role_for(v_actor);
-  v_conversation uuid;
+  v_message uuid;
 begin
   if v_role is null or p_report_id is null then
     return;
   end if;
-  select report.conversation_id into v_conversation
+  select report.message_id into v_message
   from public.member_reports report
   where report.id = p_report_id;
-  if v_conversation is null then
+  if v_message is null then
     return;
   end if;
   return query
   select media.id, media.message_id, media.width, media.height, media.position
   from public.conversation_media media
-  where media.conversation_id = v_conversation
+  where media.message_id = v_message
     and (
-      media.status = 'ready'
+      (
+        media.status = 'ready'
+        and exists (
+          select 1
+          from public.messages message
+          where message.id = v_message
+            and message.deleted_at is null
+        )
+      )
       or (v_role = 'super_admin' and media.status = 'withdrawn')
     )
   order by media.created_at, media.position nulls last, media.id;
@@ -1220,6 +1284,23 @@ returns table (storage_bucket text, storage_path text, thumb_path text)
 language sql security definer set search_path = ''
 as $$ select * from private.joyheart_media_upload_target(p_media_id, p_owner_id); $$;
 
+create or replace function public.joyheart_media_pending_resume(p_media_id uuid, p_owner_id uuid, p_conversation_id uuid)
+returns table (
+  media_id uuid,
+  width integer,
+  height integer,
+  byte_size integer,
+  sha256_hex text,
+  storage_bucket text,
+  storage_path text,
+  thumb_path text
+)
+language sql
+stable
+security definer
+set search_path = ''
+as $$ select * from private.joyheart_media_pending_resume(p_media_id, p_owner_id, p_conversation_id); $$;
+
 create or replace function public.joyheart_complete_image_upload(p_media_id uuid, p_owner_id uuid, p_byte_size integer, p_width integer, p_height integer, p_sha256_hex text)
 returns void language sql security definer set search_path = ''
 as $$ select private.joyheart_complete_image_upload(p_media_id, p_owner_id, p_byte_size, p_width, p_height, p_sha256_hex); $$;
@@ -1280,6 +1361,7 @@ declare
   ];
   v_service text[] := array[
     'public.joyheart_media_upload_target(uuid,uuid)',
+    'public.joyheart_media_pending_resume(uuid,uuid,uuid)',
     'public.joyheart_complete_image_upload(uuid,uuid,integer,integer,integer,text)',
     'public.joyheart_fail_image_upload(uuid,uuid,text)',
     'public.joyheart_conversation_image_location(uuid,uuid,text)',

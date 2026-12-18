@@ -90,8 +90,32 @@ export async function POST(request: NextRequest) {
   });
   if (targetError) return jsonError("The image could not be uploaded.", 503);
   const target = Array.isArray(targetRows) ? targetRows[0] : null;
-  if (!target?.storage_path || !target.thumb_path || target.storage_bucket !== CONVERSATION_MEDIA_BUCKET) {
-    return NextResponse.json({ id: mediaId, resumed: true }, { status: 200, headers: { "Cache-Control": "no-store" } });
+  if (!target?.storage_path) {
+    const { data: pendingRows, error: pendingError } = await admin.rpc("joyheart_media_pending_resume", {
+      p_media_id: mediaId,
+      p_owner_id: user.id,
+      p_conversation_id: conversationId,
+    });
+    const pending = Array.isArray(pendingRows) ? pendingRows[0] : null;
+    if (pendingError || !pending?.storage_path || !pending.thumb_path || pending.storage_bucket !== CONVERSATION_MEDIA_BUCKET) {
+      return jsonError("The image could not be uploaded.", 503);
+    }
+    if (String(pending.storage_path) === String(pending.thumb_path)) return jsonError("The image could not be uploaded.", 503);
+    const storedImage = await readStoredObject(admin, CONVERSATION_MEDIA_BUCKET, String(pending.storage_path));
+    const storedThumb = await readStoredObject(admin, CONVERSATION_MEDIA_BUCKET, String(pending.thumb_path));
+    const width = Number(pending.width);
+    const height = Number(pending.height);
+    const confirmed = storedImage
+      && storedThumb
+      && storedImage.byteLength === Number(pending.byte_size)
+      && await sha256Hex(storedImage) === String(pending.sha256_hex)
+      && Number.isInteger(width) && width >= 1 && width <= 8192
+      && Number.isInteger(height) && height >= 1 && height <= 8192;
+    if (!confirmed) return jsonError("The image could not be uploaded.", 503);
+    return NextResponse.json({ id: mediaId, width, height }, { status: 200, headers: { "Cache-Control": "no-store" } });
+  }
+  if (!target.thumb_path || target.storage_bucket !== CONVERSATION_MEDIA_BUCKET) {
+    return jsonError("The image could not be uploaded.", 503);
   }
   const imagePath = String(target.storage_path);
   const thumbPath = String(target.thumb_path);
