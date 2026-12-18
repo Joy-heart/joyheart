@@ -270,6 +270,8 @@ export default function ProfileSetup({ initialProfile }: { initialProfile: Profi
       setSavedStatus(status);
       setNotice(status === "published"
         ? "Your profile is published. You can now discover members."
+        : status === "photo_pending"
+        ? "Your photo is still being reviewed. Your profile will not be published until at least one photo is approved."
         : "Submitted for review. You are not discoverable until JoyHeart publishes your profile and at least one photo is approved.");
     } catch (error) {
       setFailed(true);
