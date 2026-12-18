@@ -40,8 +40,16 @@ create table if not exists realtime.messages (
   event text,
   private boolean
 );
+-- Pre-existing managed table. Production already has both of these set.
+-- The migration included below must not repeat or change them.
 alter table realtime.messages enable row level security;
 alter table realtime.messages force row level security;
+
+create temporary table joyheart_realtime_baseline as
+select c.oid, c.relrowsecurity, c.relforcerowsecurity, c.relowner
+from pg_class c
+join pg_namespace n on n.oid = c.relnamespace
+where n.nspname = 'realtime' and c.relname = 'messages';
 
 create or replace function realtime.topic()
 returns text
@@ -114,6 +122,29 @@ on conflict do nothing;
 
 grant usage on schema public to authenticated;
 \ir ../migrations/20261218160000_joyheart_message_reactions_and_typing.sql
+
+do $$
+declare
+  baseline record;
+  after_migration record;
+begin
+  select * into baseline from joyheart_realtime_baseline;
+  if baseline.relrowsecurity is not true or baseline.relforcerowsecurity is not true then
+    raise exception 'fixture did not start from an RLS-enabled managed realtime.messages table';
+  end if;
+  select c.oid, c.relrowsecurity, c.relforcerowsecurity, c.relowner
+    into after_migration
+  from pg_class c
+  join pg_namespace n on n.oid = c.relnamespace
+  where n.nspname = 'realtime' and c.relname = 'messages';
+  if after_migration.oid is distinct from baseline.oid
+     or after_migration.relrowsecurity is distinct from baseline.relrowsecurity
+     or after_migration.relforcerowsecurity is distinct from baseline.relforcerowsecurity
+     or after_migration.relowner is distinct from baseline.relowner then
+    raise exception 'migration changed realtime.messages identity, RLS, or owner';
+  end if;
+end
+$$;
 
 grant select, insert on realtime.messages to authenticated;
 

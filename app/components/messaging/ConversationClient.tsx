@@ -7,7 +7,7 @@ import { mergeMessages, olderMessageFilter, preservedScrollTop, MESSAGE_FIELDS, 
 import { avatarDisplay, initialsFromName, loadConversationPhotos, messagePhotoPlacement } from "@/app/lib/messaging/conversation-photos";
 import { applyPrefsPatch, replyExcerpt, saveConversationPrefs, visibleMessages, type ConversationPrefs } from "@/app/lib/messaging/conversation-desk";
 import { groupedReactions, reactionFromRow, reactionsForMessage, removeReaction, toggleMemberReaction, upsertReaction, REACTION_GLYPHS, REACTION_KEYS, REACTION_LABELS, type MessageReaction, type ReactionKey } from "@/app/lib/messaging/reactions";
-import { otherIsTyping, shouldRefreshTyping, typingPayload, typingTopic, TYPING_IDLE_MS } from "@/app/lib/messaging/typing";
+import { canSendTyping, otherIsTyping, shouldRefreshTyping, typingPayload, typingStatusFromChannel, typingTopic, TYPING_IDLE_MS, type TypingLink } from "@/app/lib/messaging/typing";
 import ConversationMenu from "@/app/components/messaging/ConversationMenu";
 
 export type { ChatMessage };
@@ -49,6 +49,7 @@ export default function ConversationClient({ conversationId, matchId, currentUse
   const typingChannelRef = useRef<{ track: (payload: { typing: true }) => Promise<unknown>; untrack: () => Promise<unknown> } | null>(null);
   const typingIdle = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastTypingSent = useRef(0);
+  const typingLink = useRef<TypingLink>("joining");
 
   useEffect(() => {
     let cancelled = false;
@@ -199,15 +200,30 @@ export default function ConversationClient({ conversationId, matchId, currentUse
     if (!topic) return;
     const channel = supabase.channel(topic, { config: { private: true, presence: { key: currentUserId } } });
     typingChannelRef.current = channel;
+    typingLink.current = "joining";
     channel.on("presence", { event: "sync" }, () => {
+      if (typingLink.current !== "subscribed") return;
       setOtherTyping(otherIsTyping(channel.presenceState() as Record<string, Array<{ typing?: boolean }>>, currentUserId, otherMemberId));
     });
-    channel.subscribe();
-    return () => {
+    channel.subscribe((status) => {
+      const next = typingStatusFromChannel(status, typingLink.current);
+      typingLink.current = next;
+      if (next === "subscribed") {
+        setOtherTyping(otherIsTyping(channel.presenceState() as Record<string, Array<{ typing?: boolean }>>, currentUserId, otherMemberId));
+        return;
+      }
       if (typingIdle.current) clearTimeout(typingIdle.current);
       lastTypingSent.current = 0;
-      typingChannelRef.current = null;
       setOtherTyping(false);
+    });
+    return () => {
+      if (typingIdle.current) clearTimeout(typingIdle.current);
+      const wasSubscribed = typingLink.current === "subscribed";
+      typingLink.current = "closed";
+      lastTypingSent.current = 0;
+      setOtherTyping(false);
+      typingChannelRef.current = null;
+      if (wasSubscribed) void channel.untrack();
       void supabase.removeChannel(channel);
     };
   }, [conversationId, currentUserId, otherMemberId]);
@@ -215,12 +231,12 @@ export default function ConversationClient({ conversationId, matchId, currentUse
   function stopTyping() {
     if (typingIdle.current) clearTimeout(typingIdle.current);
     lastTypingSent.current = 0;
-    void typingChannelRef.current?.untrack();
+    if (canSendTyping(typingLink.current, true)) void typingChannelRef.current?.untrack();
   }
 
   function noteTyping() {
     const channel = typingChannelRef.current;
-    if (!channel || conversationClosed) return;
+    if (!channel || !canSendTyping(typingLink.current, !conversationClosed)) return;
     const now = Date.now();
     if (shouldRefreshTyping(lastTypingSent.current, now)) {
       lastTypingSent.current = now;
@@ -282,6 +298,7 @@ export default function ConversationClient({ conversationId, matchId, currentUse
 
   async function unmatchMember() {
     if (!supabase || !window.confirm("Unmatch this member? You will no longer be able to message each other, and this match cannot be reopened.")) return;
+    stopTyping();
     setBusy(true);
     const { error } = await supabase.rpc("joyheart_unmatch_member", { p_match_id: matchId });
     setBusy(false);
@@ -291,6 +308,7 @@ export default function ConversationClient({ conversationId, matchId, currentUse
 
   async function blockMember() {
     if (!supabase || !window.confirm("Block this member? They will no longer be able to message you.")) return;
+    stopTyping();
     const { error } = await supabase.rpc("joyheart_block_member", { p_target_id: otherMemberId });
     if (error) setNotice("We could not block this member. Please try again.");
     else { setConversationClosed(true); setBody(""); setNotice("This member has been blocked. This conversation is now closed."); }

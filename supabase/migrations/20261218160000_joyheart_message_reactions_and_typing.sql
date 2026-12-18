@@ -195,6 +195,9 @@ end
 $$;
 
 -- Private presence only. Broadcast and persisted realtime messages are not authorized.
+-- realtime.messages is a managed Supabase table. This migration does not enable
+-- row security, force row security, or change that table's owner. Production
+-- already has row security enabled there. These policies only add private presence.
 do $joyheart_typing_policy$
 begin
   if to_regclass('realtime.messages') is null then

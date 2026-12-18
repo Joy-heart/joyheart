@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { groupedReactions, reactionsForMessage, toggleMemberReaction, type MessageReaction } from "../app/lib/messaging/reactions.ts";
-import { otherIsTyping, shouldRefreshTyping, typingPayload, typingTopic, TYPING_IDLE_MS } from "../app/lib/messaging/typing.ts";
+import { canSendTyping, otherIsTyping, shouldRefreshTyping, typingPayload, typingStatusFromChannel, typingTopic, TYPING_IDLE_MS } from "../app/lib/messaging/typing.ts";
 
 const migration = readFileSync(new URL("../supabase/migrations/20261218160000_joyheart_message_reactions_and_typing.sql", import.meta.url), "utf8");
 const client = readFileSync(new URL("../app/components/messaging/ConversationClient.tsx", import.meta.url), "utf8");
@@ -62,4 +62,31 @@ test("typing presence is private, short-lived and not a message", () => {
   assert.match(client, /min-height:44px|chat-reaction/);
   assert.match(css, /\.chat-reaction\{min-height:44px/);
   assert.match(css, /@media \(max-width:800px\)/);
+});
+
+test("typing waits for SUBSCRIBED and the migration does not touch managed realtime RLS", () => {
+  assert.equal(canSendTyping("joining", true), false);
+  assert.equal(canSendTyping("error", true), false);
+  assert.equal(canSendTyping("closed", true), false);
+  assert.equal(canSendTyping("subscribed", false), false);
+  assert.equal(canSendTyping("subscribed", true), true);
+  assert.equal(typingStatusFromChannel("SUBSCRIBED", "joining"), "subscribed");
+  assert.equal(typingStatusFromChannel("CHANNEL_ERROR", "subscribed"), "error");
+  assert.equal(typingStatusFromChannel("TIMED_OUT", "joining"), "error");
+  assert.equal(typingStatusFromChannel("CLOSED", "subscribed"), "closed");
+  assert.equal(typingStatusFromChannel("SUBSCRIBED", "closed"), "subscribed");
+  assert.equal(typingStatusFromChannel("something-else", "joining"), "joining");
+  assert.doesNotMatch(migration, /alter table realtime\.messages\s+enable row level security/i);
+  assert.doesNotMatch(migration, /alter table realtime\.messages\s+force row level security/i);
+  assert.doesNotMatch(migration, /alter table realtime\.messages\s+owner/i);
+  const trackAt = client.indexOf("channel.track(typingPayload())");
+  const guardAt = client.lastIndexOf("canSendTyping(typingLink.current", trackAt);
+  assert.ok(guardAt !== -1 && guardAt < trackAt);
+  assert.match(client, /typingStatusFromChannel\(status/);
+  const unmatch = client.slice(client.indexOf("async function unmatchMember"), client.indexOf("async function blockMember"));
+  const block = client.slice(client.indexOf("async function blockMember"), client.indexOf("return <section"));
+  assert.match(unmatch, /stopTyping\(\)/);
+  assert.match(block, /stopTyping\(\)/);
+  assert.match(client, /onBlur=\{\(\) => stopTyping\(\)\}/);
+  assert.match(client, /stopTyping\(\);\s*setBusy\(true\)/);
 });
