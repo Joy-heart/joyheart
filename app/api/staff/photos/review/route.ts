@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createSupabaseServerClient } from "@/app/lib/supabase/server";
+import { validatePhotoReview } from "@/app/lib/staff/photo-review";
 
 export const dynamic = "force-dynamic";
 
@@ -32,18 +33,15 @@ export async function POST(request: NextRequest) {
   }
 
   const { photoId, decision, reason } = body as { photoId: unknown; decision: unknown; reason?: unknown };
-  const validUuid = typeof photoId === "string"
-    && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(photoId);
-  const validReason = reason === undefined || (typeof reason === "string" && reason.trim().length <= 500);
-  if (!validUuid || !validReason || (decision !== "approved" && decision !== "rejected")
-      || (decision === "rejected" && (typeof reason !== "string" || !reason.trim()))) {
-    return NextResponse.json({ error: "Invalid photo review details." }, { status: 400 });
+  const validated = validatePhotoReview({ photoId, decision, reason });
+  if (!validated.ok) {
+    return NextResponse.json({ error: validated.error }, { status: 400 });
   }
 
   const { error } = await supabase.rpc("joyheart_review_profile_photo", {
-    p_photo_id: photoId,
-    p_decision: decision,
-    p_reason: typeof reason === "string" ? reason.trim() : null,
+    p_photo_id: validated.photoId,
+    p_decision: validated.decision,
+    p_reason: validated.reason,
   });
   if (error) {
     const forbidden = error.message.includes("STAFF_REQUIRED") || error.message.includes("CANNOT_REVIEW_OWN");
