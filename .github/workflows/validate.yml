@@ -165,3 +165,42 @@ jobs:
 
       - name: Apply message revision migration and security tests
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/joyheart_message_revisions_security.sql
+
+  opening-acts-concurrency:
+    name: Opening Acts concurrent sessions
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: joyheart_opening_concurrent
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d joyheart_opening_concurrent"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/joyheart_opening_concurrent
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run two-session opening races
+        run: node tests/opening-acts-concurrency.mjs
