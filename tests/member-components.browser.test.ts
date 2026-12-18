@@ -144,7 +144,7 @@ test("rendered profile components save, fail, refresh, and move to review", asyn
     await success.getByRole("button", { name: "Save compatibility settings" }).click();
     await success.getByText("Saved privately to your account.").waitFor();
     await success.waitForFunction(() => window.location.hash === "#profile-review");
-    await success.getByRole("region", { name: "Profile completion" }).getByText("Submit your profile for review").waitFor();
+    await success.getByRole("region", { name: "Profile completion" }).getByText("Submit profile").waitFor();
     assert.match(await success.locator("#profile-review").innerText(), /does not publish/i);
     const stored = await success.evaluate(() => JSON.parse(sessionStorage.getItem("joyheart-mock-db-v1") || "{}"));
     assert.equal(stored.profile.publication_status, "draft");
