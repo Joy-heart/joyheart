@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/app/lib/supabase/server";
-import { MemberShareButton, UnlikeButton } from "@/app/components/profile/MemberActions";
+import { UnlikeButton } from "@/app/components/profile/MemberActions";
+import ConversationDesk from "@/app/components/messaging/ConversationDesk";
+import { PREF_FIELDS, defaultConversationPrefs, prefsFromRow, type DeskConversation } from "@/app/lib/messaging/conversation-desk";
 export const metadata = { title: "Member area | JoyHeart", robots: { index: false, follow: false } };
 
 export const dynamic = "force-dynamic";
@@ -26,6 +28,14 @@ export default async function MatchesPage() {
   }
 
   const rows = (matches ?? []) as MatchRow[];
+  const prefsResult = await supabase.from("conversation_member_prefs").select("conversation_id," + PREF_FIELDS).eq("user_id", user.id);
+  const prefsAvailable = !prefsResult.error;
+  const prefsByConversation = new Map<string, DeskConversation["prefs"]>();
+  if (prefsAvailable) {
+    for (const row of prefsResult.data ?? []) {
+      if (row && typeof row.conversation_id === "string") prefsByConversation.set(row.conversation_id, prefsFromRow(row));
+    }
+  }
   const { data: outgoingLikes } = await supabase.from("profile_interactions").select("target_id,created_at").eq("actor_id", user.id).eq("action", "like").order("created_at", { ascending: false });
   const likedPeople = await Promise.all((outgoingLikes ?? []).map(async (like) => {
     const { data: profile } = await supabase.from("profiles").select("display_name,country,city").eq("user_id", like.target_id).maybeSingle();
@@ -38,14 +48,28 @@ export default async function MatchesPage() {
       supabase.from("conversations").select("id").eq("match_id", match.id).maybeSingle(),
     ]);
     const { count: unreadCount } = conversation?.id ? await supabase.from("messages").select("id", { count: "exact", head: true }).eq("conversation_id", conversation.id).neq("sender_id", user.id).is("read_at", null) : { count: 0 };
-    return { match, profile, conversation, unreadCount: unreadCount ?? 0 };
+    return { match, profile, conversation, unreadCount: unreadCount ?? 0, otherId };
   }));
+  const deskItems: DeskConversation[] = people.flatMap(({ match, profile, conversation, unreadCount, otherId }) => {
+    if (!conversation?.id) return [];
+    return [{
+      conversationId: conversation.id,
+      matchId: match.id,
+      otherMemberId: otherId,
+      displayName: profile?.display_name || "JoyHeart member",
+      place: [profile?.city, profile?.country].filter(Boolean).join(", ") || "International member",
+      matchedAt: match.created_at,
+      unreadCount,
+      prefs: prefsByConversation.get(conversation.id) ?? defaultConversationPrefs(),
+    }];
+  });
+  const preparing = people.filter(({ conversation }) => !conversation?.id).length;
 
   return <main className="member-area">
     <div className="member-heading"><div><h1>Your matches</h1><p>Only mutual likes become matches. Your conversations stay private.</p></div><Link className="member-action secondary" href="/discover">Discover people</Link></div>
     <section className="member-panel">
-      {people.length === 0 ? <div className="member-empty"><div className="empty-mark">♡</div><h2>Your story starts here</h2><p>When you and another member both like each other, your match will appear here. Take your time and connect with intention.</p><Link className="member-action" href="/discover">Explore JoyHeart</Link></div> :
-        <div className="member-list">{people.map(({ match, profile, conversation, unreadCount }) => <article className="member-list-item" key={match.id}><div><strong>{profile?.display_name || "JoyHeart member"}</strong><small>{[profile?.city, profile?.country].filter(Boolean).join(", ") || "International member"} · Matched {new Date(match.created_at).toLocaleDateString()}</small></div>{conversation?.id ? <div className="safety-report-actions"><Link className="member-action" href={`/messages/${conversation.id}`}>Open conversation{unreadCount > 0 ? ` · ${unreadCount} new` : ""}</Link><MemberShareButton memberId={match.member_low === user.id ? match.member_high : match.member_low} /></div> : <span className="member-alert">Conversation preparing</span>}</article>)}</div>}
+      {people.length === 0 ? <div className="member-empty"><div className="empty-mark">♡</div><h2>Your story starts here</h2><p>When you and another member both like each other, your match will appear here. Take your time and connect with intention.</p><Link className="member-action" href="/discover">Explore JoyHeart</Link></div> : <ConversationDesk items={deskItems} prefsAvailable={prefsAvailable} userId={user.id} />}
+      {preparing > 0 ? <p className="conversation-menu-note">{preparing} conversation{preparing === 1 ? " is" : "s are"} still being prepared.</p> : null}
     </section>
     <section className="member-panel" style={{marginTop:20}}>
       <h2>Likes you have sent</h2>

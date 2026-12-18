@@ -1,3 +1,5 @@
+import { PREF_FIELDS, conversationPrefsFromQuery, type ConversationPrefs } from "./conversation-desk.ts";
+
 export type HistoryMessage = {
   id: string;
   created_at: string;
@@ -74,6 +76,9 @@ export type LoadedConversation =
       otherMemberId: string;
       displayName: string;
       currentDisplayName: string;
+      matchedAt: string | null;
+      prefs: ConversationPrefs;
+      prefsAvailable: boolean;
       messages: ChatMessage[];
       hasMore: boolean;
     };
@@ -99,17 +104,20 @@ export async function loadMemberConversation(supabase: ConversationReader, conve
     const memberHigh = typeof match?.member_high === "string" ? match.member_high : "";
     if (!match || match.status !== "active" || (user.id !== memberLow && user.id !== memberHigh)) return { status: "not-found" };
 
+    const matchedAt = typeof match.created_at === "string" ? match.created_at : null;
     const otherId = user.id === memberLow ? memberHigh : memberLow;
-    const [otherProfileQuery, selfProfileQuery, messageQuery] = await Promise.all([
+    const [otherProfileQuery, selfProfileQuery, messageQuery, prefsQuery] = await Promise.all([
       supabase.from("profiles").select("display_name").eq("user_id", otherId).maybeSingle(),
       supabase.from("profiles").select("display_name").eq("user_id", user.id).maybeSingle(),
       supabase.from("messages").select(MESSAGE_FIELDS).eq("conversation_id", conversationId).order("created_at", { ascending: false }).order("id", { ascending: false }).limit(100),
+      supabase.from("conversation_member_prefs").select(PREF_FIELDS).eq("conversation_id", conversationId).eq("user_id", user.id).maybeSingle(),
     ]);
     if (otherProfileQuery.error || messageQuery.error) return { status: "unavailable" };
 
     const history = chronological((messageQuery.data ?? []) as ChatMessage[]);
     const displayName = profileName(otherProfileQuery.data?.display_name, "Your match");
     const currentDisplayName = selfProfileQuery.error ? "You" : profileName(selfProfileQuery.data?.display_name, "You");
+    const prefsState = conversationPrefsFromQuery({ data: prefsQuery.data, error: prefsQuery.error });
     return {
       status: "ready",
       conversationId,
@@ -118,6 +126,9 @@ export async function loadMemberConversation(supabase: ConversationReader, conve
       otherMemberId: otherId,
       displayName,
       currentDisplayName,
+      matchedAt,
+      prefs: prefsState.prefs,
+      prefsAvailable: prefsState.available,
       messages: history,
       hasMore: history.length === 100,
     };

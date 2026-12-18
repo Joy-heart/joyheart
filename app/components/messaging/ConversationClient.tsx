@@ -3,9 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/app/lib/supabase/client";
-import { MemberShareButton } from "@/app/components/profile/MemberActions";
 import { mergeMessages, olderMessageFilter, preservedScrollTop, MESSAGE_FIELDS, type ChatMessage } from "@/app/lib/messaging/message-history";
 import { avatarDisplay, initialsFromName, loadConversationPhotos, messagePhotoPlacement } from "@/app/lib/messaging/conversation-photos";
+import { applyPrefsPatch, replyExcerpt, saveConversationPrefs, visibleMessages, type ConversationPrefs } from "@/app/lib/messaging/conversation-desk";
+import ConversationMenu from "@/app/components/messaging/ConversationMenu";
 
 export type { ChatMessage };
 export { MESSAGE_FIELDS };
@@ -19,7 +20,7 @@ function ChatAvatar({ name, src, onFail }: { name: string; src: string | null; o
   return <img className="chat-avatar" src={src} alt="" referrerPolicy="no-referrer" onError={onFail} />;
 }
 
-export default function ConversationClient({ conversationId, matchId, currentUserId, otherMemberId, currentDisplayName = "You", otherDisplayName = "Your match", initialMessages, initialHasMore }: { conversationId: string; matchId: string; currentUserId: string; otherMemberId: string; currentDisplayName?: string; otherDisplayName?: string; initialMessages: ChatMessage[]; initialHasMore: boolean }) {
+export default function ConversationClient({ conversationId, matchId, currentUserId, otherMemberId, currentDisplayName = "You", otherDisplayName = "Your match", matchedAt = null, initialPrefs, prefsAvailable = true, initialMessages, initialHasMore }: { conversationId: string; matchId: string; currentUserId: string; otherMemberId: string; currentDisplayName?: string; otherDisplayName?: string; matchedAt?: string | null; initialPrefs: ConversationPrefs; prefsAvailable?: boolean; initialMessages: ChatMessage[]; initialHasMore: boolean }) {
   const router = useRouter();
   const [messages, setMessages] = useState(initialMessages);
   const [body, setBody] = useState("");
@@ -33,6 +34,9 @@ export default function ConversationClient({ conversationId, matchId, currentUse
   const [editing, setEditing] = useState<ChatMessage | null>(null);
   const [photos, setPhotos] = useState<Record<string, string | null>>({});
   const [photoFailed, setPhotoFailed] = useState<Record<string, boolean>>({});
+  const [prefs, setPrefs] = useState(initialPrefs);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [undoPrefs, setUndoPrefs] = useState<ConversationPrefs | null>(null);
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const stickToBottom = useRef(true);
   const pendingScrollRestore = useRef<{ height: number; top: number } | null>(null);
@@ -53,6 +57,33 @@ export default function ConversationClient({ conversationId, matchId, currentUse
       for (const url of urls) URL.revokeObjectURL(url);
     };
   }, [currentUserId, otherMemberId]);
+
+  useEffect(() => {
+    if (!prefs.markedUnreadAt || !prefsAvailable || !supabase) return;
+    const next = applyPrefsPatch(prefs, { markedUnreadAt: null });
+    setPrefs(next);
+    void saveConversationPrefs(supabase, currentUserId, conversationId, next);
+    // Opening the conversation clears the personal unread reminder once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [conversationId]);
+
+  async function updatePrefs(patch: Partial<ConversationPrefs>) {
+    if (!supabase || !prefsAvailable) {
+      setNotice("Those conversation settings are waiting for the approved preference update.");
+      return;
+    }
+    const previous = prefs;
+    const next = applyPrefsPatch(prefs, patch);
+    setPrefs(next);
+    const saved = await saveConversationPrefs(supabase, currentUserId, conversationId, next);
+    if (!saved.ok) {
+      setPrefs(previous);
+      setNotice("That setting could not be saved. Your messages were not changed.");
+      return;
+    }
+    setUndoPrefs(previous);
+    setNotice("Updated for you only. You can undo this.");
+  }
 
   useEffect(() => {
     const scroller = scrollerRef.current;
@@ -162,7 +193,15 @@ export default function ConversationClient({ conversationId, matchId, currentUse
     else { setConversationClosed(true); setBody(""); setNotice("This member has been blocked. This conversation is now closed."); }
   }
 
-  return <section className="member-panel chat-layout">
+  const shown = visibleMessages(messages, prefs.hiddenBefore);
+
+  return <section className={"member-panel chat-layout chat-theme-" + prefs.theme + (menuOpen ? " with-menu" : "")}>
+    <div>
+    <div className="conversation-toolbar">
+      <button type="button" className="member-action secondary" aria-expanded={menuOpen} aria-controls="conversation-menu" onClick={() => setMenuOpen((open) => !open)}>{menuOpen ? "Close menu" : "Conversation menu"}</button>
+      {prefs.milestoneVisible && matchedAt ? <p className="conversation-milestone">Matched {new Date(matchedAt).toLocaleDateString()}</p> : null}
+    </div>
+    {!prefs.safetyReminderDismissedAt ? <p className="conversation-safety">Keep money, private contact details and meeting plans careful. Report and block stay in the conversation menu.</p> : null}
     <div className="chat-messages" ref={scrollerRef} onScroll={() => {
       const scroller = scrollerRef.current;
       if (!scroller) return;
@@ -170,16 +209,16 @@ export default function ConversationClient({ conversationId, matchId, currentUse
     }} aria-live="polite">
       {hasMore ? <button type="button" className="member-action secondary" onClick={() => void loadEarlier()} disabled={loadingEarlier}>{loadingEarlier ? "Loading earlier messages…" : "Load earlier messages"}</button> : null}
       {historyError ? <p className="member-alert chat-history-status" role="status">{historyError}</p> : null}
-      {messages.length === 0 ? <div className="member-empty"><div className="empty-mark">♡</div><h2>Say hello</h2><p>Start with a kind message. Respect and kindness make every connection better.</p></div> : messages.map((message) => {
+      {messages.length === 0 ? <div className="member-empty"><div className="empty-mark">♡</div><h2>Say hello</h2><p>Start with a kind message. Respect and kindness make every connection better.</p></div> : shown.length === 0 ? <div className="member-empty"><h2>Hidden from your view</h2><p>Older messages are hidden for you only. Your match can still see them, and JoyHeart keeps them for safety review.</p></div> : shown.map((message) => {
         const placement = messagePhotoPlacement(message.sender_id, currentUserId);
         const own = placement.own;
         const name = own ? currentDisplayName : otherDisplayName;
         const photoSrc = avatarDisplay(photos[message.sender_id], photoFailed[message.sender_id] === true) === "photo" ? photos[message.sender_id] ?? null : null;
-        const quoted = message.reply_to_message_id ? messages.find((item) => item.id === message.reply_to_message_id) : null;
+        const quoted = message.reply_to_message_id ? shown.find((item) => item.id === message.reply_to_message_id) : null;
         return <div key={message.id} className={"chat-row" + (own ? " mine" : "")}>
           <ChatAvatar name={name} src={photoSrc} onFail={() => setPhotoFailed((current) => ({ ...current, [message.sender_id]: true }))} />
-          <article className={"chat-bubble " + (own ? "mine" : "")}>
-          {quoted && <div className="chat-reply-preview">Replying to: {quoted.deleted_at ? "Deleted message" : quoted.body}</div>}
+          <article id={"message-" + message.id} className={"chat-bubble " + (own ? "mine" : "")}>
+          {message.reply_to_message_id ? <div className="chat-reply-preview"><strong>{quoted ? (quoted.sender_id === currentUserId ? "You" : otherDisplayName) : "Earlier message"}</strong><span>{quoted ? replyExcerpt(quoted.deleted_at ? "Deleted message" : quoted.body) : "Not in this view"}</span></div> : null}
           <div>{message.deleted_at ? "This message was deleted" : message.body}</div>
           <small style={{display:"block",opacity:.7,marginTop:6}}>{new Date(message.created_at).toLocaleString()}{message.edited_at && !message.deleted_at ? " · edited" : ""}{own && message.read_at ? " · Seen" : ""}</small>
           {!message.deleted_at && <div className="chat-message-actions">
@@ -193,13 +232,14 @@ export default function ConversationClient({ conversationId, matchId, currentUse
         </div>;
       })}
     </div>
-    {notice && <p className="member-alert" role="status">{notice}</p>}
+    {notice && <p className="member-alert" role="status">{notice} {undoPrefs ? <button type="button" onClick={() => { const previous = undoPrefs; setUndoPrefs(null); void updatePrefs(previous); }}>Undo</button> : null}</p>}
     {!conversationClosed && <form className="chat-compose" onSubmit={editing ? saveEdit : sendMessage}>
-      {(replyTo || editing) && <div className="chat-compose-context">{editing ? "Editing your message" : "Replying to: " + (replyTo?.body ?? "")} <button type="button" onClick={() => { setReplyTo(null); setEditing(null); setBody(""); }}>Cancel</button></div>}
+      {(replyTo || editing) && <div className="chat-compose-context">{editing ? "Editing your message" : "Replying to " + (replyTo ? (replyTo.sender_id === currentUserId ? "you" : otherDisplayName) : "") + ": " + replyExcerpt(replyTo?.body ?? "")} <button type="button" onClick={() => { setReplyTo(null); setEditing(null); setBody(""); }}>Cancel</button></div>}
       <textarea aria-label={editing ? "Edit message" : "Your message"} maxLength={4000} placeholder="Write a thoughtful message…" value={body} onChange={(event) => setBody(event.target.value)} />
       <button className="member-action" type="submit" disabled={busy || !body.trim()}>{busy ? "Saving…" : editing ? "Save edit" : "Send message"}</button>
     </form>}
-    {!conversationClosed && <div style={{display:"flex",gap:12,flexWrap:"wrap",alignItems:"center"}}><button type="button" className="member-action secondary" onClick={unmatchMember} disabled={busy}>Unmatch</button><button type="button" className="member-action secondary" onClick={blockMember} disabled={busy}>Block member</button><button type="button" className="member-action secondary" onClick={() => router.push(`/report?member=${encodeURIComponent(otherMemberId)}&conversation=${encodeURIComponent(conversationId)}`)}>Report member</button><MemberShareButton memberId={otherMemberId} /></div>}
     <p style={{color:"var(--joy-muted)",fontSize:".85rem",margin:0}}>Deleted messages are retained securely for safety review. Blocking or unmatching closes this conversation. Reports are private.</p>
+    </div>
+    {menuOpen ? <ConversationMenu otherName={otherDisplayName} matchedAt={matchedAt} prefs={prefs} messages={shown} busy={busy} onChange={(patch) => void updatePrefs(patch)} onInsert={(text) => { setEditing(null); setReplyTo(null); setBody(text); }} onBlock={() => void blockMember()} onUnmatch={() => void unmatchMember()} onReport={() => router.push(`/report?member=${encodeURIComponent(otherMemberId)}&conversation=${encodeURIComponent(conversationId)}`)} /> : null}
   </section>;
 }
