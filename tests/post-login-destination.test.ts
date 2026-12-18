@@ -26,6 +26,9 @@ test("admin and super admin may open photo review, and only a super admin may op
   assert.equal(postLoginDestination("/staff/photos", "super_admin", origin), "/staff/photos");
   assert.equal(postLoginDestination("/staff/reports", "admin", origin), "/staff/reports");
   assert.equal(postLoginDestination("/staff/reports", "super_admin", origin), "/staff/reports");
+  assert.equal(postLoginDestination("/staff/openings", "admin", origin), "/staff/openings");
+  assert.equal(postLoginDestination("/staff/openings", "super_admin", origin), "/staff/openings");
+  assert.equal(postLoginDestination("/staff/openings", "moderator", origin), "/staff/openings");
   assert.equal(postLoginDestination("/staff/roles", "super_admin", origin), "/staff/roles");
   assert.equal(postLoginDestination("/staff/roles", "admin", origin), "/staff/dashboard");
 });

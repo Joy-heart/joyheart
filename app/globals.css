@@ -2443,3 +2443,38 @@ html:has(.joyheart-notices .pwa-install-banner) {
     min-height: 42px;
   }
 }
+
+.opening-acts{--opening-ink:var(--joy-charcoal);--opening-bg:#fffdfb;--opening-panel:#fff8f4;--opening-line:var(--joy-border);--opening-soft:#f6e9ec;display:grid;gap:14px;margin:14px 0;padding:18px;border:1px solid var(--opening-line);border-radius:22px;color:var(--opening-ink);background:radial-gradient(circle at 0 0,rgba(229,189,131,.35),transparent 32%),radial-gradient(circle at 100% 0,rgba(217,130,145,.22),transparent 28%),var(--opening-bg)}
+.opening-intro h2,.opening-write h3,.opening-pick h3,.opening-reveal h3,.opening-history h3{margin:0;color:var(--joy-burgundy);font-family:Georgia,serif;letter-spacing:-.03em}
+.opening-intro p,.opening-note,.opening-status{margin:0;color:var(--joy-muted);line-height:1.55}
+.opening-kicker{margin:0;color:var(--joy-sage);font-size:.78rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+.opening-choice,.opening-actions,.opening-follow{display:flex;flex-wrap:wrap;gap:8px}
+.opening-choice button{display:grid;gap:4px;align-content:center;min-width:min(100%,220px);text-align:left;padding:12px 16px}
+.opening-choice button span{display:block;font-size:.82rem;font-weight:500;line-height:1.4}
+.opening-categories{display:flex;flex-wrap:wrap;gap:8px}
+.opening-categories button{min-height:44px;border:1px solid var(--opening-line);border-radius:999px;background:var(--opening-panel);color:var(--joy-burgundy);font:inherit;font-weight:700;padding:8px 12px;cursor:pointer}
+.opening-categories button[aria-pressed="true"]{background:var(--joy-burgundy);color:#fff8f4}
+.opening-catalogue{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.opening-catalogue article,.opening-reveal article,.opening-history article{display:grid;gap:8px;padding:14px;border:1px solid var(--opening-line);border-radius:16px;background:var(--opening-panel)}
+.opening-catalogue h3{margin:0;font-size:1.05rem}
+.opening-write label{display:grid;gap:6px;font-weight:750}
+.opening-acts button,.opening-acts textarea,.opening-acts select{min-height:44px}
+.opening-acts textarea{width:100%;border:1px solid var(--opening-line);border-radius:14px;padding:12px;font:inherit;background:#fff;color:var(--opening-ink)}
+.opening-reveal{animation:opening-reveal-in .55s ease}
+@keyframes opening-reveal-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+html[data-theme="dark"] .opening-acts{--opening-ink:#fff8f4;--opening-bg:#2a2329;--opening-panel:#342b31;--opening-line:rgba(229,189,131,.28);--opening-soft:#3d2a33}
+html[data-theme="dark"] .opening-intro h2,html[data-theme="dark"] .opening-write h3,html[data-theme="dark"] .opening-reveal h3,html[data-theme="dark"] .opening-history h3,html[data-theme="dark"] .opening-catalogue h3{color:#f3c6d1}
+html[data-theme="dark"] .opening-intro p,html[data-theme="dark"] .opening-note,html[data-theme="dark"] .opening-status{color:#d8c7cd}
+html[data-theme="dark"] .opening-acts textarea,html[data-theme="dark"] .opening-categories button{background:#342b31;color:#fff8f4;border-color:rgba(229,189,131,.28)}
+@media (prefers-color-scheme: dark){
+  html:not([data-theme="light"]) .opening-acts{--opening-ink:#fff8f4;--opening-bg:#2a2329;--opening-panel:#342b31;--opening-line:rgba(229,189,131,.28);--opening-soft:#3d2a33}
+  html:not([data-theme="light"]) .opening-intro h2,html:not([data-theme="light"]) .opening-write h3,html:not([data-theme="light"]) .opening-reveal h3,html:not([data-theme="light"]) .opening-history h3,html:not([data-theme="light"]) .opening-catalogue h3{color:#f3c6d1}
+  html:not([data-theme="light"]) .opening-intro p,html:not([data-theme="light"]) .opening-note,html:not([data-theme="light"]) .opening-status{color:#d8c7cd}
+  html:not([data-theme="light"]) .opening-acts textarea,html:not([data-theme="light"]) .opening-categories button{background:#342b31;color:#fff8f4;border-color:rgba(229,189,131,.28)}
+}
+@media (max-width:800px){
+  .opening-acts{padding:14px}
+  .opening-choice,.opening-actions,.opening-follow{display:grid}
+  .opening-choice button,.opening-actions button,.opening-follow button,.opening-catalogue button{width:100%}
+}
+@media (prefers-reduced-motion: reduce){.opening-reveal{animation:none}}

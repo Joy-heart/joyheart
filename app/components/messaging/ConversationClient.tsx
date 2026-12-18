@@ -9,6 +9,7 @@ import { applyPrefsPatch, replyExcerpt, saveConversationPrefs, visibleMessages, 
 import { groupedReactions, reactionFromRow, reactionsForMessage, removeReaction, toggleMemberReaction, upsertReaction, REACTION_GLYPHS, REACTION_KEYS, REACTION_LABELS, type MessageReaction, type ReactionKey } from "@/app/lib/messaging/reactions";
 import { canSendTyping, otherIsTyping, shouldRefreshTyping, typingPayload, typingStatusFromChannel, typingTopic, TYPING_IDLE_MS, type TypingLink } from "@/app/lib/messaging/typing";
 import ConversationMenu from "@/app/components/messaging/ConversationMenu";
+import OpeningActs from "@/app/components/messaging/OpeningActs";
 
 export type { ChatMessage };
 export { MESSAGE_FIELDS };
@@ -38,6 +39,7 @@ export default function ConversationClient({ conversationId, matchId, currentUse
   const [photoFailed, setPhotoFailed] = useState<Record<string, boolean>>({});
   const [prefs, setPrefs] = useState(initialPrefs);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [openingOpen, setOpeningOpen] = useState(false);
   const [undoPrefs, setUndoPrefs] = useState<ConversationPrefs | null>(null);
   const [reactions, setReactions] = useState<MessageReaction[]>([]);
   const [reactionsReady, setReactionsReady] = useState(false);
@@ -318,8 +320,10 @@ export default function ConversationClient({ conversationId, matchId, currentUse
     <div>
     <div className="conversation-toolbar">
       <button type="button" className="member-action secondary" aria-expanded={menuOpen} aria-controls="conversation-menu" onClick={() => setMenuOpen((open) => !open)}>{menuOpen ? "Close menu" : "Conversation menu"}</button>
+      {!conversationClosed ? <button type="button" className="member-action secondary" aria-expanded={openingOpen} onClick={() => setOpeningOpen((open) => !open)}>{openingOpen ? "Close Opening Acts" : "Opening Acts"}</button> : null}
       {prefs.milestoneVisible && matchedAt ? <p className="conversation-milestone">Matched {new Date(matchedAt).toLocaleDateString()}</p> : null}
     </div>
+    {openingOpen && !conversationClosed ? <OpeningActs conversationId={conversationId} otherName={otherDisplayName} onDraft={(text) => { setEditing(null); setReplyTo(null); setBody(text); }} onClose={() => setOpeningOpen(false)} /> : null}
     {!prefs.safetyReminderDismissedAt ? <p className="conversation-safety">Keep money, private contact details and meeting plans careful. Report and block stay in the conversation menu.</p> : null}
     <div className="chat-messages" ref={scrollerRef} onScroll={() => {
       const scroller = scrollerRef.current;

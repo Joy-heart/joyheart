@@ -7,6 +7,7 @@ const TOOL_COPY: Record<string, string> = {
   "/staff/photos": "Open the private queue and approve or reject photos that are waiting.",
   "/staff/profiles": "Publish a complete profile that is waiting for review. Moderators cannot publish.",
   "/staff/reports": "Review member reports. Deleted-message evidence is limited to a Super Admin.",
+  "/staff/openings": "Read or curate Guided Opening Acts prompts. Only a Super Admin can activate one.",
   "/staff/roles": "Appoint staff, change a role, or remove access. Super Admin only.",
 };
 
