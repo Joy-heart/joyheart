@@ -82,9 +82,15 @@ begin
 
     get diagnostics v_updated = row_count;
     if v_updated = 1 then
+      -- System-generated audit. reviewer_id is a fixed non-member UUID.
+      -- Members cannot insert (all privileges revoked on the table).
       insert into public.profile_publication_reviews (profile_user_id, reviewer_id, result)
-      values (v_actor, '00000000-0000-4000-8000-000000000001', 'auto_published')
-      on conflict do nothing;
+      select v_actor, '00000000-0000-4000-8000-000000000001'::uuid, 'auto_published'
+      where not exists (
+        select 1 from public.profile_publication_reviews r
+        where r.profile_user_id = v_actor
+          and r.result = 'auto_published'
+      );
       return 'published';
     end if;
   end if;
