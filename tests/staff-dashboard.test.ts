@@ -15,13 +15,14 @@ const view = readFileSync(new URL("../app/components/staff/StaffDashboard.tsx", 
 const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
 
 test("admin navigation and metrics omit staff management", () => {
-  assert.deepEqual(staffConsoleNavigation("admin").map((item) => item.href), ["/staff/dashboard", "/staff/photos", "/staff/reports"]);
+  assert.deepEqual(staffConsoleNavigation("admin").map((item) => item.href), ["/staff/dashboard", "/staff/photos", "/staff/profiles", "/staff/reports"]);
   const metrics = staffDashboardMetrics({
     role: "admin",
     pendingPhotos: { available: true, count: 0 },
+    pendingPublication: { available: true, count: 0 },
     staffDirectory: null,
   });
-  assert.deepEqual(metrics.map((metric) => metric.id), ["photos", "status"]);
+  assert.deepEqual(metrics.map((metric) => metric.id), ["photos", "publication", "status"]);
   assert.equal(metrics[0].value, "0");
   assert.equal(staffActivityView("admin", { available: true, entries: [] }).state, "hidden");
 });
@@ -30,12 +31,14 @@ test("super admin metrics use real counts and do not invent a queue", () => {
   const metrics = staffDashboardMetrics({
     role: "super_admin",
     pendingPhotos: { available: true, count: 2 },
+    pendingPublication: { available: true, count: 1 },
     staffDirectory: { available: true, active: 3, inactive: 1 },
   });
-  assert.deepEqual(metrics.map((metric) => metric.id), ["photos", "staff", "status"]);
+  assert.deepEqual(metrics.map((metric) => metric.id), ["photos", "publication", "staff", "status"]);
   assert.equal(metrics[0].value, "2");
-  assert.equal(metrics[1].value, "3");
-  assert.equal(metrics[2].value, "Checked");
+  assert.equal(metrics[1].value, "1");
+  assert.equal(metrics[2].value, "3");
+  assert.equal(metrics[3].value, "Checked");
   assert.match(staffConsoleNavigation("super_admin").map((item) => item.href).join(","), /\/staff\/roles/);
 });
 
@@ -43,13 +46,16 @@ test("unavailable sources stay blank instead of showing zero", () => {
   const metrics = staffDashboardMetrics({
     role: "super_admin",
     pendingPhotos: { available: false, count: null },
+    pendingPublication: { available: false, count: null },
     staffDirectory: { available: false, active: 0, inactive: 0 },
   });
   assert.equal(metrics[0].value, "—");
   assert.equal(metrics[1].value, "—");
-  assert.equal(metrics[2].value, "Limited");
-  assert.match(metrics[2].detail, /Photo review queue: unavailable/);
-  assert.match(metrics[2].detail, /Staff directory: unavailable/);
+  assert.equal(metrics[2].value, "—");
+  assert.equal(metrics[3].value, "Limited");
+  assert.match(metrics[3].detail, /Photo review queue: unavailable/);
+  assert.match(metrics[3].detail, /Profile publication queue: unavailable/);
+  assert.match(metrics[3].detail, /Staff directory: unavailable/);
 });
 
 test("staff activity is limited to recorded audit rows", () => {

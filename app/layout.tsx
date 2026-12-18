@@ -108,8 +108,10 @@ export default function RootLayout({
         <SiteHeader />
         {children}
         <SiteFooter />
-        <PWARegister />
-        <ConsentManager />
+        <div className="joyheart-notices">
+          <PWARegister />
+          <ConsentManager />
+        </div>
       </body>
     </html>
   );

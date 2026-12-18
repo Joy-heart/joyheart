@@ -5,6 +5,7 @@ import {
   commitAgeDraft,
   decideSwipe,
   DEFAULT_DISCOVERY_FILTERS,
+  discoveryPageAfterLocation,
   explainCompatibility,
   filterSummary,
   filtersAreReversed,
@@ -156,5 +157,23 @@ test("a reversed age range applies but shows nobody", () => {
   assert.deepEqual(applyDiscoveryFilters([sample, younger], reversed.filters), []);
   const reset = applyDiscoveryFilters([sample, younger], DEFAULT_DISCOVERY_FILTERS);
   assert.equal(reset.length, 2);
+});
+
+test("location filters are applied before the 20-candidate cap", () => {
+  const ranked: DiscoveryCandidate[] = Array.from({ length: 24 }, (_, index) => ({
+    ...sample,
+    candidate_id: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+    display_name: index === 23 ? "Amina" : `Person ${index}`,
+    country: index === 23 ? "KE" : "US",
+    region: index === 23 ? "Kisii" : "California",
+    city: index === 23 ? "Kisii" : "Los Angeles",
+  }));
+  const firstPage = ranked.slice(0, 20);
+  assert.equal(applyDiscoveryFilters(firstPage, { ...DEFAULT_DISCOVERY_FILTERS, country: "Kenya" }).length, 0);
+  const served = discoveryPageAfterLocation(ranked, { country: "Kenya", region: "Kisii", city: "" }, 20);
+  assert.equal(served.length, 1);
+  assert.equal(served[0]?.display_name, "Amina");
+  assert.equal(discoveryPageAfterLocation(ranked, { country: "", region: "", city: "" }, 20).length, 20);
+  assert.equal(discoveryPageAfterLocation(ranked, { country: "UG", region: "", city: "" }, 20).length, 0);
 });
 

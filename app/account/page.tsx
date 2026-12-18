@@ -18,14 +18,19 @@ export default async function AccountPage() {
 
   // Public presentation columns are read under the normal profiles RLS policy.
   // Private matching/editor fields come from an owner-only RPC with no target id.
-  const [profileResult, privateResult] = await Promise.all([
-    supabase
+  const privateResult = await supabase.rpc("joyheart_get_own_profile_private_settings");
+  let profileResult = await supabase
+    .from("profiles")
+    .select("display_name,country,region,city,bio,relationship_intention,interests")
+    .eq("user_id", user.id)
+    .maybeSingle();
+  if (profileResult.error && /region/i.test(profileResult.error.message)) {
+    profileResult = await supabase
       .from("profiles")
       .select("display_name,country,city,bio,relationship_intention,interests")
       .eq("user_id", user.id)
-      .maybeSingle(),
-    supabase.rpc("joyheart_get_own_profile_private_settings"),
-  ]);
+      .maybeSingle();
+  }
 
   if (profileResult.error || privateResult.error) {
     throw new Error("Your private profile settings could not be loaded safely.");

@@ -48,6 +48,8 @@ jobs:
       - name: Install the browser used for staff layout checks
         run: npx playwright-core install --with-deps chromium
 
+      - run: npm run test:profile-journey
+
       - name: Test staff login destination and responsive staff layout
         run: npm run test:staff-dashboard
 

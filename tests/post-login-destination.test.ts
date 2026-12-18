@@ -20,6 +20,9 @@ test("admin and super admin member destinations still land on the staff dashboar
 
 test("admin and super admin may open photo review, and only a super admin may open role management", () => {
   assert.equal(postLoginDestination("/staff/photos", "admin", origin), "/staff/photos");
+  assert.equal(postLoginDestination("/staff/profiles", "admin", origin), "/staff/profiles");
+  assert.equal(postLoginDestination("/staff/profiles", "super_admin", origin), "/staff/profiles");
+  assert.equal(postLoginDestination("/staff/profiles", "moderator", origin), "/staff/profiles");
   assert.equal(postLoginDestination("/staff/photos", "super_admin", origin), "/staff/photos");
   assert.equal(postLoginDestination("/staff/reports", "admin", origin), "/staff/reports");
   assert.equal(postLoginDestination("/staff/reports", "super_admin", origin), "/staff/reports");

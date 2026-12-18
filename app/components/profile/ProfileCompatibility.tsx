@@ -1,7 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/app/lib/supabase/client";
+import { nextProfileStep, countPhotos, moveToProfileStep, onboardingDestination } from "@/app/lib/profile/completion";
+import { allCompatibilityQuestionsAnswered, readOwnAnswerKeys } from "@/app/lib/profile/own-answers";
+import { displayCountryPreference, normalizeCountryPreferences } from "@/app/lib/locations/countries";
 
 type Preferences = {
   preferred_age_min: number;
@@ -45,6 +48,8 @@ export default function ProfileCompatibility() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState("");
+  const [nextHref, setNextHref] = useState<string | null>(null);
+  const noticeRef = useRef<HTMLParagraphElement | null>(null);
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
@@ -66,21 +71,25 @@ export default function ProfileCompatibility() {
       if (!active) return;
       const [prefResult, answerResult] = await Promise.all([
         supabase.from("member_discovery_preferences").select("preferred_age_min,preferred_age_max,preferred_countries,preferred_languages,relationship_intentions,discovery_enabled").eq("user_id", user.id).maybeSingle(),
-        supabase.from("member_personality_answers").select("answers").eq("user_id", user.id).maybeSingle(),
+        supabase.from("member_personality_answers").select("user_id, answers").eq("user_id", user.id).maybeSingle(),
       ]);
       if (!active) return;
+      if (prefResult.error || answerResult.error) {
+        throw new Error("We couldn't load all your private settings. Please try again.");
+      }
       if (prefResult.data) {
         const p = prefResult.data as Preferences;
         setPreferences(p);
-        setCountries(p.preferred_countries.join(", "));
+        setCountries(p.preferred_countries.map((item) => displayCountryPreference(String(item))).join(", "));
         setLanguages(p.preferred_languages.join(", "));
+      }
+      const ownAnswers = readOwnAnswerKeys(user.id, answerResult.data, false);
+      if (ownAnswers.status === "unknown") {
+        throw new Error("Your compatibility answers could not be matched to this account.");
       }
       if (answerResult.data?.answers && typeof answerResult.data.answers === "object" && !Array.isArray(answerResult.data.answers)) {
         const stored = answerResult.data.answers as Record<string, string>;
         if (validateAnswers(stored)) setAnswers(stored);
-      }
-      if (prefResult.error || answerResult.error) {
-        throw new Error("We couldn't load all your private settings. Please try again.");
       }
       setLoading(false);
       } catch (loadError) {
@@ -96,6 +105,15 @@ export default function ProfileCompatibility() {
     return () => { active = false; };
   }, [attempt]);
 
+  useEffect(() => {
+    if (!notice) return;
+    if (nextHref && !error) {
+      moveToProfileStep(nextHref);
+      return;
+    }
+    noticeRef.current?.scrollIntoView({ block: "center" });
+  }, [notice, nextHref, error]);
+
   function toggleIntention(value: string) {
     setPreferences((current) => ({
       ...current,
@@ -107,13 +125,18 @@ export default function ProfileCompatibility() {
 
   async function save() {
     if (!supabase || saving) return;
-    setSaving(true); setNotice(""); setError(false);
+    setSaving(true); setNotice(""); setError(false); setNextHref(null);
     try {
       const { data: { user }, error: authError } = await supabase.auth.getUser();
       if (authError || !user?.email_confirmed_at) throw new Error("Please verify your email and sign in again.");
+      const countryList = splitList(countries, 30);
+      const normalizedCountries = normalizeCountryPreferences(countryList);
+      if (!normalizedCountries.ok) {
+        throw new Error(`"${normalizedCountries.unknown}" is not a recognised country. Use the country name or its two-letter code.`);
+      }
       const next = {
         ...preferences,
-        preferred_countries: splitList(countries, 30),
+        preferred_countries: normalizedCountries.codes,
         preferred_languages: splitList(languages, 20),
       };
       if (!Number.isInteger(next.preferred_age_min) || !Number.isInteger(next.preferred_age_max)
@@ -129,13 +152,44 @@ export default function ProfileCompatibility() {
         || next.relationship_intentions.some((item) => !intentions.includes(item))) {
         throw new Error("Please choose valid relationship intentions.");
       }
-      if (!validateAnswers(answers)) throw new Error("Please choose an answer from the available options for each personality question.");
+      if (!validateAnswers(answers) || !allCompatibilityQuestionsAnswered(answers)) {
+        throw new Error("Answer all six compatibility questions before saving. Nothing was marked complete.");
+      }
       const { error: saveError } = await supabase.rpc("joyheart_save_member_compatibility_settings", {
         p_preferences: next,
         p_answers: answers,
       });
       if (saveError) throw saveError;
-      setNotice("Your personality answers and discovery preferences have been saved privately.");
+      const confirmed = await supabase
+        .from("member_personality_answers")
+        .select("user_id, answers")
+        .eq("user_id", user.id)
+        .maybeSingle();
+      const ownAnswers = readOwnAnswerKeys(user.id, confirmed.data, Boolean(confirmed.error));
+      if (ownAnswers.status !== "complete") {
+        throw new Error("Your answers could not be confirmed on this account, so they are not marked complete.");
+      }
+      const [settings, photoRows, launch] = await Promise.all([
+        supabase.rpc("joyheart_get_own_profile_private_settings"),
+        supabase.from("profile_photos").select("user_id, moderation_status").eq("user_id", user.id),
+        supabase.rpc("joyheart_discovery_launch_open"),
+      ]);
+      const statusRow = Array.isArray(settings.data) ? settings.data[0] : settings.data;
+      const ownPhotos = (photoRows.data ?? []).filter((row) => (row as { user_id?: string }).user_id === user.id);
+      const statuses = ownPhotos.map((row) => String((row as { moderation_status?: string }).moderation_status ?? ""));
+      const launchOpen = !launch.error && typeof launch.data === "boolean" ? launch.data : null;
+      const step = nextProfileStep({
+        detailsSaved: !settings.error && Boolean(statusRow),
+        publicationStatus: settings.error ? null : statusRow?.publication_status ?? "draft",
+        photos: countPhotos(photoRows.error ? [] : statuses),
+        answeredQuestionKeys: ownAnswers.keys,
+        discoveryLaunchOpen: launchOpen,
+        compatibilityKnown: true,
+        photosKnown: !photoRows.error,
+      });
+      window.dispatchEvent(new Event("joyheart-own-answers-saved"));
+      setNextHref(onboardingDestination(step));
+      setNotice(`Saved privately to your account. ${step.message}`);
     } catch (e) {
       setError(true);
       setNotice(e instanceof Error ? e.message : "We couldn't save your settings. Please try again.");
@@ -143,11 +197,11 @@ export default function ProfileCompatibility() {
   }
 
   return (
-    <section className="profile-compatibility">
+    <section id="profile-compatibility" className="profile-compatibility">
       <header className="profile-compatibility-heading">
         <p className="profile-setup-eyebrow">Your compatibility</p>
         <h2>Help us understand what feels right to you.</h2>
-        <p>These answers help guide better matches. Your detailed answers and filters are private to your account.</p>
+        <p>These answers help guide better matches. Your detailed answers and filters are private to your account. Answer all six questions, then save. Saving does not submit or publish your profile.</p>
       </header>
       {loading ? <p className="profile-field-hint" role="status">Loading your private settings…</p> : error && notice ? (
         <div className="profile-form-notice error" role="alert">
@@ -182,7 +236,7 @@ export default function ProfileCompatibility() {
             </div>
             <div className="profile-preference-fields">
               <div className="profile-preference-field">
-                <label htmlFor="pref-countries">Preferred countries <small>Optional · separate with commas</small></label>
+                <label htmlFor="pref-countries">Preferred countries <small>Optional · leave empty for worldwide</small></label>
                 <input id="pref-countries" value={countries} onChange={(e) => setCountries(e.target.value)} maxLength={600} placeholder="Kenya, Uganda, United Kingdom" />
               </div>
               <div className="profile-preference-field">
@@ -190,7 +244,7 @@ export default function ProfileCompatibility() {
                 <input id="pref-languages" value={languages} onChange={(e) => setLanguages(e.target.value)} maxLength={400} placeholder="English, Swahili, French" />
               </div>
             </div>
-            <p className="profile-field-hint">These preferences are private and do not reveal your location or contact details.</p>
+            <p className="profile-field-hint">Leave countries empty to discover worldwide. These preferences are private and do not reveal your exact location.</p>
             <label className="profile-visibility-toggle"><input type="checkbox" checked={preferences.discovery_enabled} onChange={(e) => setPreferences((p) => ({ ...p, discovery_enabled: e.target.checked }))} /><span><strong>Allow my profile to appear in discovery when it launches</strong><small>Discovery is currently closed to everyone while safety checks are completed. This preference will be enforced by the server before member recommendations launch.</small></span></label>
             <h3 className="profile-preference-subtitle">Relationship intentions you'd like to meet</h3>
             <div className="profile-intention-options">
@@ -198,7 +252,7 @@ export default function ProfileCompatibility() {
             </div>
           </div>
           <button className="button button-primary profile-save-button" type="button" onClick={save} disabled={saving}>{saving ? "Saving your settings…" : "Save compatibility settings"}</button>
-          {notice && <p className={error ? "profile-form-notice error" : "profile-form-notice success"} role="status">{notice}</p>}
+          {notice && <p ref={noticeRef} className={error ? "profile-form-notice error" : "profile-form-notice success"} role="status">{notice}{nextHref ? <> <a href={nextHref}>Continue</a></> : null}</p>}
         </>
       )}
     </section>
