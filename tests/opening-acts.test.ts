@@ -50,7 +50,23 @@ test("opening acts do not replace messages, icebreakers, discovery, or realtime 
   assert.match(migration, /match_openings_one_open_session/);
   assert.match(migration, /unique \(opening_id, user_id\)/);
   assert.ok((migration.match(/joyheart\.opening_write', 'on', true/g) ?? []).length >= 4);
-  assert.match(migration, /public\.joyheart_current_staff_role\(\)/);
+  assert.match(migration, /joyheart_lock_match_for_opening/);
+  assert.match(migration, /hashtextextended\(v_low::text \|\| ':' \|\| v_high::text, 481516\)/);
+  const block = readFileSync(new URL("../supabase/migrations/20261217201000_joyheart_secure_message_edit.sql", import.meta.url), "utf8");
+  assert.match(block, /hashtextextended\(v_low::text \|\| ':' \|\| v_high::text, 481516\)/);
+  for (const name of ["joyheart_choose_opening_prompt", "joyheart_save_opening_answer", "joyheart_reveal_opening", "joyheart_close_opening"]) {
+    const start = migration.indexOf(`function private.${name}`);
+    const end = migration.indexOf("create or replace function", start + 10);
+    const body = migration.slice(start, end);
+    const pairLock = body.indexOf("joyheart_lock_match_for_opening");
+    const openingLock = body.indexOf("match_openings where id = p_opening_id for update");
+    assert.ok(pairLock > 0 && openingLock > pairLock, name);
+  }
+  const begin = migration.slice(migration.indexOf("function private.joyheart_begin_opening"), migration.indexOf("function private.joyheart_choose_opening_prompt"));
+  assert.ok(begin.indexOf("joyheart_lock_match_for_opening") < begin.indexOf("status = 'skipped'"));
+  assert.match(opening, /partner_answer: row\.revealed_at \? row\.partner_answer : null/);
+  assert.match(opening, /session\.status === "revealed"/);
+  assert.match(opening, /Unrevealed answers stay private/);
   assert.match(migration, /Only a super admin can change whether a prompt is active/);
   assert.match(desk, /export const ICEBREAKERS/);
   assert.match(menu, /ICEBREAKERS/);

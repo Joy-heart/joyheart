@@ -1,6 +1,9 @@
 -- Guided Opening Acts. Do not apply to production until approved.
 -- Private answers stay out of public.messages. Discovery flags are not changed.
 -- Response text is not added to Supabase Realtime. Clients poll an authenticated function.
+-- Lock order for every opening change: pair advisory lock, then profile_matches, then the opening row.
+-- The advisory key matches private.joyheart_block_member and message editing (hashtextextended seed 481516).
+-- Unmatch locks only the match row, so this order cannot cycle with block, unmatch, or edit.
 
 create table if not exists public.opening_prompts (
   id uuid primary key default gen_random_uuid(),
@@ -184,6 +187,35 @@ $$;
 alter function private.joyheart_require_opening_member(uuid) owner to postgres;
 revoke all on function private.joyheart_require_opening_member(uuid) from public, anon, authenticated;
 
+-- Serialize with block and message edit before taking the match row.
+-- Callers lock match_openings only after this returns.
+create or replace function private.joyheart_lock_match_for_opening(p_match_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_low uuid;
+  v_high uuid;
+begin
+  select member_low, member_high into v_low, v_high
+  from public.profile_matches
+  where id = p_match_id;
+  if v_low is null or v_high is null then
+    raise exception 'This opening is not available.' using errcode = '42501';
+  end if;
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_low::text || ':' || v_high::text, 481516));
+  perform 1 from public.profile_matches where id = p_match_id for update;
+  if not found then
+    raise exception 'This opening is not available.' using errcode = '42501';
+  end if;
+end;
+$$;
+
+alter function private.joyheart_lock_match_for_opening(uuid) owner to postgres;
+revoke all on function private.joyheart_lock_match_for_opening(uuid) from public, anon, authenticated;
+
 create or replace function private.joyheart_begin_opening(p_conversation_id uuid, p_mode text)
 returns uuid
 language plpgsql
@@ -200,7 +232,7 @@ begin
   end if;
   perform pg_catalog.set_config('joyheart.opening_write', 'on', true);
   select match_id into v_match from public.conversations where id = p_conversation_id;
-  perform 1 from public.profile_matches where id = v_match for update;
+  perform private.joyheart_lock_match_for_opening(v_match);
   if not private.joyheart_member_in_active_conversation(p_conversation_id) then
     raise exception 'This opening is not available.' using errcode = '42501';
   end if;
@@ -228,7 +260,7 @@ begin
   if v_match is null then
     raise exception 'This opening is not available.' using errcode = '42501';
   end if;
-  perform 1 from public.profile_matches where id = v_match for update;
+  perform private.joyheart_lock_match_for_opening(v_match);
   select * into v_opening from public.match_openings where id = p_opening_id for update;
   v_opening := private.joyheart_require_opening_member(p_opening_id);
   if v_opening.status <> 'choosing' or v_opening.revealed_at is not null or v_opening.match_id <> v_match then
@@ -264,7 +296,7 @@ begin
   if v_match is null then
     raise exception 'This opening is not available.' using errcode = '42501';
   end if;
-  perform 1 from public.profile_matches where id = v_match for update;
+  perform private.joyheart_lock_match_for_opening(v_match);
   select * into v_opening from public.match_openings where id = p_opening_id for update;
   v_opening := private.joyheart_require_opening_member(p_opening_id);
   if v_opening.status <> 'answering' or v_opening.revealed_at is not null or v_opening.prompt_id is null or v_opening.match_id <> v_match then
@@ -301,7 +333,7 @@ begin
   if v_match is null then
     raise exception 'This opening is not ready to reveal.' using errcode = '42501';
   end if;
-  perform 1 from public.profile_matches where id = v_match for update;
+  perform private.joyheart_lock_match_for_opening(v_match);
   select * into v_opening from public.match_openings where id = p_opening_id for update;
   if v_opening.id is null or v_opening.match_id <> v_match then
     raise exception 'This opening is not ready to reveal.' using errcode = '42501';
@@ -363,7 +395,7 @@ begin
   if v_match is null then
     raise exception 'This opening is not available.' using errcode = '42501';
   end if;
-  perform 1 from public.profile_matches where id = v_match for update;
+  perform private.joyheart_lock_match_for_opening(v_match);
   select * into v_opening from public.match_openings where id = p_opening_id for update;
   v_opening := private.joyheart_require_opening_member(p_opening_id);
   if v_opening.status not in ('choosing', 'answering') or v_opening.revealed_at is not null or v_opening.match_id <> v_match then

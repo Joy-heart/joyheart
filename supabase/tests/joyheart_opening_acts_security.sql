@@ -459,6 +459,97 @@ begin
 end
 $$;
 
+reset role;
+select set_config('request.jwt.claim.sub', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', false);
+set role authenticated;
+do $$
+declare v_count integer;
+begin
+  select count(*) into v_count from public.opening_prompts where title in ('Inactive example', 'Admin draft');
+  if v_count <> 2 then raise exception 'moderator could not read staff prompts'; end if;
+end
+$$;
+reset role;
+grant update on public.opening_prompts to authenticated;
+select set_config('request.jwt.claim.sub', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', false);
+set role authenticated;
+do $$
+begin
+  update public.opening_prompts set title = 'Moderator rewrite' where title = 'Inactive example';
+exception
+  when insufficient_privilege then null;
+end
+$$;
+reset role;
+revoke update on public.opening_prompts from authenticated;
+do $$
+begin
+  if exists (select 1 from public.opening_prompts where title = 'Moderator rewrite') then
+    raise exception 'moderator rewrote a prompt';
+  end if;
+end
+$$;
+
+select set_config('request.jwt.claim.sub', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', false);
+set role authenticated;
+do $$
+begin
+  perform public.joyheart_save_opening_prompt(
+    (select id from public.opening_prompts where title = 'Admin draft'),
+    'personality', 'quick_spark', 'Admin draft', 'An admin can store a prompt while it stays inactive.', null, null, 'light', 2, 3, false
+  );
+  raise exception 'admin deactivated a prompt';
+exception
+  when others then
+    if sqlstate <> '42501' then raise; end if;
+end
+$$;
+select public.joyheart_save_opening_prompt(
+  (select id from public.opening_prompts where title = 'Admin draft'),
+  'personality', 'quick_spark', 'Admin draft', 'An admin may edit the words while the prompt stays active.', null, null, 'light', 2, 3, true
+);
+reset role;
+do $$
+begin
+  if not exists (
+    select 1 from public.opening_prompts
+    where title = 'Admin draft' and is_active is true and question = 'An admin may edit the words while the prompt stays active.'
+  ) then
+    raise exception 'admin could not edit an active prompt without changing its flag';
+  end if;
+end
+$$;
+select set_config('request.jwt.claim.sub', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', false);
+set role authenticated;
+select public.joyheart_save_opening_prompt(
+  (select id from public.opening_prompts where title = 'Admin draft'),
+  'personality', 'quick_spark', 'Admin draft', 'An admin may edit the words while the prompt stays active.', null, null, 'light', 2, 3, false
+);
+reset role;
+select set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', false);
+set role authenticated;
+do $$
+begin
+  if exists (select 1 from public.opening_prompts where title = 'Admin draft' and is_active is true) then
+    raise exception 'member still saw a prompt a super admin deactivated';
+  end if;
+end
+$$;
+reset role;
+select set_config('request.jwt.claim.sub', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', false);
+set role authenticated;
+do $$
+begin
+  if not exists (select 1 from public.opening_prompts where title = 'Admin draft' and is_active is false) then
+    raise exception 'moderator could not see a deactivated prompt';
+  end if;
+end
+$$;
+
+reset role;
+select set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', false);
+set role authenticated;
+
 insert into public.opening_probe(step, opening_id)
 values ('replace', public.joyheart_begin_opening('55555555-5555-4555-8555-555555555555', 'deep_dive'));
 
@@ -502,11 +593,15 @@ $$;
 
 select public.joyheart_skip_opening((select opening_id from public.opening_probe where step = 'replaced'));
 do $$
-declare v_status text;
+declare v_status text; v_state jsonb;
 begin
   select status into v_status from public.match_openings where id = (select opening_id from public.opening_probe where step = 'replaced');
   if v_status <> 'skipped' or (select revealed_at from public.match_openings where id = (select opening_id from public.opening_probe where step = 'replaced')) is not null then
     raise exception 'skip revealed the opening';
+  end if;
+  v_state := public.joyheart_opening_state('55555555-5555-4555-8555-555555555555');
+  if position('must not leak' in v_state::text) > 0 or position('private deep' in v_state::text) > 0 then
+    raise exception 'skip revealed the other answer';
   end if;
 end
 $$;
@@ -527,12 +622,16 @@ reset role;
 select set_config('request.jwt.claim.sub', '22222222-2222-4222-8222-222222222222', false);
 set role authenticated;
 do $$
-declare v_count integer;
+declare v_count integer; v_state jsonb;
 begin
   select count(*) into v_count from public.match_opening_responses where answer_body = 'An exited answer stays private.';
   if v_count <> 0 then raise exception 'exit leaked an answer'; end if;
   if (select status from public.match_openings where id = (select opening_id from public.opening_probe where step = 'exit')) <> 'exited' then
     raise exception 'exit did not close the opening';
+  end if;
+  v_state := public.joyheart_opening_state('55555555-5555-4555-8555-555555555555');
+  if position('exited answer stays private' in v_state::text) > 0 then
+    raise exception 'exit state revealed the other answer';
   end if;
 end
 $$;
