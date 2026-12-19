@@ -1,0 +1,45 @@
+import { NextRequest } from "next/server";
+import {
+  VOICE_NOTE_BUCKET, VOICE_NOTE_UUID, requireVoiceUser, voiceAdmin, voiceJsonError,
+  voiceResponse, voiceSameOrigin,
+} from "@/app/lib/messaging/voice-note-server";
+
+export const dynamic = "force-dynamic";
+
+export async function GET(request: NextRequest, context: { params: Promise<{ id: string }> }) {
+  if (request.headers.get("sec-fetch-site") === "cross-site") return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
+  const { id } = await context.params;
+  if (!VOICE_NOTE_UUID.test(id)) return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
+  const { supabase, user } = await requireVoiceUser();
+  if (!user) return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
+  const { data: rows, error } = await supabase.rpc("joyheart_authorize_voice_note", { p_voice_note_id: id });
+  const access = Array.isArray(rows) ? rows[0] : rows;
+  if (error || !access?.object_path || !access?.mime_type) return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
+  let admin;
+  try { admin = voiceAdmin(); } catch { return voiceJsonError("Voice notes are temporarily unavailable.", 503); }
+  const { data, error: downloadError } = await admin.storage.from(VOICE_NOTE_BUCKET).download(String(access.object_path));
+  if (downloadError || !data) return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
+  const bytes = await data.arrayBuffer();
+  if (bytes.byteLength < 1 || bytes.byteLength > 10 * 1024 * 1024) return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
+  return voiceResponse(bytes, String(access.mime_type));
+}
+
+export async function DELETE(request: NextRequest, context: { params: Promise<{ id: string }> }) {
+  if (!voiceSameOrigin(request)) return voiceJsonError("Cross-origin requests are not allowed.", 403);
+  const { id } = await context.params;
+  if (!VOICE_NOTE_UUID.test(id)) return voiceJsonError("Voice note not found.", 404);
+  const { supabase, user } = await requireVoiceUser();
+  if (!user) return voiceJsonError("Please sign in again.", 401);
+  const { data: rows, error: locationError } = await supabase.rpc("joyheart_authorize_voice_note_delete", { p_voice_note_id: id });
+  const location = Array.isArray(rows) ? rows[0] : rows;
+  if (locationError || !location?.object_path) return voiceJsonError("Voice note not found.", 404);
+  const { error: deleteError } = await supabase.rpc("joyheart_delete_voice_note", { p_voice_note_id: id });
+  if (deleteError) return voiceJsonError("The voice note could not be removed.", 409);
+  try {
+    const admin = voiceAdmin();
+    await admin.storage.from(VOICE_NOTE_BUCKET).remove([String(location.object_path)]);
+  } catch {
+    // Metadata is already hidden; orphan cleanup can safely be retried by a maintenance task.
+  }
+  return Response.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });
+}
