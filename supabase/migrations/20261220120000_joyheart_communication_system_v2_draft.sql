@@ -156,7 +156,7 @@ revoke all on function private.joyheart_require_v2_conversation(uuid) from publi
 create or replace function private.joyheart_v2_can_access_conversation(p_conversation_id uuid)
 returns boolean
 language plpgsql stable security definer set search_path = ''
-as $
+as $$
 begin
   if (select auth.uid()) is null
      or not private.joyheart_member_in_active_conversation(p_conversation_id) then
@@ -167,7 +167,7 @@ begin
     from private.joyheart_active_conversation_pair(p_conversation_id, (select auth.uid()))
   );
 end;
-$;
+$$;
 alter function private.joyheart_v2_can_access_conversation(uuid) owner to postgres;
 revoke all on function private.joyheart_v2_can_access_conversation(uuid) from public, anon;
 grant execute on function private.joyheart_v2_can_access_conversation(uuid) to authenticated;
@@ -177,7 +177,7 @@ grant execute on function private.joyheart_v2_can_access_conversation(uuid) to a
 create or replace function private.joyheart_lock_v2_conversation(p_conversation_id uuid)
 returns table(match_id uuid, member_low uuid, member_high uuid)
 language plpgsql volatile security definer set search_path = ''
-as $
+as $$
 declare v_pair record;
 begin
   select * into v_pair from private.joyheart_require_v2_conversation(p_conversation_id);
@@ -191,7 +191,7 @@ begin
     raise exception 'Conversation is unavailable' using errcode = '42501';
   end if;
 end;
-$;
+$$;
 alter function private.joyheart_lock_v2_conversation(uuid) owner to postgres;
 revoke all on function private.joyheart_lock_v2_conversation(uuid) from public, anon, authenticated;
 
@@ -209,7 +209,7 @@ for select to authenticated using (
 create or replace function private.joyheart_prompt_round_both_submitted(p_round_id uuid)
 returns boolean
 language sql stable security definer set search_path = ''
-as $
+as $$
   select coalesce((
     select private.joyheart_v2_can_access_conversation(round.conversation_id)
       and exists (
@@ -227,7 +227,7 @@ as $
     from public.prompt_rounds round
     where round.id = p_round_id
   ), false);
-$;
+$$;
 alter function private.joyheart_prompt_round_both_submitted(uuid) owner to postgres;
 revoke all on function private.joyheart_prompt_round_both_submitted(uuid) from public, anon;
 grant execute on function private.joyheart_prompt_round_both_submitted(uuid) to authenticated;
