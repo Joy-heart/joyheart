@@ -22,3 +22,11 @@ export function canonicalPhotoMime(value: string | null | undefined) {
   if (base === "image/x-webp") return "image/webp";
   return base;
 }
+
+
+export function isSupportedPhotoFile(name: string, declaredMime: string | null | undefined) {
+  const mime = canonicalPhotoMime(declaredMime);
+  if (mime === "image/jpeg" || mime === "image/png" || mime === "image/webp") return true;
+  if (!isGenericPhotoMime(mime)) return false;
+  return /\\.(jpe?g|png|webp)$/i.test(name);
+}
