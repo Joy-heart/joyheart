@@ -530,7 +530,7 @@ returns table(
   partner_response text, partner_submitted_at timestamptz
 )
 language sql security invoker set search_path = ''
-as $ select * from private.joyheart_get_prompt_round_state($1); $;
+as $$ select * from private.joyheart_get_prompt_round_state($1); $$;
 create or replace function public.joyheart_begin_prompt_round(uuid, text, uuid default null)
 returns uuid language sql security invoker set search_path = ''
 as $$ select private.joyheart_begin_prompt_round($1, $2, $3); $$;
@@ -680,22 +680,22 @@ $;
 
 create or replace function public.joyheart_prepare_voice_note_upload(uuid, text, bigint, integer)
 returns table(id uuid, object_path text) language sql security invoker set search_path = ''
-as $ select * from private.joyheart_prepare_voice_note_upload($1, $2, $3, $4); $;
+as $$ select * from private.joyheart_prepare_voice_note_upload($1, $2, $3, $4); $$;
 create or replace function public.joyheart_complete_voice_note_upload(uuid)
 returns void language sql security invoker set search_path = ''
-as $ select private.joyheart_complete_voice_note_upload($1); $;
+as $$ select private.joyheart_complete_voice_note_upload($1); $$;
 create or replace function public.joyheart_abandon_voice_note_upload(uuid)
 returns void language sql security invoker set search_path = ''
-as $ select private.joyheart_abandon_voice_note_upload($1); $;
+as $$ select private.joyheart_abandon_voice_note_upload($1); $$;
 create or replace function public.joyheart_authorize_voice_note(uuid)
 returns table(object_path text, mime_type text) language sql security invoker set search_path = ''
-as $ select * from private.joyheart_authorize_voice_note($1); $;
+as $$ select * from private.joyheart_authorize_voice_note($1); $$;
 create or replace function public.joyheart_authorize_voice_note_delete(uuid)
 returns table(object_path text) language sql security invoker set search_path = ''
-as $ select * from private.joyheart_authorize_voice_note_delete($1); $;
+as $$ select * from private.joyheart_authorize_voice_note_delete($1); $$;
 create or replace function public.joyheart_delete_voice_note(uuid)
 returns void language sql security invoker set search_path = ''
-as $ select private.joyheart_delete_voice_note($1); $;
+as $$ select private.joyheart_delete_voice_note($1); $$;
 
 revoke all on function private.joyheart_prepare_voice_note_upload(uuid,text,bigint,integer),
   private.joyheart_complete_voice_note_upload(uuid), private.joyheart_abandon_voice_note_upload(uuid),
