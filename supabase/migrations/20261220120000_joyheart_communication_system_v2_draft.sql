@@ -615,7 +615,7 @@ $$;
 
 create or replace function private.joyheart_complete_voice_note_upload(p_voice_note_id uuid)
 returns void language plpgsql security definer set search_path = ''
-as $
+as $$
 declare
   v_note public.conversation_voice_notes%rowtype;
   v_conversation_id uuid;
@@ -643,11 +643,11 @@ begin
     where id = p_voice_note_id and upload_complete = false;
   if not found then raise exception 'Voice note unavailable' using errcode = '42501'; end if;
 end;
-$;
+$$;
 
 create or replace function private.joyheart_abandon_voice_note_upload(p_voice_note_id uuid)
 returns void language plpgsql security definer set search_path = ''
-as $
+as $$
 declare
   v_note public.conversation_voice_notes%rowtype;
   v_conversation_id uuid;
@@ -663,7 +663,7 @@ begin
   update public.conversation_voice_notes set deleted_at = coalesce(deleted_at, now())
     where id = p_voice_note_id and deleted_at is null and upload_complete = false;
 end;
-$;
+$$;
 
 create or replace function private.joyheart_authorize_voice_note(p_voice_note_id uuid)
 returns table(object_path text, mime_type text)
@@ -715,7 +715,7 @@ begin
   perform set_config('joyheart.v2_rpc_write', 'on', true);
   update public.conversation_voice_notes set deleted_at = now() where id = p_voice_note_id;
 end;
-$;
+$$;
 
 create or replace function public.joyheart_prepare_voice_note_upload(uuid, text, bigint, integer)
 returns table(id uuid, object_path text) language sql security invoker set search_path = ''
