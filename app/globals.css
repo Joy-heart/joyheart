@@ -2692,3 +2692,20 @@ html[data-theme="dark"] .opening-acts textarea,html[data-theme="dark"] .opening-
     scroll-behavior: auto !important;
   }
 }
+
+
+/* Keep the public marketing footer out of the private messaging experience. */
+body:has(.inbox-route-shell) > .site-footer {
+  display: none;
+}
+
+
+/* Keep persistent utility overlays out of member workflows on small screens. */
+@media (max-width: 800px) {
+  body:has(.chat-layout) .joyheart-notices .jh-cookie-settings-link {
+    display: none !important;
+  }
+  body:has(.member-area) .joyheart-notices .pwa-install-banner {
+    display: none !important;
+  }
+}
