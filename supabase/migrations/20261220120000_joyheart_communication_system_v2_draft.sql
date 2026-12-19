@@ -615,14 +615,23 @@ $$;
 
 create or replace function private.joyheart_complete_voice_note_upload(p_voice_note_id uuid)
 returns void language plpgsql security definer set search_path = ''
-as $$
-declare v_note public.conversation_voice_notes%rowtype;
+as $
+declare
+  v_note public.conversation_voice_notes%rowtype;
+  v_conversation_id uuid;
 begin
-  select * into v_note from public.conversation_voice_notes where id = p_voice_note_id;
-  if v_note.id is null or v_note.sender_id <> (select auth.uid()) or v_note.deleted_at is not null then
+  select conversation_id into v_conversation_id
+    from public.conversation_voice_notes where id = p_voice_note_id;
+  if v_conversation_id is null then
     raise exception 'Voice note unavailable' using errcode = '42501';
   end if;
-  perform private.joyheart_lock_v2_conversation(v_note.conversation_id);
+  perform private.joyheart_lock_v2_conversation(v_conversation_id);
+  select * into v_note from public.conversation_voice_notes
+    where id = p_voice_note_id and conversation_id = v_conversation_id for update;
+  if v_note.id is null or v_note.sender_id <> (select auth.uid())
+     or v_note.deleted_at is not null or v_note.upload_complete then
+    raise exception 'Voice note unavailable' using errcode = '42501';
+  end if;
   if not exists (
     select 1 from storage.objects
     where bucket_id = 'joyheart-private-voice-notes' and name = v_note.object_path
@@ -634,21 +643,27 @@ begin
     where id = p_voice_note_id and upload_complete = false;
   if not found then raise exception 'Voice note unavailable' using errcode = '42501'; end if;
 end;
-$$;
+$;
 
 create or replace function private.joyheart_abandon_voice_note_upload(p_voice_note_id uuid)
 returns void language plpgsql security definer set search_path = ''
-as $$
-declare v_note public.conversation_voice_notes%rowtype;
+as $
+declare
+  v_note public.conversation_voice_notes%rowtype;
+  v_conversation_id uuid;
 begin
-  select * into v_note from public.conversation_voice_notes where id = p_voice_note_id;
+  select conversation_id into v_conversation_id
+    from public.conversation_voice_notes where id = p_voice_note_id;
+  if v_conversation_id is null then return; end if;
+  perform private.joyheart_lock_v2_conversation(v_conversation_id);
+  select * into v_note from public.conversation_voice_notes
+    where id = p_voice_note_id and conversation_id = v_conversation_id for update;
   if v_note.id is null or v_note.sender_id <> (select auth.uid()) then return; end if;
-  perform private.joyheart_lock_v2_conversation(v_note.conversation_id);
   perform set_config('joyheart.v2_rpc_write', 'on', true);
   update public.conversation_voice_notes set deleted_at = coalesce(deleted_at, now())
-    where id = p_voice_note_id;
+    where id = p_voice_note_id and deleted_at is null and upload_complete = false;
 end;
-$$;
+$;
 
 create or replace function private.joyheart_authorize_voice_note(p_voice_note_id uuid)
 returns table(object_path text, mime_type text)
