@@ -418,14 +418,20 @@ export default function ConversationClient({ conversationId, matchId, currentUse
   }
 
   return <section className={"member-panel chat-layout chat-theme-" + prefs.theme + (menuOpen ? " with-menu" : "")}>
-    <div>
+    <div className="chat-main-column">
+    <header className="chat-topbar">
+      <button type="button" className="chat-back" onClick={() => router.push("/matches")} aria-label="Back to matches">‹</button>
+      <ChatAvatar name={otherDisplayName} src={avatarDisplay(photos[otherMemberId], photoFailed[otherMemberId] === true) === "photo" ? photos[otherMemberId] ?? null : null} onFail={() => setPhotoFailed((current) => ({ ...current, [otherMemberId]: true }))} />
+      <div className="chat-topbar-copy"><strong>{otherDisplayName}</strong><span>{otherTyping ? "typing…" : "Your private conversation"}</span></div>
+      <button type="button" className="chat-topbar-menu" aria-expanded={menuOpen} aria-controls="conversation-menu" onClick={() => setMenuOpen((open) => !open)} aria-label="Conversation options">⋮</button>
+    </header>
     <div className="conversation-toolbar">
       <button type="button" className="member-action secondary" aria-expanded={menuOpen} aria-controls="conversation-menu" onClick={() => setMenuOpen((open) => !open)}>{menuOpen ? "Close menu" : "Conversation menu"}</button>
       {!conversationClosed ? <button type="button" className="member-action secondary" aria-expanded={openingOpen} onClick={() => setOpeningOpen((open) => !open)}>{openingOpen ? "Close Opening Acts" : "Opening Acts"}</button> : null}
       {prefs.milestoneVisible && matchedAt ? <p className="conversation-milestone">Matched {new Date(matchedAt).toLocaleDateString()}</p> : null}
     </div>
     {openingOpen && !conversationClosed ? <OpeningActs conversationId={conversationId} otherName={otherDisplayName} onDraft={(text) => { setEditing(null); setReplyTo(null); setBody(text); }} onClose={() => setOpeningOpen(false)} /> : null}
-    {!prefs.safetyReminderDismissedAt ? <p className="conversation-safety">Keep money, private contact details and meeting plans careful. Report and block stay in the conversation menu.</p> : null}
+    {!prefs.safetyReminderDismissedAt ? <p className="conversation-safety"><span aria-hidden="true">♡</span> Keep personal details and meeting plans private. <button type="button" onClick={() => void updatePrefs({ safetyReminderDismissedAt: new Date().toISOString() })} aria-label="Dismiss safety reminder">×</button></p> : null}
     <div className="chat-messages" ref={scrollerRef} onScroll={() => {
       const scroller = scrollerRef.current;
       if (!scroller) return;
@@ -479,7 +485,7 @@ export default function ConversationClient({ conversationId, matchId, currentUse
       {!editing && images.length > 0 ? <button className="member-action secondary" type="button" onClick={() => setGalleryOpen(true)}>Photos</button> : null}
       <button className="member-action" type="submit" disabled={busy || (editing ? !body.trim() : !imageDraftsSendable(body, drafts))}>{busy ? "Saving…" : editing ? "Save edit" : "Send message"}</button>
     </form>}
-    <p style={{color:"var(--joy-muted)",fontSize:".85rem",margin:0}}>Deleted messages are retained securely for safety review. Blocking or unmatching closes this conversation. Reports are private.</p>
+    <p className="chat-privacy-note">Messages are private. Reports are confidential.</p>
     </div>
     {menuOpen ? <ConversationMenu otherName={otherDisplayName} matchedAt={matchedAt} prefs={prefs} messages={shown} busy={busy} onChange={(patch) => void updatePrefs(patch)} onInsert={(text) => { setEditing(null); setReplyTo(null); setBody(text); }} onBlock={() => void blockMember()} onUnmatch={() => void unmatchMember()} onReport={() => router.push(`/report?member=${encodeURIComponent(otherMemberId)}&conversation=${encodeURIComponent(conversationId)}`)} /> : null}
     {viewer && viewer.items[viewer.index] ? <div className="chat-viewer" role="dialog" aria-modal="true" aria-label="Image viewer">
