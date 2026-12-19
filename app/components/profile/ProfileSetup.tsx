@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/app/lib/supabase/client";
 import ProfilePhotoUpload from "@/app/components/profile/ProfilePhotoUpload";
 import { ISO_COUNTRIES } from "@/app/lib/locations/countries";
@@ -88,6 +88,27 @@ export default function ProfileSetup({ initialProfile }: { initialProfile: Profi
     photosKnown,
   });
   const remaining = checklist.filter((item) => !item.done);
+
+  // Keep the callbacks passed to ProfilePhotoUpload stable. Its refresh effect
+  // depends on onCounts, so an inline callback here would retrigger photo
+  // loading after every parent render and repeatedly create signed previews.
+  const handlePhotoCounts = useCallback((counts: PhotoCounts) => {
+    setPhotos(counts);
+    setPhotosKnown(true);
+  }, []);
+
+  const handlePhotoUploaded = useCallback((counts: PhotoCounts) => {
+    const next = nextProfileStep({
+      detailsSaved: true,
+      publicationStatus: savedStatus,
+      photos: counts,
+      answeredQuestionKeys: answersKnown ? answerKeys : [],
+      discoveryLaunchOpen: launchOpen,
+      compatibilityKnown: answersKnown,
+      photosKnown: true,
+    });
+    setJourneyHref(onboardingDestination(next));
+  }, [savedStatus, answersKnown, answerKeys, launchOpen]);
 
   useEffect(() => {
     if (journeyHref && !failed) {
@@ -399,22 +420,8 @@ export default function ProfileSetup({ initialProfile }: { initialProfile: Profi
           <div id="profile-photos">
             <ProfilePhotoUpload
               profileReady={profileSaved}
-              onCounts={(counts) => {
-                setPhotos(counts);
-                setPhotosKnown(true);
-              }}
-              onUploaded={(counts) => {
-                const next = nextProfileStep({
-                  detailsSaved: true,
-                  publicationStatus: savedStatus,
-                  photos: counts,
-                  answeredQuestionKeys: answersKnown ? answerKeys : [],
-                  discoveryLaunchOpen: launchOpen,
-                  compatibilityKnown: answersKnown,
-                  photosKnown: true,
-                });
-                setJourneyHref(onboardingDestination(next));
-              }}
+              onCounts={handlePhotoCounts}
+              onUploaded={handlePhotoUploaded}
             />
           </div>
 
