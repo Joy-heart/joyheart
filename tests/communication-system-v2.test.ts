@@ -27,9 +27,28 @@ test("V2 migration preserves the two-step reveal, restricted grants, and server-
   assert.match(migration, /private\.joyheart_prompt_round_both_submitted/);
   assert.match(migration, /revoke all on table public\.prompt_rounds[\s\S]*from public, anon, authenticated/i);
   assert.match(migration, /joyheart-private-voice-notes/);
+  assert.match(migration, /joyheart_prepare_voice_note_upload/);
+  assert.match(migration, /joyheart_authorize_voice_note/);
+  assert.match(migration, /joyheart_delete_voice_note/);
   assert.doesNotMatch(migration, /create policy .*storage\.objects/i);
   assert.match(migration, /joyheart_lock_v2_conversation/);
   assert.match(migration, /hashtextextended\(v_pair\.member_low::text \|\| ':' \|\| v_pair\.member_high::text, 481516\)/);
   assert.match(migration, /as \$\$ select \* from private\.joyheart_get_prompt_round_state\(\$1\); \$\$/);
   assert.doesNotMatch(migration, /as \$ select \*/);
+});
+
+test("voice-note routes keep storage server-side and validate upload envelope", () => {
+  const upload = readFileSync(new URL("../app/api/conversation-media/voice-notes/route.ts", import.meta.url), "utf8");
+  const playback = readFileSync(new URL("../app/api/conversation-media/voice-notes/[id]/route.ts", import.meta.url), "utf8");
+  assert.match(upload, /requireVoiceUser/);
+  assert.match(upload, /voiceSameOrigin/);
+  assert.match(upload, /validAudioSignature/);
+  assert.match(upload, /VOICE_NOTE_MAX_BYTES/);
+  assert.match(upload, /VOICE_NOTE_MAX_DURATION_MS/);
+  assert.match(upload, /joyheart_prepare_voice_note_upload/);
+  assert.match(upload, /joyheart_complete_voice_note_upload/);
+  assert.match(playback, /joyheart_authorize_voice_note/);
+  assert.match(playback, /joyheart_authorize_voice_note_delete/);
+  assert.match(playback, /joyheart_delete_voice_note/);
+  assert.doesNotMatch(upload + playback, /createSignedUrl|NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY/);
 });
