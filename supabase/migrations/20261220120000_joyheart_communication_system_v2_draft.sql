@@ -23,7 +23,7 @@ create table if not exists public.prompt_rounds (
   match_id uuid not null references public.profile_matches(id) on delete cascade,
   conversation_id uuid not null references public.conversations(id) on delete cascade,
   mode text not null check (mode in ('quick_spark', 'deep_dive')),
-  prompt_id uuid,
+  prompt_id uuid references public.opening_prompts(id),
   status text not null default 'answering'
     check (status in ('answering', 'revealed', 'skipped', 'exited')),
   created_by uuid not null references auth.users(id),
@@ -301,6 +301,12 @@ begin
   if p_mode not in ('quick_spark', 'deep_dive') then
     raise exception 'Invalid prompt mode' using errcode = '22023';
   end if;
+  if p_prompt_id is not null and not exists (
+    select 1 from public.opening_prompts prompt
+    where prompt.id = p_prompt_id and prompt.is_active is true and prompt.mode = p_mode
+  ) then
+    raise exception 'Prompt is not available for this mode' using errcode = '22023';
+  end if;
   perform set_config('joyheart.v2_rpc_write', 'on', true);
   update public.prompt_rounds set status = 'skipped', completed_at = now(), updated_at = now()
     where match_id = v_pair.match_id and status = 'answering';
@@ -327,8 +333,7 @@ begin
   v_old := coalesce(v_old, 'none');
   if not ((v_old = 'none' and p_permission in ('none', 'audio'))
        or (v_old = 'audio' and p_permission in ('audio', 'video'))
-       or (v_old = 'video' and p_permission = 'video')
-       or (p_permission = 'none')) then
+       or (v_old = 'video' and p_permission = 'video')) then
     raise exception 'Call permission can only progress from none to audio to video' using errcode = '22023';
   end if;
   perform set_config('joyheart.v2_rpc_write', 'on', true);
@@ -350,7 +355,7 @@ create or replace function private.joyheart_create_call_session(
 ) returns uuid
 language plpgsql security definer set search_path = ''
 as $$
-declare v_pair record; v_actor uuid := (select auth.uid()); v_callee uuid; v_permission text; v_id uuid;
+declare v_pair record; v_actor uuid := (select auth.uid()); v_callee uuid; v_permission boolean; v_id uuid;
 begin
   select * into v_pair from private.joyheart_require_v2_conversation(p_conversation_id);
   if p_call_type not in ('audio', 'video') then raise exception 'Invalid call type' using errcode = '22023'; end if;
@@ -363,7 +368,7 @@ begin
       (select count(*) = 2 from public.conversation_call_permissions
        where conversation_id = p_conversation_id and permission in ('audio', 'video'))
     end into v_permission;
-  if v_callee is null or not coalesce(v_permission::boolean, false) then
+  if v_callee is null or not coalesce(v_permission, false) then
     raise exception 'Both members must enable this call type' using errcode = '42501';
   end if;
   perform set_config('joyheart.v2_rpc_write', 'on', true);
@@ -388,8 +393,8 @@ begin
           or (v_session.status = 'active' and p_status = 'ended')) then
     raise exception 'Invalid call-session transition' using errcode = '42501';
   end if;
-  if p_status = 'active' and v_actor <> v_session.callee_id then
-    raise exception 'Only the invited member can accept the call' using errcode = '42501';
+  if p_status in ('active', 'rejected', 'missed') and v_actor <> v_session.callee_id then
+    raise exception 'Only the invited member can answer the call' using errcode = '42501';
   end if;
   perform set_config('joyheart.v2_rpc_write', 'on', true);
   update public.call_sessions set status = p_status, updated_at = now(),
