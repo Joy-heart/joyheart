@@ -12,3 +12,8 @@ test("private messaging routes mark the inbox shell and hide only the global foo
   assert.match(footer, /className="site-footer"/);
   assert.match(css, /\.site-footer\s*\{/);
 });
+
+test("mobile member screens do not show overlays over conversations or member content", () => {
+  assert.match(css, /body:has\(\.chat-layout\)[\s\S]*?\.jh-cookie-settings-link\s*\{\s*display:\s*none\s*!important;/);
+  assert.match(css, /body:has\(\.member-area\)[\s\S]*?\.pwa-install-banner\s*\{\s*display:\s*none\s*!important;/);
+});
