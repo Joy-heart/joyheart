@@ -576,6 +576,14 @@ grant execute on function public.joyheart_begin_prompt_round(uuid, text, uuid),
   public.joyheart_create_call_session(uuid, text),
   public.joyheart_transition_call_session(uuid, text) to authenticated;
 
+-- Call sessions remain disabled until server routes enforce the Realtime/TURN
+-- environment gate. Permission preference writes are harmless; session creation
+-- and transitions are not exposed directly to member clients yet.
+revoke execute on function private.joyheart_create_call_session(uuid, text),
+  private.joyheart_transition_call_session(uuid, text) from public, anon, authenticated;
+revoke execute on function public.joyheart_create_call_session(uuid, text),
+  public.joyheart_transition_call_session(uuid, text) from public, anon, authenticated;
+
 
 -- Voice-note lifecycle. The browser never receives a storage path or storage
 -- credentials; it receives only the opaque note id. Every operation checks both
