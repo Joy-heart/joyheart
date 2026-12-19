@@ -164,19 +164,27 @@ create or replace function private.joyheart_prompt_round_both_submitted(p_round_
 returns boolean
 language sql stable security definer set search_path = ''
 as $
-  select count(*) = 2
-  from public.prompt_responses response
-  join public.prompt_rounds round on round.id = response.round_id
-  where response.round_id = p_round_id
-    and response.submitted_at is not null
-    and response.sender_id in (
-      select member_low from public.profile_matches where id = round.match_id
-      union
-      select member_high from public.profile_matches where id = round.match_id
-    );
+  select coalesce((
+    select private.joyheart_member_in_active_conversation(round.conversation_id)
+      and exists (
+        select 1 from private.joyheart_active_conversation_pair(round.conversation_id, (select auth.uid()))
+        where match_id = round.match_id
+      )
+      and (
+        select count(*) = 2
+        from public.prompt_responses response
+        join public.profile_matches match_row on match_row.id = round.match_id
+        where response.round_id = round.id
+          and response.submitted_at is not null
+          and response.sender_id in (match_row.member_low, match_row.member_high)
+      )
+    from public.prompt_rounds round
+    where round.id = p_round_id
+  ), false);
 $;
 alter function private.joyheart_prompt_round_both_submitted(uuid) owner to postgres;
-revoke all on function private.joyheart_prompt_round_both_submitted(uuid) from public, anon, authenticated;
+revoke all on function private.joyheart_prompt_round_both_submitted(uuid) from public, anon;
+grant execute on function private.joyheart_prompt_round_both_submitted(uuid) to authenticated;
 
 drop policy if exists prompt_responses_two_step_read on public.prompt_responses;
 create policy prompt_responses_two_step_read on public.prompt_responses
