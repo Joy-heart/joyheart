@@ -2597,3 +2597,98 @@ html[data-theme="dark"] .opening-acts textarea,html[data-theme="dark"] .opening-
     min-height: 360px;
   }
 }
+
+
+/* Mobile chat usability repair: menu drawer and reliable touch scrolling. */
+@media (max-width: 800px) {
+  .chat-layout.with-menu {
+    display: block !important;
+    position: relative;
+    overflow: visible !important;
+  }
+  .chat-layout.with-menu .conversation-menu {
+    position: fixed;
+    z-index: 100;
+    top: 188px;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    max-width: 100vw;
+    max-height: calc(100dvh - 188px);
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
+    padding: 18px 20px calc(28px + env(safe-area-inset-bottom));
+    border-top: 1px solid rgba(100,29,59,.12);
+    border-radius: 18px 18px 0 0;
+    background: #fff;
+    box-shadow: 0 -10px 32px rgba(58,25,40,.12);
+  }
+  .chat-layout.with-menu .conversation-menu h2 {
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+  .chat-layout.with-menu .conversation-menu details,
+  .chat-layout.with-menu .conversation-menu-body {
+    min-width: 0;
+  }
+  .chat-layout.with-menu .conversation-menu-body > * {
+    max-width: 100%;
+  }
+}
+@media (max-width: 640px) {
+  html, body {
+    min-height: 100%;
+    overscroll-behavior-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  body {
+    overflow-x: clip;
+  }
+  .site-shell {
+    overflow-x: clip;
+    overflow-y: visible;
+  }
+  .member-area:has(.chat-layout) {
+    overflow: visible;
+    touch-action: pan-y;
+  }
+  .chat-layout.member-panel {
+    overflow: visible !important;
+  }
+  .chat-layout .chat-main-column {
+    min-width: 0;
+    min-height: calc(100dvh - 64px);
+    display: flex;
+    flex-direction: column;
+  }
+  .chat-layout .chat-messages {
+    min-height: 45dvh;
+    max-height: calc(100dvh - 250px);
+    flex: 1 1 auto;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
+    scroll-behavior: smooth;
+  }
+  .chat-layout .chat-compose {
+    position: sticky;
+    bottom: 0;
+    flex-shrink: 0;
+  }
+  .conversation-menu {
+    scrollbar-width: thin;
+    scroll-behavior: smooth;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-layout .chat-messages,
+  .conversation-menu {
+    scroll-behavior: auto !important;
+  }
+}
