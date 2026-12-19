@@ -374,7 +374,7 @@ returns table(
   partner_response text, partner_submitted_at timestamptz
 )
 language plpgsql stable security definer set search_path = ''
-as $
+as $$
 declare v_round public.prompt_rounds%rowtype; v_pair record; v_actor uuid := (select auth.uid());
 begin
   select * into v_round from public.prompt_rounds where id = p_round_id;
@@ -402,7 +402,7 @@ begin
         and submitted.sender_id in (v_pair.member_low, v_pair.member_high)
     ) reveal;
 end;
-$;
+$$;
 alter function private.joyheart_get_prompt_round_state(uuid) owner to postgres;
 revoke all on function private.joyheart_get_prompt_round_state(uuid) from public, anon, authenticated;
 grant execute on function private.joyheart_get_prompt_round_state(uuid) to authenticated;
