@@ -28,5 +28,6 @@ export function isSupportedPhotoFile(name: string, declaredMime: string | null |
   const mime = canonicalPhotoMime(declaredMime);
   if (mime === "image/jpeg" || mime === "image/png" || mime === "image/webp") return true;
   if (!isGenericPhotoMime(mime)) return false;
-  return /\\.(jpe?g|png|webp)$/i.test(name);
+  const lowerName = name.toLowerCase();
+  return lowerName.endsWith(".jpg") || lowerName.endsWith(".jpeg") || lowerName.endsWith(".png") || lowerName.endsWith(".webp");
 }
