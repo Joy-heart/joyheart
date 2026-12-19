@@ -2713,8 +2713,8 @@ body:has(.inbox-route-shell) > .site-footer {
 
 /* Private member routes use an app-like shell, not the public marketing chrome. */
 .member-route-shell {
-  min-height: 100dvh;
   min-height: 100vh;
+  min-height: 100dvh;
   padding-bottom: env(safe-area-inset-bottom);
 }
 body:has(.member-route-shell) > .site-header,
@@ -2882,5 +2882,24 @@ body:has(.member-route-shell) {
     align-items: center;
     justify-content: center;
     padding-inline: 12px;
+  }
+}
+
+
+/* Preserve edge-to-edge chat while the member navigation is fixed to the viewport. */
+@media (max-width: 640px) {
+  .member-route-shell .member-area:has(.chat-layout) {
+    width: 100%;
+    margin: 0 auto;
+    padding: 0 0 20px;
+  }
+  .member-route-shell .chat-layout.member-panel {
+    width: 100%;
+    max-width: 100%;
+    margin: 0;
+    border-radius: 0;
+  }
+  .member-route-shell .chat-layout .chat-compose {
+    bottom: calc(66px + env(safe-area-inset-bottom));
   }
 }
