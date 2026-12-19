@@ -180,6 +180,6 @@ export async function POST(request: NextRequest) {
       failureCode,
     });
     await fail(failureCode);
-    return jsonError(invalid ? "Please choose a valid JPEG, PNG or WebP image within the 5 MB limit." : "Image processing is temporarily unavailable. Please try again.", invalid ? 400 : 503);
+    return NextResponse.json({ error: invalid ? "Please choose a valid JPEG, PNG or WebP image within the 5 MB limit." : "Image processing is temporarily unavailable. Please try again.", code: failureCode, stage: error instanceof PhotoValidationError ? error.stage : "unexpected" }, { status: invalid ? 400 : 503, headers: { "Cache-Control": "no-store" } });
   }
 }

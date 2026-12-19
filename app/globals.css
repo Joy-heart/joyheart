@@ -2539,3 +2539,61 @@ html[data-theme="dark"] .opening-acts textarea,html[data-theme="dark"] .opening-
  .chat-layout .conversation-toolbar{flex-wrap:wrap}
 }
 @media(min-width:641px){.chat-layout.member-panel{max-width:900px;margin:0 auto}.chat-layout .chat-messages{max-height:65vh}}
+
+
+/* Mobile conversation polish: keep app-promotion UI out of the active chat. */
+@media (max-width: 640px) {
+  body:has(.chat-layout) .joyheart-notices .pwa-install-banner {
+    display: none !important;
+  }
+  body:has(.chat-layout) .joyheart-notices {
+    bottom: max(6px, env(safe-area-inset-bottom));
+    left: 8px;
+    right: 8px;
+    gap: 4px;
+  }
+  .chat-layout.member-panel {
+    width: 100%;
+    max-width: 100%;
+    min-height: calc(100dvh - 64px);
+    margin: 0;
+    border-radius: 0;
+  }
+  .chat-layout .chat-topbar {
+    min-height: 60px;
+    padding: 8px 12px;
+  }
+  .chat-layout .conversation-toolbar {
+    min-height: 48px;
+    padding: 6px 10px;
+  }
+  .chat-layout .chat-messages {
+    min-height: 0;
+    max-height: none;
+    flex: 1 1 auto;
+    overscroll-behavior: contain;
+  }
+  .chat-layout .chat-compose {
+    position: sticky;
+    bottom: 0;
+    flex-shrink: 0;
+    padding-bottom: max(10px, env(safe-area-inset-bottom));
+  }
+  .chat-layout .chat-drafts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .chat-layout .chat-draft {
+    max-width: min(100%, 180px);
+  }
+  .chat-layout .chat-compose textarea {
+    min-height: 46px;
+    max-height: 112px;
+  }
+}
+@media (min-width: 641px) {
+  .chat-layout .chat-messages {
+    min-height: 360px;
+  }
+}
