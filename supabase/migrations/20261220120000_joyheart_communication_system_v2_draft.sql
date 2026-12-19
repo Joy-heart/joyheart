@@ -172,6 +172,29 @@ alter function private.joyheart_v2_can_access_conversation(uuid) owner to postgr
 revoke all on function private.joyheart_v2_can_access_conversation(uuid) from public, anon;
 grant execute on function private.joyheart_v2_can_access_conversation(uuid) to authenticated;
 
+-- Serialize V2 writes with the same pair lock used by blocking and message edits.
+-- Re-read authorization after taking the lock so a concurrent block wins cleanly.
+create or replace function private.joyheart_lock_v2_conversation(p_conversation_id uuid)
+returns table(match_id uuid, member_low uuid, member_high uuid)
+language plpgsql volatile security definer set search_path = ''
+as $
+declare v_pair record;
+begin
+  select * into v_pair from private.joyheart_lock_v2_conversation(p_conversation_id);
+  perform pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended(v_pair.member_low::text || ':' || v_pair.member_high::text, 481516)
+  );
+  return query
+    select pair.match_id, pair.member_low, pair.member_high
+    from private.joyheart_require_v2_conversation(p_conversation_id) pair;
+  if not found then
+    raise exception 'Conversation is unavailable' using errcode = '42501';
+  end if;
+end;
+$;
+alter function private.joyheart_lock_v2_conversation(uuid) owner to postgres;
+revoke all on function private.joyheart_lock_v2_conversation(uuid) from public, anon, authenticated;
+
 drop policy if exists prompt_rounds_participant_read on public.prompt_rounds;
 create policy prompt_rounds_participant_read on public.prompt_rounds
 for select to authenticated using (
@@ -237,20 +260,14 @@ for select to authenticated using (
 drop policy if exists call_sessions_participant_read on public.call_sessions;
 create policy call_sessions_participant_read on public.call_sessions
 for select to authenticated using (
-  private.joyheart_member_in_active_conversation(conversation_id)
-  and exists (
-    select 1 from private.joyheart_active_conversation_pair(conversation_id, (select auth.uid()))
-  )
+  private.joyheart_v2_can_access_conversation(conversation_id)
 );
 
 drop policy if exists conversation_voice_notes_participant_read on public.conversation_voice_notes;
 create policy conversation_voice_notes_participant_read on public.conversation_voice_notes
 for select to authenticated using (
   deleted_at is null
-  and private.joyheart_member_in_active_conversation(conversation_id)
-  and exists (
-    select 1 from private.joyheart_active_conversation_pair(conversation_id, (select auth.uid()))
-  )
+  and private.joyheart_v2_can_access_conversation(conversation_id)
 );
 
 -- A transaction-local capability prevents direct client writes and direct
@@ -313,7 +330,8 @@ declare
 begin
   select * into v_round from public.prompt_rounds where id = p_round_id;
   if v_round.id is null then raise exception 'Prompt round unavailable' using errcode = '42501'; end if;
-  select * into v_pair from private.joyheart_require_v2_conversation(v_round.conversation_id);
+  select * into v_pair from private.joyheart_lock_v2_conversation(v_round.conversation_id);
+  select * into v_round from public.prompt_rounds where id = p_round_id for update;
   if v_pair.match_id <> v_round.match_id or v_round.status <> 'answering' then
     raise exception 'Prompt round unavailable' using errcode = '42501';
   end if;
@@ -346,7 +364,7 @@ language plpgsql security definer set search_path = ''
 as $$
 declare v_pair record; v_id uuid;
 begin
-  select * into v_pair from private.joyheart_require_v2_conversation(p_conversation_id);
+  select * into v_pair from private.joyheart_lock_v2_conversation(p_conversation_id);
   if p_mode not in ('quick_spark', 'deep_dive') then
     raise exception 'Invalid prompt mode' using errcode = '22023';
   end if;
@@ -373,7 +391,7 @@ language plpgsql security definer set search_path = ''
 as $$
 declare v_pair record; v_actor uuid := (select auth.uid()); v_old text; v_other text;
 begin
-  select * into v_pair from private.joyheart_require_v2_conversation(p_conversation_id);
+  select * into v_pair from private.joyheart_lock_v2_conversation(p_conversation_id);
   if p_permission not in ('none', 'audio', 'video') then
     raise exception 'Invalid call permission' using errcode = '22023';
   end if;
@@ -406,7 +424,7 @@ language plpgsql security definer set search_path = ''
 as $$
 declare v_pair record; v_actor uuid := (select auth.uid()); v_callee uuid; v_permission boolean; v_id uuid;
 begin
-  select * into v_pair from private.joyheart_require_v2_conversation(p_conversation_id);
+  select * into v_pair from private.joyheart_lock_v2_conversation(p_conversation_id);
   if p_call_type not in ('audio', 'video') then raise exception 'Invalid call type' using errcode = '22023'; end if;
   select user_id into v_callee from public.conversation_call_permissions
     where conversation_id = p_conversation_id and user_id <> v_actor;
