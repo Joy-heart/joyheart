@@ -99,6 +99,14 @@ create table if not exists public.conversation_voice_notes (
 create index if not exists conversation_voice_notes_conversation_created
   on public.conversation_voice_notes(conversation_id, created_at desc);
 
+-- Private bucket: browser clients receive no object privileges. Only verified
+-- server routes using the service-role client may write/read these objects.
+insert into storage.buckets(id, name, public, file_size_limit, allowed_mime_types)
+values ('joyheart-private-voice-notes', 'joyheart-private-voice-notes', false, 10485760,
+        array['audio/webm', 'audio/mp4', 'audio/ogg'])
+on conflict (id) do update set public = false, file_size_limit = 10485760,
+  allowed_mime_types = excluded.allowed_mime_types;
+
 alter table public.prompt_rounds enable row level security;
 alter table public.prompt_rounds force row level security;
 alter table public.prompt_responses enable row level security;
@@ -152,6 +160,24 @@ for select to authenticated using (
   )
 );
 
+create or replace function private.joyheart_prompt_round_both_submitted(p_round_id uuid)
+returns boolean
+language sql stable security definer set search_path = ''
+as $
+  select count(*) = 2
+  from public.prompt_responses response
+  join public.prompt_rounds round on round.id = response.round_id
+  where response.round_id = p_round_id
+    and response.submitted_at is not null
+    and response.sender_id in (
+      select member_low from public.profile_matches where id = round.match_id
+      union
+      select member_high from public.profile_matches where id = round.match_id
+    );
+$;
+alter function private.joyheart_prompt_round_both_submitted(uuid) owner to postgres;
+revoke all on function private.joyheart_prompt_round_both_submitted(uuid) from public, anon, authenticated;
+
 drop policy if exists prompt_responses_two_step_read on public.prompt_responses;
 create policy prompt_responses_two_step_read on public.prompt_responses
 for select to authenticated using (
@@ -166,11 +192,7 @@ for select to authenticated using (
       )
       and (
         prompt_responses.sender_id = (select auth.uid())
-        or (
-          select count(*) = 2
-          from public.prompt_responses submitted
-          where submitted.round_id = round.id and submitted.submitted_at is not null
-        )
+        or private.joyheart_prompt_round_both_submitted(round.id)
       )
   )
 );
@@ -213,8 +235,7 @@ begin
     raise exception 'Use the approved conversation action' using errcode = '42501';
   end if;
   if tg_table_name = 'prompt_rounds' and tg_op = 'UPDATE'
-     and (new.revealed_at is distinct from old.revealed_at
-          or new.status is distinct from old.status) then
+     and (new.revealed_at is distinct from old.revealed_at or new.status = 'revealed') then
     if current_setting('joyheart.v2_reveal_write', true) is distinct from 'on' then
       raise exception 'Reveal state is controlled by the submit action' using errcode = '42501';
     end if;
