@@ -77,8 +77,8 @@ export function discoveryEmptyCopy(input: DiscoveryEmptyInput): { title: string;
   }
   if (input.launchOpen === true) {
     return {
-      title: "No eligible members are available",
-      body: "Discovery is open, but nobody currently matches both sides of the safety and preference rules. Worldwide discovery stays on when you have no country filter. Blocks, age, gender, photos and publication status are still enforced.",
+      title: "No new profiles right now",
+      body: "You have reached the end of the profiles currently available to you. People you have already liked, passed or matched with are not shown again. New profiles will appear when more members meet the safety, publication and mutual-preference requirements. You can review your preferences, then check back later.",
     };
   }
   return {
