@@ -150,13 +150,36 @@ $$;
 alter function private.joyheart_require_v2_conversation(uuid) owner to postgres;
 revoke all on function private.joyheart_require_v2_conversation(uuid) from public, anon, authenticated;
 
+-- RLS-safe wrapper: the existing pair helper is intentionally not executable
+-- by authenticated clients. This SECURITY DEFINER predicate calls both
+-- established authorization helpers as its owner without widening their ACL.
+create or replace function private.joyheart_v2_can_access_conversation(p_conversation_id uuid)
+returns boolean
+language plpgsql stable security definer set search_path = ''
+as $
+begin
+  if (select auth.uid()) is null
+     or not private.joyheart_member_in_active_conversation(p_conversation_id) then
+    return false;
+  end if;
+  return exists (
+    select 1
+    from private.joyheart_active_conversation_pair(p_conversation_id, (select auth.uid()))
+  );
+end;
+$;
+alter function private.joyheart_v2_can_access_conversation(uuid) owner to postgres;
+revoke all on function private.joyheart_v2_can_access_conversation(uuid) from public, anon;
+grant execute on function private.joyheart_v2_can_access_conversation(uuid) to authenticated;
+
 drop policy if exists prompt_rounds_participant_read on public.prompt_rounds;
 create policy prompt_rounds_participant_read on public.prompt_rounds
 for select to authenticated using (
-  private.joyheart_member_in_active_conversation(conversation_id)
+  private.joyheart_v2_can_access_conversation(conversation_id)
   and exists (
-    select 1 from private.joyheart_active_conversation_pair(conversation_id, (select auth.uid())) pair
-    where pair.match_id = prompt_rounds.match_id
+    select 1 from public.profile_matches match_row
+    where match_row.id = prompt_rounds.match_id
+      and match_row.status = 'active'
   )
 );
 
@@ -165,10 +188,10 @@ returns boolean
 language sql stable security definer set search_path = ''
 as $
   select coalesce((
-    select private.joyheart_member_in_active_conversation(round.conversation_id)
+    select private.joyheart_v2_can_access_conversation(round.conversation_id)
       and exists (
-        select 1 from private.joyheart_active_conversation_pair(round.conversation_id, (select auth.uid()))
-        where match_id = round.match_id
+        select 1 from public.profile_matches match_row
+        where match_row.id = round.match_id and match_row.status = 'active'
       )
       and (
         select count(*) = 2
@@ -193,10 +216,10 @@ for select to authenticated using (
     select 1
     from public.prompt_rounds round
     where round.id = prompt_responses.round_id
-      and private.joyheart_member_in_active_conversation(round.conversation_id)
+      and private.joyheart_v2_can_access_conversation(round.conversation_id)
       and exists (
-        select 1 from private.joyheart_active_conversation_pair(round.conversation_id, (select auth.uid())) pair
-        where pair.match_id = round.match_id
+        select 1 from public.profile_matches match_row
+        where match_row.id = round.match_id and match_row.status = 'active'
       )
       and (
         prompt_responses.sender_id = (select auth.uid())
@@ -208,10 +231,7 @@ for select to authenticated using (
 drop policy if exists conversation_call_permissions_participant_read on public.conversation_call_permissions;
 create policy conversation_call_permissions_participant_read on public.conversation_call_permissions
 for select to authenticated using (
-  private.joyheart_member_in_active_conversation(conversation_id)
-  and exists (
-    select 1 from private.joyheart_active_conversation_pair(conversation_id, (select auth.uid()))
-  )
+  private.joyheart_v2_can_access_conversation(conversation_id)
 );
 
 drop policy if exists call_sessions_participant_read on public.call_sessions;
