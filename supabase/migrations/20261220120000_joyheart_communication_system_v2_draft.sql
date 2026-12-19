@@ -698,21 +698,23 @@ returns void language sql security invoker set search_path = ''
 as $$ select private.joyheart_delete_voice_note($1); $$;
 
 revoke all on function private.joyheart_prepare_voice_note_upload(uuid,text,bigint,integer),
-  private.joyheart_complete_voice_note_upload(uuid), private.joyheart_abandon_voice_note_upload(uuid),
+  private.joyheart_abandon_voice_note_upload(uuid),
   private.joyheart_authorize_voice_note(uuid), private.joyheart_authorize_voice_note_delete(uuid),
   private.joyheart_delete_voice_note(uuid) from public, anon, authenticated;
 grant execute on function private.joyheart_prepare_voice_note_upload(uuid,text,bigint,integer),
   private.joyheart_complete_voice_note_upload(uuid), private.joyheart_abandon_voice_note_upload(uuid),
   private.joyheart_authorize_voice_note(uuid), private.joyheart_authorize_voice_note_delete(uuid),
   private.joyheart_delete_voice_note(uuid) to authenticated;
+grant execute on function private.joyheart_complete_voice_note_upload(uuid) to service_role;
 revoke all on function public.joyheart_prepare_voice_note_upload(uuid,text,bigint,integer),
-  public.joyheart_complete_voice_note_upload(uuid), public.joyheart_abandon_voice_note_upload(uuid),
+  public.joyheart_abandon_voice_note_upload(uuid),
   public.joyheart_authorize_voice_note(uuid), public.joyheart_authorize_voice_note_delete(uuid),
   public.joyheart_delete_voice_note(uuid) from public, anon, authenticated;
 grant execute on function public.joyheart_prepare_voice_note_upload(uuid,text,bigint,integer),
   public.joyheart_complete_voice_note_upload(uuid), public.joyheart_abandon_voice_note_upload(uuid),
   public.joyheart_authorize_voice_note(uuid), public.joyheart_authorize_voice_note_delete(uuid),
   public.joyheart_delete_voice_note(uuid) to authenticated;
+grant execute on function public.joyheart_complete_voice_note_upload(uuid) to service_role;
 
 
 commit;
