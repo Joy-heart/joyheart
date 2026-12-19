@@ -79,7 +79,7 @@ export async function POST(request: NextRequest) {
     await supabase.rpc("joyheart_abandon_voice_note_upload", { p_voice_note_id: target.id });
     return voiceJsonError("The voice note could not be uploaded.", 503);
   }
-  const { error: completeError } = await admin.rpc("joyheart_complete_voice_note_upload", { p_voice_note_id: target.id });
+  const { error: completeError } = await supabase.rpc("joyheart_complete_voice_note_upload", { p_voice_note_id: target.id });
   if (completeError) {
     await admin.storage.from(VOICE_NOTE_BUCKET).remove([String(target.object_path)]);
     await supabase.rpc("joyheart_abandon_voice_note_upload", { p_voice_note_id: target.id });
