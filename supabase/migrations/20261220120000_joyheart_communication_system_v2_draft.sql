@@ -338,6 +338,14 @@ begin
   if char_length(v_clean) not between 1 and 2000 then
     raise exception 'Response must be between 1 and 2000 characters' using errcode = '22023';
   end if;
+  if exists (
+    select 1 from public.prompt_responses existing
+    where existing.round_id = p_round_id
+      and existing.sender_id = v_actor
+      and existing.submitted_at is not null
+  ) then
+    raise exception 'Your response has already been submitted' using errcode = '42501';
+  end if;
   perform set_config('joyheart.v2_rpc_write', 'on', true);
   insert into public.prompt_responses(round_id, sender_id, response_body, submitted_at)
   values (p_round_id, v_actor, v_clean, case when p_submit then now() else null end)
@@ -356,6 +364,48 @@ begin
   return v_count = 2;
 end;
 $$;
+
+-- Read state for the prompt UI. The partner response is returned only
+-- after both participants have submitted; the underlying table RLS applies too.
+create or replace function private.joyheart_get_prompt_round_state(p_round_id uuid)
+returns table(
+  round_id uuid, mode text, prompt_id uuid, status text, revealed_at timestamptz,
+  own_response text, own_submitted_at timestamptz,
+  partner_response text, partner_submitted_at timestamptz
+)
+language plpgsql stable security definer set search_path = ''
+as $
+declare v_round public.prompt_rounds%rowtype; v_pair record; v_actor uuid := (select auth.uid());
+begin
+  select * into v_round from public.prompt_rounds where id = p_round_id;
+  if v_round.id is null then raise exception 'Prompt round unavailable' using errcode = '42501'; end if;
+  select * into v_pair from private.joyheart_require_v2_conversation(v_round.conversation_id);
+  if v_pair.match_id <> v_round.match_id then
+    raise exception 'Prompt round unavailable' using errcode = '42501';
+  end if;
+  return query
+    select v_round.id, v_round.mode, v_round.prompt_id, v_round.status, v_round.revealed_at,
+      own.response_body, own.submitted_at,
+      case when both_submitted then partner.response_body else null end,
+      case when both_submitted then partner.submitted_at else null end
+    from (select 1) seed
+    left join public.prompt_responses own
+      on own.round_id = v_round.id and own.sender_id = v_actor
+    left join public.prompt_responses partner
+      on partner.round_id = v_round.id and partner.sender_id =
+        case when v_actor = v_pair.member_low then v_pair.member_high else v_pair.member_low end
+    cross join lateral (
+      select count(*) = 2 as both_submitted
+      from public.prompt_responses submitted
+      where submitted.round_id = v_round.id
+        and submitted.submitted_at is not null
+        and submitted.sender_id in (v_pair.member_low, v_pair.member_high)
+    ) reveal;
+end;
+$;
+alter function private.joyheart_get_prompt_round_state(uuid) owner to postgres;
+revoke all on function private.joyheart_get_prompt_round_state(uuid) from public, anon, authenticated;
+grant execute on function private.joyheart_get_prompt_round_state(uuid) to authenticated;
 
 create or replace function private.joyheart_begin_prompt_round(
   p_conversation_id uuid, p_mode text, p_prompt_id uuid default null
@@ -454,7 +504,7 @@ declare v_session public.call_sessions%rowtype; v_pair record; v_actor uuid := (
 begin
   select * into v_session from public.call_sessions where id = p_session_id for update;
   if v_session.id is null then raise exception 'Call session unavailable' using errcode = '42501'; end if;
-  select * into v_pair from private.joyheart_require_v2_conversation(v_session.conversation_id);
+  select * into v_pair from private.joyheart_lock_v2_conversation(v_session.conversation_id);
   if v_actor not in (v_session.caller_id, v_session.callee_id)
      or not ((v_session.status = 'ringing' and p_status in ('active', 'rejected', 'missed'))
           or (v_session.status = 'active' and p_status = 'ended')) then
@@ -472,6 +522,14 @@ end;
 $$;
 
 -- Public invoker wrappers. Private SECURITY DEFINER functions re-check auth.uid().
+create or replace function public.joyheart_get_prompt_round_state(uuid)
+returns table(
+  round_id uuid, mode text, prompt_id uuid, status text, revealed_at timestamptz,
+  own_response text, own_submitted_at timestamptz,
+  partner_response text, partner_submitted_at timestamptz
+)
+language sql security invoker set search_path = ''
+as $ select * from private.joyheart_get_prompt_round_state($1); $;
 create or replace function public.joyheart_begin_prompt_round(uuid, text, uuid default null)
 returns uuid language sql security invoker set search_path = ''
 as $$ select private.joyheart_begin_prompt_round($1, $2, $3); $$;
@@ -487,6 +545,11 @@ as $$ select private.joyheart_create_call_session($1, $2); $$;
 create or replace function public.joyheart_transition_call_session(uuid, text)
 returns void language sql security invoker set search_path = ''
 as $$ select private.joyheart_transition_call_session($1, $2); $$;
+
+revoke all on function private.joyheart_get_prompt_round_state(uuid) from public, anon, authenticated;
+grant execute on function private.joyheart_get_prompt_round_state(uuid) to authenticated;
+revoke all on function public.joyheart_get_prompt_round_state(uuid) from public, anon, authenticated;
+grant execute on function public.joyheart_get_prompt_round_state(uuid) to authenticated;
 
 revoke all on function private.joyheart_begin_prompt_round(uuid, text, uuid),
   private.joyheart_submit_prompt_response(uuid, text, boolean),
