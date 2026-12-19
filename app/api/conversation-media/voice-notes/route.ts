@@ -8,7 +8,7 @@ const MAX_MULTIPART_BYTES = VOICE_NOTE_MAX_BYTES + 128 * 1024;
 
 async function readBoundedForm(request: NextRequest) {
   const contentType = request.headers.get("content-type") || "";
-  if (!/^multipart\\/form-data;\\s*boundary=/i.test(contentType)) return null;
+  if (!/^multipart\/form-data;\s*boundary=/i.test(contentType)) return null;
   const declared = request.headers.get("content-length");
   if (declared !== null) {
     const size = Number(declared);
