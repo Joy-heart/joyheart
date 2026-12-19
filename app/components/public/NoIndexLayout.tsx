@@ -17,5 +17,5 @@ export const privateRouteMetadata: Metadata = {
 };
 
 export default function NoIndexLayout({ children }: { children: React.ReactNode }) {
-  return children;
+  return <div className="member-route-shell">{children}</div>;
 }
