@@ -5,6 +5,33 @@ import {
 } from "@/app/lib/messaging/voice-note-server";
 
 export const dynamic = "force-dynamic";
+const MAX_MULTIPART_BYTES = VOICE_NOTE_MAX_BYTES + 128 * 1024;
+
+async function readBoundedForm(request: NextRequest) {
+  const contentType = request.headers.get("content-type") || "";
+  if (!/^multipart\\/form-data;\\s*boundary=/i.test(contentType)) return null;
+  const declared = request.headers.get("content-length");
+  if (declared !== null) {
+    const size = Number(declared);
+    if (!Number.isSafeInteger(size) || size < 0 || size > MAX_MULTIPART_BYTES) return null;
+  }
+  const reader = request.body?.getReader();
+  if (!reader) return null;
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > MAX_MULTIPART_BYTES) { await reader.cancel(); return null; }
+    chunks.push(value);
+  }
+  const body = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { body.set(chunk, offset); offset += chunk.byteLength; }
+  try { return await new Response(body, { headers: { "Content-Type": contentType } }).formData(); }
+  catch { return null; }
+}
 
 function validAudioSignature(bytes: Uint8Array, mime: string) {
   if (mime === "audio/webm") return bytes.length >= 4 && bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3;
