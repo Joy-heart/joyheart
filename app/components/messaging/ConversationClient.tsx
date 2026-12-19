@@ -9,6 +9,7 @@ import { applyPrefsPatch, replyExcerpt, saveConversationPrefs, visibleMessages, 
 import { groupedReactions, reactionFromRow, reactionsForMessage, removeReaction, toggleMemberReaction, upsertReaction, REACTION_GLYPHS, REACTION_KEYS, REACTION_LABELS, type MessageReaction, type ReactionKey } from "@/app/lib/messaging/reactions";
 import { canSendTyping, otherIsTyping, shouldRefreshTyping, typingPayload, typingStatusFromChannel, typingTopic, TYPING_IDLE_MS, type TypingLink } from "@/app/lib/messaging/typing";
 import { imageCommitCaption, imageDraftsSendable, MAX_IMAGES_PER_MESSAGE, messageText } from "@/app/lib/messaging/conversation-images";
+import { isSupportedPhotoFile } from "@/app/lib/photos/photo-mime";
 import ConversationMenu from "@/app/components/messaging/ConversationMenu";
 import OpeningActs from "@/app/components/messaging/OpeningActs";
 
@@ -314,7 +315,9 @@ export default function ConversationClient({ conversationId, matchId, currentUse
 
   function addImages(list: FileList | null) {
     if (!list || editing) return;
-    const accepted = Array.from(list).filter((file) => /image\/(jpeg|png|webp)/i.test(file.type));
+    const selected = Array.from(list);
+    const accepted = selected.filter((file) => isSupportedPhotoFile(file.name, file.type));
+    const rejected = selected.length - accepted.length;
     const room = Math.max(0, MAX_IMAGES_PER_MESSAGE - drafts.length);
     const next = accepted.slice(0, room).map((file) => ({
       key: crypto.randomUUID(),
@@ -323,10 +326,13 @@ export default function ConversationClient({ conversationId, matchId, currentUse
       file,
     }));
     if (next.length === 0) {
-      if (accepted.length > 0) setNotice("You can add up to four images on one message.");
+      setNotice(rejected > 0 ? "Choose a JPG, PNG or WebP image. If Android labels the photo as unknown, try selecting it directly from Gallery." : "You can add up to four images on one message.");
       if (fileRef.current) fileRef.current.value = "";
       return;
     }
+    if (rejected > 0) setNotice("Some selected files were skipped. Choose JPG, PNG or WebP images.");
+    else if (accepted.length > next.length) setNotice("Only four images can be added to one message.");
+    else setNotice("");
     setDrafts((current) => [...current, ...next].slice(0, MAX_IMAGES_PER_MESSAGE));
     for (const draft of next) void uploadDraft(draft.key, draft.file);
     if (fileRef.current) fileRef.current.value = "";
@@ -469,7 +475,7 @@ export default function ConversationClient({ conversationId, matchId, currentUse
         {draft.status === "error" && draft.file ? <button type="button" onClick={() => void uploadDraft(draft.key, draft.file as File)}>Retry</button> : null}
       </div>)}</div>}
       <textarea aria-label={editing ? "Edit message" : "Your message"} maxLength={4000} placeholder={editing ? "Write a thoughtful message…" : "Write a message, or add up to four images…"} value={body} onBlur={() => stopTyping()} onChange={(event) => { setBody(event.target.value); noteTyping(); }} />
-      {!editing ? <label className="member-action secondary chat-image-picker">Add images<input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={(event) => addImages(event.target.files)} /></label> : null}
+      {!editing ? <label className="member-action secondary chat-image-picker">Add images<input ref={fileRef} type="file" accept="image/*" multiple onChange={(event) => addImages(event.target.files)} /></label> : null}
       {!editing && images.length > 0 ? <button className="member-action secondary" type="button" onClick={() => setGalleryOpen(true)}>Photos</button> : null}
       <button className="member-action" type="submit" disabled={busy || (editing ? !body.trim() : !imageDraftsSendable(body, drafts))}>{busy ? "Saving…" : editing ? "Save edit" : "Send message"}</button>
     </form>}
