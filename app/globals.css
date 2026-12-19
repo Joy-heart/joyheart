@@ -2735,3 +2735,52 @@ body:has(.member-route-shell) {
     padding-bottom: max(12px, env(safe-area-inset-bottom));
   }
 }
+
+
+/* Compact Tinder-inspired navigation for the signed-in member experience. */
+.member-bottom-nav {
+  display: none;
+}
+@media (max-width: 640px) {
+  .member-bottom-nav {
+    position: fixed;
+    z-index: 90;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 2px;
+    min-height: calc(66px + env(safe-area-inset-bottom));
+    padding: 7px 8px calc(7px + env(safe-area-inset-bottom));
+    border-top: 1px solid rgba(100, 29, 59, .12);
+    background: rgba(255, 250, 248, .97);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+  }
+  .member-bottom-nav a {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    border-radius: 12px;
+    color: #796b71;
+    font-size: 10px;
+    font-weight: 650;
+    line-height: 1.2;
+    text-decoration: none;
+  }
+  .member-bottom-nav a.is-active {
+    color: var(--joy-burgundy);
+  }
+  .member-bottom-nav-icon {
+    display: block;
+    font-size: 23px;
+    line-height: 1;
+  }
+  .member-route-shell {
+    padding-bottom: calc(76px + env(safe-area-inset-bottom));
+  }
+}
