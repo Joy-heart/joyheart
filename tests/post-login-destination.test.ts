@@ -41,17 +41,17 @@ test("external and protocol-relative redirects send leadership back to the dashb
   assert.equal(postLoginDestination("/\\evil.example", "admin", origin), "/staff/dashboard");
 });
 
-test("moderators and ordinary members keep safe destinations and default to the account page", () => {
-  assert.equal(postLoginDestination(null, "moderator", origin), "/account");
-  assert.equal(postLoginDestination("/account", "moderator", origin), "/account");
-  assert.equal(postLoginDestination(null, null, origin), "/account");
+test("members and moderators default to Discover while explicit safe destinations are preserved", () => {
+  assert.equal(postLoginDestination(null, "moderator", origin), "/discover");
+  assert.equal(postLoginDestination("", null, origin), "/discover");
+  assert.equal(postLoginDestination(null, null, origin), "/discover");
+  assert.equal(postLoginDestination(null, "owner", origin), "/discover");
   assert.equal(postLoginDestination("/account", null, origin), "/account");
-  assert.equal(postLoginDestination(null, "owner", origin), "/account");
   assert.equal(postLoginDestination("/discover?welcome=1", null, origin), "/discover?welcome=1");
   assert.equal(postLoginDestination("/messages/abc#latest", "moderator", origin), "/messages/abc#latest");
   assert.equal(postLoginDestination("/staff/reports", "moderator", origin), "/staff/reports");
   assert.equal(postLoginDestination("/staff/roles", "moderator", origin), "/staff/roles");
-  assert.equal(postLoginDestination("https://evil.example/steal", null, origin), "/account");
-  assert.equal(postLoginDestination("//evil.example/phish", "moderator", origin), "/account");
-  assert.equal(postLoginDestination("/\\evil.example", null, origin), "/account");
+  assert.equal(postLoginDestination("https://evil.example/steal", null, origin), "/discover");
+  assert.equal(postLoginDestination("//evil.example/phish", "moderator", origin), "/discover");
+  assert.equal(postLoginDestination("/\\evil.example", null, origin), "/discover");
 });
