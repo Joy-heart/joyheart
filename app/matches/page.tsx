@@ -71,7 +71,7 @@ export default async function MatchesPage() {
       {people.length === 0 ? <div className="member-empty"><div className="empty-mark">♡</div><h2>Your story starts here</h2><p>When you and another member both like each other, your match will appear here. Take your time and connect with intention.</p><Link className="member-action" href="/discover">Explore JoyHeart</Link></div> : <ConversationDesk items={deskItems} prefsAvailable={prefsAvailable} userId={user.id} />}
       {preparing > 0 ? <p className="conversation-menu-note">{preparing} conversation{preparing === 1 ? " is" : "s are"} still being prepared.</p> : null}
     </section>
-    <section className="member-panel" style={{marginTop:20}}>
+    <section id="likes-sent" className="member-panel" style={{marginTop:20}}>
       <h2>Likes you have sent</h2>
       <p className="safety-report-hint">You can remove a like here if it has not become a match. Existing matches are managed separately.</p>
       {likedPeople.length === 0 ? <p>You have no pending outgoing likes.</p> : <div className="member-list">{likedPeople.map((item) => <article className="member-list-item" key={item.target_id}><div><strong>{item.profile?.display_name || "JoyHeart member"}</strong><small>{[item.profile?.city,item.profile?.country].filter(Boolean).join(", ")}</small></div><UnlikeButton memberId={item.target_id} /></article>)}</div>}
