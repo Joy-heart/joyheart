@@ -94,7 +94,8 @@ create table if not exists public.conversation_voice_notes (
   byte_size bigint not null check (byte_size between 1 and 10485760),
   duration_ms integer not null check (duration_ms between 1 and 120000),
   created_at timestamptz not null default now(),
-  deleted_at timestamptz
+  deleted_at timestamptz,
+  upload_complete boolean not null default false
 );
 create index if not exists conversation_voice_notes_conversation_created
   on public.conversation_voice_notes(conversation_id, created_at desc);
@@ -574,6 +575,145 @@ grant execute on function public.joyheart_begin_prompt_round(uuid, text, uuid),
   public.joyheart_set_call_permission(uuid, text),
   public.joyheart_create_call_session(uuid, text),
   public.joyheart_transition_call_session(uuid, text) to authenticated;
+
+
+-- Voice-note lifecycle. The browser never receives a storage path or storage
+-- credentials; it receives only the opaque note id. Every operation checks both
+-- established active-conversation helpers and serializes against block actions.
+create or replace function private.joyheart_prepare_voice_note_upload(
+  p_conversation_id uuid, p_mime_type text, p_byte_size bigint, p_duration_ms integer
+) returns table(id uuid, object_path text)
+language plpgsql security definer set search_path = ''
+as $
+declare v_pair record; v_actor uuid := (select auth.uid()); v_id uuid := gen_random_uuid(); v_path text;
+begin
+  select * into v_pair from private.joyheart_lock_v2_conversation(p_conversation_id);
+  if p_mime_type not in ('audio/webm', 'audio/mp4', 'audio/ogg')
+     or p_byte_size not between 1 and 10485760
+     or p_duration_ms not between 1 and 120000 then
+    raise exception 'Invalid voice note' using errcode = '22023';
+  end if;
+  v_path := p_conversation_id::text || '/' || v_id::text;
+  perform set_config('joyheart.v2_rpc_write', 'on', true);
+  insert into public.conversation_voice_notes(id, conversation_id, sender_id, object_path, mime_type, byte_size, duration_ms)
+  values (v_id, p_conversation_id, v_actor, v_path, p_mime_type, p_byte_size, p_duration_ms);
+  return query select v_id, v_path;
+end;
+$;
+
+create or replace function private.joyheart_complete_voice_note_upload(p_voice_note_id uuid)
+returns void language plpgsql security definer set search_path = ''
+as $
+declare v_note public.conversation_voice_notes%rowtype;
+begin
+  select * into v_note from public.conversation_voice_notes where id = p_voice_note_id;
+  if v_note.id is null or v_note.sender_id <> (select auth.uid()) or v_note.deleted_at is not null then
+    raise exception 'Voice note unavailable' using errcode = '42501';
+  end if;
+  perform private.joyheart_lock_v2_conversation(v_note.conversation_id);
+  perform set_config('joyheart.v2_rpc_write', 'on', true);
+  update public.conversation_voice_notes set upload_complete = true
+    where id = p_voice_note_id and upload_complete = false;
+  if not found then raise exception 'Voice note unavailable' using errcode = '42501'; end if;
+end;
+$;
+
+create or replace function private.joyheart_abandon_voice_note_upload(p_voice_note_id uuid)
+returns void language plpgsql security definer set search_path = ''
+as $
+declare v_note public.conversation_voice_notes%rowtype;
+begin
+  select * into v_note from public.conversation_voice_notes where id = p_voice_note_id;
+  if v_note.id is null or v_note.sender_id <> (select auth.uid()) then return; end if;
+  perform private.joyheart_lock_v2_conversation(v_note.conversation_id);
+  perform set_config('joyheart.v2_rpc_write', 'on', true);
+  update public.conversation_voice_notes set deleted_at = coalesce(deleted_at, now())
+    where id = p_voice_note_id;
+end;
+$;
+
+create or replace function private.joyheart_authorize_voice_note(p_voice_note_id uuid)
+returns table(object_path text, mime_type text)
+language plpgsql stable security definer set search_path = ''
+as $
+declare v_note public.conversation_voice_notes%rowtype;
+begin
+  select * into v_note from public.conversation_voice_notes
+    where id = p_voice_note_id and deleted_at is null and upload_complete;
+  if v_note.id is null or not private.joyheart_member_in_active_conversation(v_note.conversation_id)
+     or not exists (select 1 from private.joyheart_active_conversation_pair(v_note.conversation_id, (select auth.uid()))) then
+    raise exception 'Voice note unavailable' using errcode = '42501';
+  end if;
+  return query select v_note.object_path, v_note.mime_type;
+end;
+$;
+
+create or replace function private.joyheart_authorize_voice_note_delete(p_voice_note_id uuid)
+returns table(object_path text)
+language plpgsql security definer set search_path = ''
+as $
+declare v_note public.conversation_voice_notes%rowtype;
+begin
+  select * into v_note from public.conversation_voice_notes where id = p_voice_note_id;
+  if v_note.id is null or v_note.sender_id <> (select auth.uid()) or v_note.deleted_at is not null then
+    raise exception 'Voice note unavailable' using errcode = '42501';
+  end if;
+  perform private.joyheart_lock_v2_conversation(v_note.conversation_id);
+  return query select v_note.object_path;
+end;
+$;
+
+create or replace function private.joyheart_delete_voice_note(p_voice_note_id uuid)
+returns void language plpgsql security definer set search_path = ''
+as $
+declare v_note public.conversation_voice_notes%rowtype;
+begin
+  select * into v_note from public.conversation_voice_notes where id = p_voice_note_id;
+  if v_note.id is null or v_note.sender_id <> (select auth.uid()) or v_note.deleted_at is not null then
+    raise exception 'Voice note unavailable' using errcode = '42501';
+  end if;
+  perform private.joyheart_lock_v2_conversation(v_note.conversation_id);
+  perform set_config('joyheart.v2_rpc_write', 'on', true);
+  update public.conversation_voice_notes set deleted_at = now() where id = p_voice_note_id;
+end;
+$;
+
+create or replace function public.joyheart_prepare_voice_note_upload(uuid, text, bigint, integer)
+returns table(id uuid, object_path text) language sql security invoker set search_path = ''
+as $ select * from private.joyheart_prepare_voice_note_upload($1, $2, $3, $4); $;
+create or replace function public.joyheart_complete_voice_note_upload(uuid)
+returns void language sql security invoker set search_path = ''
+as $ select private.joyheart_complete_voice_note_upload($1); $;
+create or replace function public.joyheart_abandon_voice_note_upload(uuid)
+returns void language sql security invoker set search_path = ''
+as $ select private.joyheart_abandon_voice_note_upload($1); $;
+create or replace function public.joyheart_authorize_voice_note(uuid)
+returns table(object_path text, mime_type text) language sql security invoker set search_path = ''
+as $ select * from private.joyheart_authorize_voice_note($1); $;
+create or replace function public.joyheart_authorize_voice_note_delete(uuid)
+returns table(object_path text) language sql security invoker set search_path = ''
+as $ select * from private.joyheart_authorize_voice_note_delete($1); $;
+create or replace function public.joyheart_delete_voice_note(uuid)
+returns void language sql security invoker set search_path = ''
+as $ select private.joyheart_delete_voice_note($1); $;
+
+revoke all on function private.joyheart_prepare_voice_note_upload(uuid,text,bigint,integer),
+  private.joyheart_complete_voice_note_upload(uuid), private.joyheart_abandon_voice_note_upload(uuid),
+  private.joyheart_authorize_voice_note(uuid), private.joyheart_authorize_voice_note_delete(uuid),
+  private.joyheart_delete_voice_note(uuid) from public, anon, authenticated;
+grant execute on function private.joyheart_prepare_voice_note_upload(uuid,text,bigint,integer),
+  private.joyheart_complete_voice_note_upload(uuid), private.joyheart_abandon_voice_note_upload(uuid),
+  private.joyheart_authorize_voice_note(uuid), private.joyheart_authorize_voice_note_delete(uuid),
+  private.joyheart_delete_voice_note(uuid) to authenticated;
+revoke all on function public.joyheart_prepare_voice_note_upload(uuid,text,bigint,integer),
+  public.joyheart_complete_voice_note_upload(uuid), public.joyheart_abandon_voice_note_upload(uuid),
+  public.joyheart_authorize_voice_note(uuid), public.joyheart_authorize_voice_note_delete(uuid),
+  public.joyheart_delete_voice_note(uuid) from public, anon, authenticated;
+grant execute on function public.joyheart_prepare_voice_note_upload(uuid,text,bigint,integer),
+  public.joyheart_complete_voice_note_upload(uuid), public.joyheart_abandon_voice_note_upload(uuid),
+  public.joyheart_authorize_voice_note(uuid), public.joyheart_authorize_voice_note_delete(uuid),
+  public.joyheart_delete_voice_note(uuid) to authenticated;
+
 
 commit;
 
