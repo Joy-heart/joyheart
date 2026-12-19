@@ -296,12 +296,12 @@ export default function ConversationClient({ conversationId, matchId, currentUse
       headers: { "Idempotency-Key": draftKey },
       body: form,
     });
-    const payload = await response.json().catch(() => null) as { id?: string; width?: number; height?: number; error?: string } | null;
+    const payload = await response.json().catch(() => null) as { id?: string; width?: number; height?: number; error?: string; stage?: string } | null;
     const width = payload?.width;
     const height = payload?.height;
     if (!response.ok || !payload?.id || typeof width !== "number" || typeof height !== "number" || !Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1) {
       setDrafts((current) => current.map((draft) => draft.key === draftKey ? { ...draft, status: "error" } : draft));
-      setNotice(payload?.error || "That image could not be uploaded.");
+      setNotice(payload?.stage ? `${payload.error || "That image could not be uploaded."} (Reference: ${payload.stage})` : payload?.error || "That image could not be uploaded.");
       return;
     }
     setDrafts((current) => current.map((draft) => draft.key === draftKey ? {
