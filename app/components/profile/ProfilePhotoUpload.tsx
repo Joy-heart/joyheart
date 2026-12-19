@@ -109,7 +109,11 @@ export default function ProfilePhotoUpload({ profileReady, onCounts, onUploaded 
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok && response.status !== 202) throw new Error(result.error || "The photo could not be removed.");
-      setPhotos((current) => current.filter((item) => item.id !== photo.id));
+      const remainingPhotos = photos.filter((item) => item.id !== photo.id);
+      setPhotos(remainingPhotos);
+      // Keep the parent checklist and Discovery eligibility in sync when a
+      // member removes their last approved or pending photo.
+      onCounts?.(countPhotos(remainingPhotos.map((item) => item.moderation_status)));
       setNotice(result.cleanupPending
         ? "Your photo is no longer visible. Its private storage object is queued for cleanup."
         : "Your photo has been removed.");
