@@ -2784,3 +2784,103 @@ body:has(.member-route-shell) {
     padding-bottom: calc(76px + env(safe-area-inset-bottom));
   }
 }
+
+
+/* Mobile member pages: tighter app spacing and a usable, always-visible composer. */
+@media (max-width: 640px) {
+  .member-route-shell .member-area {
+    width: 100%;
+    margin: 0 auto 18px;
+    padding: 18px 14px 20px;
+  }
+  .member-route-shell .member-heading {
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+  .member-route-shell .member-heading h1 {
+    font-size: clamp(1.7rem, 8vw, 2.25rem);
+    letter-spacing: -.035em;
+  }
+  .member-route-shell .member-panel {
+    padding: 16px;
+    border-radius: 20px;
+    box-shadow: 0 6px 22px rgba(75,25,45,.055);
+  }
+  .member-route-shell .member-list {
+    gap: 9px;
+  }
+  .member-route-shell .member-list-item {
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+    padding: 13px;
+    border-radius: 16px;
+  }
+  .member-route-shell .member-list-item > div {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .member-route-shell .member-list-item .safety-report-actions {
+    width: 100%;
+  }
+  .member-route-shell .member-list-item .member-action {
+    max-width: 100%;
+    white-space: normal;
+  }
+  .member-route-shell .discovery-stage {
+    min-height: min(68dvh, 620px);
+  }
+  .member-route-shell .discovery-swipe-card {
+    min-height: min(62dvh, 560px);
+    max-height: 620px;
+    border-radius: 24px;
+  }
+  .member-route-shell .chat-layout .chat-main-column {
+    min-height: calc(100dvh - 150px);
+    gap: 10px;
+  }
+  .member-route-shell .chat-layout .chat-messages {
+    min-height: 35dvh;
+    max-height: calc(100dvh - 250px);
+    padding: 10px 4px;
+  }
+  .member-route-shell .chat-layout .chat-compose {
+    position: sticky;
+    bottom: calc(66px + env(safe-area-inset-bottom));
+    display: flex;
+    flex-direction: row;
+    align-items: flex-end;
+    flex-wrap: nowrap;
+    gap: 8px;
+    padding: 10px;
+    border: 1px solid rgba(100,29,59,.10);
+    border-radius: 18px;
+    background: rgba(255,250,248,.97);
+    box-shadow: 0 -5px 18px rgba(58,25,40,.07);
+    z-index: 20;
+  }
+  .member-route-shell .chat-layout .chat-compose textarea {
+    width: 100%;
+    min-width: 0;
+    min-height: 46px;
+    max-height: 112px;
+    resize: none;
+    padding: 11px 12px;
+    font-size: 16px;
+  }
+  .member-route-shell .chat-layout .chat-compose button,
+  .member-route-shell .chat-layout .chat-compose .chat-image-picker {
+    width: auto;
+    flex: 0 0 auto;
+    min-height: 44px;
+  }
+  .member-route-shell .chat-layout .chat-compose button {
+    padding-inline: 13px;
+  }
+  .member-route-shell .chat-layout .chat-compose .chat-image-picker {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding-inline: 12px;
+  }
+}
