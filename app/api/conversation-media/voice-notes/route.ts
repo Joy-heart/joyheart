@@ -45,12 +45,8 @@ export async function POST(request: NextRequest) {
   const { supabase, user } = await requireVoiceUser();
   if (!user) return voiceJsonError("Please sign in with your verified account.", 401);
 
-  const contentType = request.headers.get("content-type") || "";
-  if (!/^multipart\/form-data;\s*boundary=/i.test(contentType)) return voiceJsonError("Choose a supported voice note.", 400);
-  const length = Number(request.headers.get("content-length") || 0);
-  if (length > VOICE_NOTE_MAX_BYTES + 64 * 1024) return voiceJsonError("Voice notes must be 10 MB or smaller.", 413);
-  let form: FormData;
-  try { form = await request.formData(); } catch { return voiceJsonError("The upload form is invalid.", 400); }
+  const form = await readBoundedForm(request);
+  if (!form) return voiceJsonError("The upload form is invalid or exceeds the 10 MB limit.", 413);
   const conversationId = form.get("conversationId");
   const file = form.get("audio");
   const durationMs = Number(form.get("durationMs"));
