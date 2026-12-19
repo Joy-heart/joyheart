@@ -30,6 +30,9 @@ test("V2 migration preserves the two-step reveal, restricted grants, and server-
   assert.match(migration, /joyheart_prepare_voice_note_upload/);
   assert.match(migration, /joyheart_authorize_voice_note/);
   assert.match(migration, /joyheart_delete_voice_note/);
+  assert.match(migration, /private\.joyheart_prepare_voice_note_upload[\s\S]*from public, anon, authenticated, service_role/i);
+  assert.match(migration, /public\.joyheart_prepare_voice_note_upload[\s\S]*from public, anon, authenticated, service_role/i);
+  assert.match(migration, /public\.joyheart_authorize_voice_note[\s\S]*to authenticated/i);
   assert.doesNotMatch(migration, /create policy .*storage\.objects/i);
   assert.match(migration, /joyheart_lock_v2_conversation/);
   assert.match(migration, /revoke execute on function public\.joyheart_create_call_session[\\s\\S]*public\.joyheart_transition_call_session/);
@@ -48,9 +51,7 @@ test("voice-note routes keep storage server-side and validate upload envelope", 
   assert.match(upload, /VOICE_NOTE_MAX_BYTES/);
   assert.match(upload, /Fail closed until a Worker-compatible parser verifies the encoded media duration/);
   assert.match(upload, /temporarily unavailable while media validation is being completed/);
-  assert.doesNotMatch(upload, /durationMs|joyheart_prepare_voice_note_upload/);
-  assert.match(upload, /joyheart_prepare_voice_note_upload/);
-  assert.match(upload, /joyheart_complete_voice_note_upload/);
+  assert.doesNotMatch(upload, /durationMs|joyheart_prepare_voice_note_upload|joyheart_complete_voice_note_upload/);
   assert.match(playback, /joyheart_authorize_voice_note/);
   assert.match(playback, /joyheart_authorize_voice_note_delete/);
   assert.match(playback, /joyheart_delete_voice_note/);
