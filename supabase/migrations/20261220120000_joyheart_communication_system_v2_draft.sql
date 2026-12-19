@@ -386,8 +386,8 @@ begin
   return query
     select v_round.id, v_round.mode, v_round.prompt_id, v_round.status, v_round.revealed_at,
       own.response_body, own.submitted_at,
-      case when both_submitted then partner.response_body else null end,
-      case when both_submitted then partner.submitted_at else null end
+      case when reveal.both_submitted then partner.response_body else null end,
+      case when reveal.both_submitted then partner.submitted_at else null end
     from (select 1) seed
     left join public.prompt_responses own
       on own.round_id = v_round.id and own.sender_id = v_actor
