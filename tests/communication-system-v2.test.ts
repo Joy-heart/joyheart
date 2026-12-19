@@ -1,0 +1,35 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { areCommunicationCallsAvailable } from "../app/lib/messaging/communication-call-availability.ts";
+
+const migration = readFileSync(new URL("../supabase/migrations/20261220120000_joyheart_communication_system_v2_draft.sql", import.meta.url), "utf8");
+
+test("calls stay disabled unless the server has the explicit flag and every signaling secret", () => {
+  const complete = {
+    JOYHEART_CALLS_ENABLED: "true",
+    CLOUDFLARE_REALTIME_APP_ID: "app",
+    CLOUDFLARE_REALTIME_APP_TOKEN: "token",
+    TURN_TOKEN_ID: "turn-id",
+    TURN_TOKEN: "turn-token",
+  };
+  assert.equal(areCommunicationCallsAvailable({}), false);
+  assert.equal(areCommunicationCallsAvailable({ ...complete, JOYHEART_CALLS_ENABLED: "false" }), false);
+  assert.equal(areCommunicationCallsAvailable({ ...complete, TURN_TOKEN: undefined }), false);
+  assert.equal(areCommunicationCallsAvailable(complete), true);
+});
+
+test("V2 migration preserves the two-step reveal, restricted grants, and server-only storage model", () => {
+  assert.match(migration, /private\.joyheart_member_in_active_conversation/);
+  assert.match(migration, /private\.joyheart_active_conversation_pair/);
+  assert.match(migration, /prompt_responses_two_step_read/);
+  assert.match(migration, /prompt_responses\.sender_id = \(select auth\.uid\(\)\)/);
+  assert.match(migration, /private\.joyheart_prompt_round_both_submitted/);
+  assert.match(migration, /revoke all on table public\.prompt_rounds[\s\S]*from public, anon, authenticated/i);
+  assert.match(migration, /joyheart-private-voice-notes/);
+  assert.doesNotMatch(migration, /create policy .*storage\.objects/i);
+  assert.match(migration, /joyheart_lock_v2_conversation/);
+  assert.match(migration, /hashtextextended\(v_pair\.member_low::text \|\| ':' \|\| v_pair\.member_high::text, 481516\)/);
+  assert.match(migration, /as \$\$ select \* from private\.joyheart_get_prompt_round_state\(\$1\); \$\$/);
+  assert.doesNotMatch(migration, /as \$ select \*/);
+});
