@@ -501,11 +501,15 @@ create or replace function private.joyheart_transition_call_session(
 ) returns void
 language plpgsql security definer set search_path = ''
 as $$
-declare v_session public.call_sessions%rowtype; v_pair record; v_actor uuid := (select auth.uid());
+declare v_session public.call_sessions%rowtype; v_pair record; v_conversation_id uuid; v_actor uuid := (select auth.uid());
 begin
-  select * into v_session from public.call_sessions where id = p_session_id for update;
+  select conversation_id into v_conversation_id
+    from public.call_sessions where id = p_session_id;
+  if v_conversation_id is null then raise exception 'Call session unavailable' using errcode = '42501'; end if;
+  select * into v_pair from private.joyheart_lock_v2_conversation(v_conversation_id);
+  select * into v_session from public.call_sessions
+    where id = p_session_id and conversation_id = v_conversation_id for update;
   if v_session.id is null then raise exception 'Call session unavailable' using errcode = '42501'; end if;
-  select * into v_pair from private.joyheart_lock_v2_conversation(v_session.conversation_id);
   if v_actor not in (v_session.caller_id, v_session.callee_id)
      or not ((v_session.status = 'ringing' and p_status in ('active', 'rejected', 'missed'))
           or (v_session.status = 'active' and p_status = 'ended')) then
@@ -680,17 +684,23 @@ $$;
 create or replace function private.joyheart_delete_voice_note(p_voice_note_id uuid)
 returns void language plpgsql security definer set search_path = ''
 as $$
-declare v_note public.conversation_voice_notes%rowtype;
+declare v_note public.conversation_voice_notes%rowtype; v_conversation_id uuid;
 begin
-  select * into v_note from public.conversation_voice_notes where id = p_voice_note_id;
+  select conversation_id into v_conversation_id
+    from public.conversation_voice_notes where id = p_voice_note_id;
+  if v_conversation_id is null then
+    raise exception 'Voice note unavailable' using errcode = '42501';
+  end if;
+  perform private.joyheart_lock_v2_conversation(v_conversation_id);
+  select * into v_note from public.conversation_voice_notes
+    where id = p_voice_note_id and conversation_id = v_conversation_id for update;
   if v_note.id is null or v_note.sender_id <> (select auth.uid()) or v_note.deleted_at is not null then
     raise exception 'Voice note unavailable' using errcode = '42501';
   end if;
-  perform private.joyheart_lock_v2_conversation(v_note.conversation_id);
   perform set_config('joyheart.v2_rpc_write', 'on', true);
   update public.conversation_voice_notes set deleted_at = now() where id = p_voice_note_id;
 end;
-$$;
+$;
 
 create or replace function public.joyheart_prepare_voice_note_upload(uuid, text, bigint, integer)
 returns table(id uuid, object_path text) language sql security invoker set search_path = ''
