@@ -3,6 +3,7 @@
 import { ChangeEvent, useCallback, useEffect, useState } from "react";
 import { supabase } from "@/app/lib/supabase/client";
 import { photoStatusLabel } from "@/app/lib/photos/photo-status";
+import { isSupportedPhotoFile } from "@/app/lib/photos/photo-mime";
 import { countPhotos, type PhotoCounts } from "@/app/lib/profile/completion";
 
 type PhotoRow = {
@@ -67,6 +68,11 @@ export default function ProfilePhotoUpload({ profileReady, onCounts, onUploaded 
     event.target.value = "";
     setNotice(""); setFailed(false);
     if (!file) return;
+    if (!isSupportedPhotoFile(file.name, file.type)) {
+      setFailed(true);
+      setNotice("Choose a JPG, PNG or WebP image. If Android reports an unknown file type, choose the photo directly from Gallery.");
+      return;
+    }
     if (!supabase) { setFailed(true); setNotice("Photo uploads are temporarily unavailable."); return; }
     if (!profileReady) { setFailed(true); setNotice("Save your basic profile details first, then add your photo."); return; }
     if (photos.filter((photo) => photo.moderation_status !== "removed").length >= MAX_PHOTOS) {
@@ -122,7 +128,7 @@ export default function ProfilePhotoUpload({ profileReady, onCounts, onUploaded 
       </div>
       {!profileReady && <p className="profile-photo-help">Save your basic profile details above before adding a photo.</p>}
       <label className={`profile-photo-upload-button${!profileReady || busy || activeCount >= MAX_PHOTOS ? " disabled" : ""}`}>
-        <input type="file" accept="image/jpeg,image/png,image/webp" onChange={upload} disabled={!profileReady || busy || activeCount >= MAX_PHOTOS} />
+        <input type="file" accept="image/*" onChange={upload} disabled={!profileReady || busy || activeCount >= MAX_PHOTOS} />
         <span aria-hidden="true">＋</span>{busy ? "Uploading…" : "Choose a photo"}
       </label>
       <p className="profile-photo-help">Photos are decoded and re-encoded on the server before entering private storage. Only you and authorised safety reviewers can access them before approval.</p>
