@@ -2709,3 +2709,29 @@ body:has(.inbox-route-shell) > .site-footer {
     display: none !important;
   }
 }
+
+
+/* Private member routes use an app-like shell, not the public marketing chrome. */
+.member-route-shell {
+  min-height: 100dvh;
+  min-height: 100vh;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+body:has(.member-route-shell) > .site-header,
+body:has(.member-route-shell) > .site-footer {
+  display: none !important;
+}
+body:has(.member-route-shell) {
+  background: #fffaf8;
+}
+@media (max-width: 640px) {
+  .member-route-shell {
+    width: 100%;
+    min-height: 100dvh;
+    overflow-x: clip;
+    padding-bottom: calc(76px + env(safe-area-inset-bottom));
+  }
+  .member-route-shell .chat-layout .chat-compose {
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+  }
+}
