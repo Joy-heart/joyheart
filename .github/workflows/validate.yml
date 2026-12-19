@@ -62,6 +62,9 @@ jobs:
       - name: Test image decoders in the local Cloudflare Workers runtime
         run: npm run test:photo-worker-runtime
 
+      - name: Test JPEG decoder cold start outside Worker global scope
+        run: npm run test:photo-codec-cold-start
+
       - name: Preserve Worker runtime test evidence
         uses: actions/upload-artifact@v4
         with:

@@ -84,7 +84,30 @@ if (!imageDataGlobal.ImageData) {
 // is not a reliable base URL in Cloudflare Workers.
 const workerWasmOptions = { locateFile: (path: string) => path };
 
-const codecsReady = (async () => {
+// Codec startup must run inside a request. Cloudflare Workers reject
+// setTimeout, fetch and randomness during isolate global scope, and this
+// module is evaluated there. Starting the warm-up at import time rejects
+// codecsReady before any photo is inspected and every later upload fails
+// with jpeg_decoder_warmup. One in-flight startup is shared by concurrent
+// requests. A failed startup is discarded so the next request can initialize
+// inside its own handler instead of reusing a poisoned promise.
+let codecsReady: Promise<void> | undefined;
+
+function ensureCodecsReady() {
+  if (!codecsReady) {
+    const pending = startCodecs().then(
+      () => undefined,
+      (error) => {
+        if (codecsReady === pending) codecsReady = undefined;
+        throw error;
+      },
+    );
+    codecsReady = pending;
+  }
+  return codecsReady;
+}
+
+async function startCodecs() {
   // Initialize one codec at a time so a production Worker failure identifies
   // the exact WASM module instead of collapsing every failure into one code.
   try {
@@ -123,7 +146,7 @@ const codecsReady = (async () => {
   }
   try { await initWebpEncoder(requireWasmModule("WebP encoder", webpEncoderWasm), workerWasmOptions); }
   catch (error) { throw new PhotoValidationError("WebP encoding is temporarily unavailable.", "webp_encoder_init", { cause: error }); }
-})();
+}
 
 function fail(message: string, stage: PhotoProcessingStage = "header"): never {
   throw new PhotoValidationError(message, stage);
@@ -241,7 +264,7 @@ export async function validateAndNormalizePhoto(input: ArrayBuffer, declaredMime
   if (header.width > PHOTO_MAX_WIDTH || header.height > PHOTO_MAX_HEIGHT || header.width * header.height > PHOTO_MAX_PIXELS) {
     fail("This photo is too large. Use an image up to 8192 pixels per side and 6 megapixels.");
   }
-  try { await codecsReady; }
+  try { await ensureCodecsReady(); }
   catch (error) {
     if (error instanceof PhotoValidationError) throw error;
     throw new PhotoValidationError("Image processing is temporarily unavailable.", "webp_encoder_init", { cause: error });
@@ -302,7 +325,7 @@ function downsample(source: ImageData, width: number, height: number) {
 // image a second time under the thumbnail path.
 export async function webpThumbnail(bytes: ArrayBuffer, maxEdge = CONVERSATION_THUMB_EDGE) {
   if (!(bytes instanceof ArrayBuffer) || bytes.byteLength < 16) fail("The thumbnail source is empty.", "decode");
-  try { await codecsReady; }
+  try { await ensureCodecsReady(); }
   catch (error) {
     if (error instanceof PhotoValidationError) throw error;
     throw new PhotoValidationError("Image processing is temporarily unavailable.", "webp_encoder_init", { cause: error });
