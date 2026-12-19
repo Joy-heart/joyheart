@@ -592,7 +592,7 @@ create or replace function private.joyheart_prepare_voice_note_upload(
   p_conversation_id uuid, p_mime_type text, p_byte_size bigint, p_duration_ms integer
 ) returns table(id uuid, object_path text)
 language plpgsql security definer set search_path = ''
-as $
+as $$
 declare v_pair record; v_actor uuid := (select auth.uid()); v_id uuid := gen_random_uuid(); v_path text;
 begin
   select * into v_pair from private.joyheart_lock_v2_conversation(p_conversation_id);
@@ -607,11 +607,11 @@ begin
   values (v_id, p_conversation_id, v_actor, v_path, p_mime_type, p_byte_size, p_duration_ms);
   return query select v_id, v_path;
 end;
-$;
+$$;
 
 create or replace function private.joyheart_complete_voice_note_upload(p_voice_note_id uuid)
 returns void language plpgsql security definer set search_path = ''
-as $
+as $$
 declare v_note public.conversation_voice_notes%rowtype;
 begin
   select * into v_note from public.conversation_voice_notes where id = p_voice_note_id;
@@ -630,11 +630,11 @@ begin
     where id = p_voice_note_id and upload_complete = false;
   if not found then raise exception 'Voice note unavailable' using errcode = '42501'; end if;
 end;
-$;
+$$;
 
 create or replace function private.joyheart_abandon_voice_note_upload(p_voice_note_id uuid)
 returns void language plpgsql security definer set search_path = ''
-as $
+as $$
 declare v_note public.conversation_voice_notes%rowtype;
 begin
   select * into v_note from public.conversation_voice_notes where id = p_voice_note_id;
@@ -644,12 +644,12 @@ begin
   update public.conversation_voice_notes set deleted_at = coalesce(deleted_at, now())
     where id = p_voice_note_id;
 end;
-$;
+$$;
 
 create or replace function private.joyheart_authorize_voice_note(p_voice_note_id uuid)
 returns table(object_path text, mime_type text)
 language plpgsql stable security definer set search_path = ''
-as $
+as $$
 declare v_note public.conversation_voice_notes%rowtype;
 begin
   select * into v_note from public.conversation_voice_notes
@@ -660,12 +660,12 @@ begin
   end if;
   return query select v_note.object_path, v_note.mime_type;
 end;
-$;
+$$;
 
 create or replace function private.joyheart_authorize_voice_note_delete(p_voice_note_id uuid)
 returns table(object_path text)
 language plpgsql security definer set search_path = ''
-as $
+as $$
 declare v_note public.conversation_voice_notes%rowtype;
 begin
   select * into v_note from public.conversation_voice_notes where id = p_voice_note_id;
@@ -675,11 +675,11 @@ begin
   perform private.joyheart_lock_v2_conversation(v_note.conversation_id);
   return query select v_note.object_path;
 end;
-$;
+$$;
 
 create or replace function private.joyheart_delete_voice_note(p_voice_note_id uuid)
 returns void language plpgsql security definer set search_path = ''
-as $
+as $$
 declare v_note public.conversation_voice_notes%rowtype;
 begin
   select * into v_note from public.conversation_voice_notes where id = p_voice_note_id;
@@ -690,7 +690,7 @@ begin
   perform set_config('joyheart.v2_rpc_write', 'on', true);
   update public.conversation_voice_notes set deleted_at = now() where id = p_voice_note_id;
 end;
-$;
+$$;
 
 create or replace function public.joyheart_prepare_voice_note_upload(uuid, text, bigint, integer)
 returns table(id uuid, object_path text) language sql security invoker set search_path = ''
@@ -711,6 +711,9 @@ create or replace function public.joyheart_delete_voice_note(uuid)
 returns void language sql security invoker set search_path = ''
 as $$ select private.joyheart_delete_voice_note($1); $$;
 
+-- Voice-note RPCs are server-only until trusted audio-duration validation is live.
+-- Member JWTs cannot create metadata, mark uploads complete, authorize playback,
+-- or delete notes through these wrappers.
 revoke all on function private.joyheart_prepare_voice_note_upload(uuid,text,bigint,integer),
   private.joyheart_complete_voice_note_upload(uuid), private.joyheart_abandon_voice_note_upload(uuid),
   private.joyheart_authorize_voice_note(uuid), private.joyheart_authorize_voice_note_delete(uuid),
@@ -718,7 +721,7 @@ revoke all on function private.joyheart_prepare_voice_note_upload(uuid,text,bigi
 grant execute on function private.joyheart_prepare_voice_note_upload(uuid,text,bigint,integer),
   private.joyheart_complete_voice_note_upload(uuid), private.joyheart_abandon_voice_note_upload(uuid),
   private.joyheart_authorize_voice_note(uuid), private.joyheart_authorize_voice_note_delete(uuid),
-  private.joyheart_delete_voice_note(uuid) to authenticated;
+  private.joyheart_delete_voice_note(uuid) to service_role;
 revoke all on function public.joyheart_prepare_voice_note_upload(uuid,text,bigint,integer),
   public.joyheart_complete_voice_note_upload(uuid), public.joyheart_abandon_voice_note_upload(uuid),
   public.joyheart_authorize_voice_note(uuid), public.joyheart_authorize_voice_note_delete(uuid),
@@ -726,21 +729,20 @@ revoke all on function public.joyheart_prepare_voice_note_upload(uuid,text,bigin
 grant execute on function public.joyheart_prepare_voice_note_upload(uuid,text,bigint,integer),
   public.joyheart_complete_voice_note_upload(uuid), public.joyheart_abandon_voice_note_upload(uuid),
   public.joyheart_authorize_voice_note(uuid), public.joyheart_authorize_voice_note_delete(uuid),
-  public.joyheart_delete_voice_note(uuid) to authenticated;
+  public.joyheart_delete_voice_note(uuid) to service_role;
 
 
 commit;
 
 -- REVIEW ITEMS BEFORE APPROVAL/APPLICATION:
--- 1. Wire prompt_id to the canonical opening_prompts catalog and validate prompt.mode.
--- 2. Add a read-state RPC returning partner response only after both submitted (table RLS
---    already hides partner rows until that point).
--- 3. Add the private voice-note bucket and server-only upload/playback/delete routes.
---    Proposed bucket: joyheart-private-voice-notes; 10 MiB max; 120 seconds max.
---    Do not grant anon/authenticated object access. Server routes must authorize through
---    both existing conversation helpers before privileged storage operations.
--- 4. Add a server-checked call feature flag; no client-provided flag is trusted.
--- 5. Review concurrency/locking against the pair advisory-lock convention (seed 481516)
---    before merging; this draft does not yet serialize prompt/call RPCs with block races.
--- 6. Add tests for anon denial, cross-user access, block races, response reveal, call
---    transitions, mutual permissions, duration/MIME/size validation and storage access.
+-- 1. Validate this complete migration with a PostgreSQL parser and a disposable
+--    database matching the production schema/extensions; static checks are insufficient.
+-- 2. Voice-note HTTP upload currently fails closed. Voice-note RPCs are service_role
+--    only until a trusted server-side parser validates actual encoded duration.
+-- 3. Confirm Cloudflare Worker compatibility before selecting an audio parser.
+-- 4. Call-session creation and transitions remain revoked from member clients. Keep
+--    calls disabled until a server route enforces the Realtime/TURN environment gate.
+-- 5. Run integration tests for anon denial, cross-user access, block races, two-step
+--    reveal, mutual permissions, call transitions, and private storage authorization.
+-- 6. Reconcile with the current main schema immediately before approval. This draft
+--    has not been applied to any database.
