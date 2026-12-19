@@ -180,7 +180,7 @@ language plpgsql volatile security definer set search_path = ''
 as $
 declare v_pair record;
 begin
-  select * into v_pair from private.joyheart_lock_v2_conversation(p_conversation_id);
+  select * into v_pair from private.joyheart_require_v2_conversation(p_conversation_id);
   perform pg_catalog.pg_advisory_xact_lock(
     pg_catalog.hashtextextended(v_pair.member_low::text || ':' || v_pair.member_high::text, 481516)
   );
