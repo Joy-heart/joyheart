@@ -42,6 +42,7 @@ export default function MemberBottomNav() {
             href={item.href}
             className={active ? "is-active" : ""}
             aria-current={active ? "page" : undefined}
+            onClick={() => setHash(item.href.includes("#") ? "#likes-sent" : "")}
           >
             <span className="member-bottom-nav-icon" aria-hidden="true">
               {item.icon}
