@@ -2692,3 +2692,9 @@ html[data-theme="dark"] .opening-acts textarea,html[data-theme="dark"] .opening-
     scroll-behavior: auto !important;
   }
 }
+
+
+/* Keep the public marketing footer out of the private messaging experience. */
+body:has(.inbox-route-shell) > .site-footer {
+  display: none;
+}
