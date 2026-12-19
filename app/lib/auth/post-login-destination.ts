@@ -29,5 +29,5 @@ export function postLoginDestination(next: string | null, staffRole: string | nu
   if (staffRole && LEADERSHIP_ROLES.has(staffRole)) {
     return (explicit && permittedStaffDestination(explicit, staffRole, origin)) || "/staff/dashboard";
   }
-  return explicit ?? "/account";
+  return explicit ?? "/discover";
 }
