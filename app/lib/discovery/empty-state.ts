@@ -78,7 +78,7 @@ export function discoveryEmptyCopy(input: DiscoveryEmptyInput): { title: string;
   if (input.launchOpen === true) {
     return {
       title: "No new profiles right now",
-      body: "You have reached the end of the profiles currently available to you. People you have already liked, passed or matched with are not shown again. New profiles will appear when more members meet the safety, publication and mutual-preference requirements. You can review your preferences, then check back later.",
+      body: "There are no new profiles available to show right now. People you have already liked, passed or matched with are not shown again. More profiles may appear when members meet the safety, publication and mutual-preference requirements. You can review your preferences, then check back later.",
     };
   }
   return {
