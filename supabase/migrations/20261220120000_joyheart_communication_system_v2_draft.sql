@@ -711,25 +711,28 @@ create or replace function public.joyheart_delete_voice_note(uuid)
 returns void language sql security invoker set search_path = ''
 as $$ select private.joyheart_delete_voice_note($1); $$;
 
--- Voice-note RPCs are server-only until trusted audio-duration validation is live.
--- Member JWTs cannot create metadata, mark uploads complete, authorize playback,
--- or delete notes through these wrappers.
+-- Upload preparation/completion remains unavailable until trusted duration
+-- validation is implemented. Playback authorization and deletion remain callable
+-- by the verified member routes; those functions independently check auth.uid(),
+-- active membership, and the existing block-aware conversation helpers.
 revoke all on function private.joyheart_prepare_voice_note_upload(uuid,text,bigint,integer),
-  private.joyheart_complete_voice_note_upload(uuid), private.joyheart_abandon_voice_note_upload(uuid),
-  private.joyheart_authorize_voice_note(uuid), private.joyheart_authorize_voice_note_delete(uuid),
-  private.joyheart_delete_voice_note(uuid) from public, anon, authenticated;
-grant execute on function private.joyheart_prepare_voice_note_upload(uuid,text,bigint,integer),
-  private.joyheart_complete_voice_note_upload(uuid), private.joyheart_abandon_voice_note_upload(uuid),
-  private.joyheart_authorize_voice_note(uuid), private.joyheart_authorize_voice_note_delete(uuid),
-  private.joyheart_delete_voice_note(uuid) to service_role;
+  private.joyheart_complete_voice_note_upload(uuid), private.joyheart_abandon_voice_note_upload(uuid)
+  from public, anon, authenticated, service_role;
 revoke all on function public.joyheart_prepare_voice_note_upload(uuid,text,bigint,integer),
-  public.joyheart_complete_voice_note_upload(uuid), public.joyheart_abandon_voice_note_upload(uuid),
-  public.joyheart_authorize_voice_note(uuid), public.joyheart_authorize_voice_note_delete(uuid),
-  public.joyheart_delete_voice_note(uuid) from public, anon, authenticated;
-grant execute on function public.joyheart_prepare_voice_note_upload(uuid,text,bigint,integer),
-  public.joyheart_complete_voice_note_upload(uuid), public.joyheart_abandon_voice_note_upload(uuid),
-  public.joyheart_authorize_voice_note(uuid), public.joyheart_authorize_voice_note_delete(uuid),
-  public.joyheart_delete_voice_note(uuid) to service_role;
+  public.joyheart_complete_voice_note_upload(uuid), public.joyheart_abandon_voice_note_upload(uuid)
+  from public, anon, authenticated, service_role;
+revoke all on function private.joyheart_authorize_voice_note(uuid),
+  private.joyheart_authorize_voice_note_delete(uuid), private.joyheart_delete_voice_note(uuid)
+  from public, anon;
+grant execute on function private.joyheart_authorize_voice_note(uuid),
+  private.joyheart_authorize_voice_note_delete(uuid), private.joyheart_delete_voice_note(uuid)
+  to authenticated;
+revoke all on function public.joyheart_authorize_voice_note(uuid),
+  public.joyheart_authorize_voice_note_delete(uuid), public.joyheart_delete_voice_note(uuid)
+  from public, anon;
+grant execute on function public.joyheart_authorize_voice_note(uuid),
+  public.joyheart_authorize_voice_note_delete(uuid), public.joyheart_delete_voice_note(uuid)
+  to authenticated;
 
 
 commit;
