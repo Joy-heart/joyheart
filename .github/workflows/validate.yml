@@ -208,6 +208,43 @@ jobs:
       - name: Run two-session opening races
         run: node tests/opening-acts-concurrency.mjs
 
+
+  communication-v2-migration:
+    name: Communication V2 PostgreSQL migration and reveal security
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: joyheart_communication_v2
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d joyheart_communication_v2"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/joyheart_communication_v2
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+      - name: Apply Communication V2 dependency fixture and migration
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/fixtures/communication_system_v2_fixture.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261220120000_joyheart_communication_system_v2_draft.sql
+      - name: Verify Communication V2 grants and two-step reveal
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/communication_system_v2_security.sql
+
   conversation-images:
     name: Conversation image security
     runs-on: ubuntu-latest
