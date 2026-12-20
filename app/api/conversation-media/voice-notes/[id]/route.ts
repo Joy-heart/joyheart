@@ -18,7 +18,10 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
   }
   const { id } = await context.params;
   if (!VOICE_NOTE_UUID.test(id)) return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
-  const { supabase, user } = await requireVoiceUser();
+  let session: Awaited<ReturnType<typeof requireVoiceUser>>;
+  try { session = await requireVoiceUser(); }
+  catch { return voiceJsonError("Please sign in again.", 401); }
+  const { supabase, user } = session;
   if (!user) return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
   const { data: rows, error } = await supabase.rpc("joyheart_authorize_voice_note", { p_voice_note_id: id });
   const access = Array.isArray(rows) ? rows[0] : rows;
@@ -36,7 +39,10 @@ export async function DELETE(request: NextRequest, context: { params: Promise<{ 
   if (!voiceSameOrigin(request)) return voiceJsonError("Cross-origin requests are not allowed.", 403);
   const { id } = await context.params;
   if (!VOICE_NOTE_UUID.test(id)) return voiceJsonError("Voice note not found.", 404);
-  const { supabase, user } = await requireVoiceUser();
+  let session: Awaited<ReturnType<typeof requireVoiceUser>>;
+  try { session = await requireVoiceUser(); }
+  catch { return voiceJsonError("Please sign in again.", 401); }
+  const { supabase, user } = session;
   if (!user) return voiceJsonError("Please sign in again.", 401);
   const { data: rows, error: locationError } = await supabase.rpc("joyheart_authorize_voice_note_delete", { p_voice_note_id: id });
   const location = Array.isArray(rows) ? rows[0] : rows;
