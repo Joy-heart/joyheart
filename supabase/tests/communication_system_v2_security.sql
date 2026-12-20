@@ -70,7 +70,7 @@ select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001'
 select public.joyheart_begin_prompt_round('00000000-0000-4000-8000-000000000020','quick_spark',null) as round_id \gset
 select set_config('test.round_id', :'round_id', true);
 -- A second start request must reuse the unanswered round, not skip it.
-do $
+do $test$
 declare existing_id uuid := current_setting('test.round_id')::uuid; reused_id uuid;
 begin
  reused_id := public.joyheart_begin_prompt_round(
