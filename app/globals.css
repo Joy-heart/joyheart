@@ -2332,7 +2332,18 @@ html[data-theme="dark"] .staff-console-drawer a[aria-current="page"] { backgroun
   .discovery-swipe-next { transform: scale(.97) translateY(10px); }
   .discovery-toolbar { align-items: flex-start; }
   .discovery-toolbar h1 { font-size: 2.1rem; }
-  .discovery-controls { position: sticky; bottom: 0; z-index: 2; width: 100%; padding: 10px 0 calc(10px + env(safe-area-inset-bottom)); background: linear-gradient(180deg, transparent, var(--joy-ivory) 28%); }
+  /* Keep Like/Pass controls above the fixed five-item member navigation. */
+  .discovery-controls {
+    position: fixed;
+    right: 14px;
+    bottom: calc(66px + env(safe-area-inset-bottom));
+    left: 14px;
+    z-index: 91;
+    width: auto;
+    margin: 0;
+    padding: 10px 0;
+    background: linear-gradient(180deg, transparent, var(--joy-ivory) 28%);
+  }
   .discovery-control { flex: 1; min-height: 56px; font-size: 1rem; }
   .discovery-details, .discovery-match { align-items: end; padding: 0; }
   .discovery-details-panel, .discovery-match-panel { width: 100%; border-radius: 22px 22px 0 0; max-height: 88vh; overflow: auto; padding-bottom: calc(18px + env(safe-area-inset-bottom)); }
