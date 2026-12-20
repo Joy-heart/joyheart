@@ -82,7 +82,7 @@ begin
   raise exception 'more than one open prompt round exists';
  end if;
 end
-$;
+$test$;
 select public.joyheart_submit_prompt_response(current_setting('test.round_id')::uuid,'First answer',true);
 do $$
 declare state record; rid uuid := current_setting('test.round_id')::uuid;
