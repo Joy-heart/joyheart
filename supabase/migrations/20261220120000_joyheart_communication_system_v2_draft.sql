@@ -453,10 +453,15 @@ begin
   select permission into v_old from public.conversation_call_permissions
     where conversation_id = p_conversation_id and user_id = v_actor for update;
   v_old := coalesce(v_old, 'none');
-  if not ((v_old = 'none' and p_permission in ('none', 'audio'))
-       or (v_old = 'audio' and p_permission in ('audio', 'video'))
-       or (v_old = 'video' and p_permission = 'video')) then
-    raise exception 'Call permission can only progress from none to audio to video' using errcode = '22023';
+  -- Consent may always be withdrawn or reduced. Enabling still follows
+  -- none -> audio -> video; a member can move video -> audio -> none.
+  if not (
+    p_permission = 'none'
+    or (v_old = 'none' and p_permission = 'audio')
+    or (v_old = 'audio' and p_permission in ('audio', 'video'))
+    or (v_old = 'video' and p_permission in ('audio', 'video'))
+  ) then
+    raise exception 'Call permission must follow the consent progression' using errcode = '22023';
   end if;
   perform set_config('joyheart.v2_rpc_write', 'on', true);
   insert into public.conversation_call_permissions(conversation_id, user_id, permission)
