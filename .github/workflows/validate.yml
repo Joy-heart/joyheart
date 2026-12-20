@@ -39,6 +39,25 @@ jobs:
       - name: Install locked dependencies
         run: npm ci
 
+      - name: Install media fixture generator
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      - name: Install pinned Mediabunny compatibility probe dependency
+        run: npm install --no-save --package-lock=false mediabunny@1.66.8
+
+      - name: Test Mediabunny parsing inside Cloudflare workerd
+        run: node scripts/test-mediabunny-worker-compatibility.mjs
+
+      - name: Preserve Mediabunny Worker compatibility evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: joyheart-mediabunny-worker-compatibility
+          path: artifacts/mediabunny-worker-compatibility.json
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Test orphan cleanup selection
         run: npm run test:photo-cleanup
 
