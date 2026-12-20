@@ -4,6 +4,29 @@ import { createClient } from "npm:@supabase/supabase-js@2.119.0";
 
 type PushRequest = { notification_id?: string };
 
+// A member can edit their own subscription row. Never let that row turn the
+// service-role sender into an arbitrary HTTP client (SSRF).
+const TRUSTED_PUSH_HOSTS = [
+  "fcm.googleapis.com",
+  "push.services.mozilla.com",
+  "notify.windows.com",
+  "push.apple.com",
+];
+
+function isTrustedPushEndpoint(value: string): boolean {
+  try {
+    const endpoint = new URL(value);
+    if (endpoint.protocol !== "https:" || endpoint.username || endpoint.password || endpoint.port) return false;
+    const hostname = endpoint.hostname.toLowerCase().replace(/\\.$/, "");
+    if (!hostname || hostname === "localhost" || hostname.endsWith(".localhost") || hostname.endsWith(".local")) return false;
+    // Reject IPv4/IPv6 literals. Push providers use DNS hostnames.
+    if (hostname.startsWith("[") || /^[0-9.]+$/.test(hostname) || hostname.includes(":")) return false;
+    return TRUSTED_PUSH_HOSTS.some((host) => hostname === host || hostname.endsWith("." + host));
+  } catch {
+    return false;
+  }
+}
+
 const corsHeaders = {
   "Access-Control-Allow-Origin": "https://joyheart.app",
   "Access-Control-Allow-Headers": "authorization, content-type, x-joyheart-dispatch-secret",
@@ -117,7 +140,12 @@ Deno.serve(async (request: Request) => {
 
   let sent = 0;
   let expired = 0;
+  let rejected = 0;
   for (const subscription of subscriptions) {
+    if (!isTrustedPushEndpoint(subscription.endpoint)) {
+      rejected += 1;
+      continue;
+    }
     try {
       const delivered = await sendPushNotification(
         {
@@ -143,5 +171,5 @@ Deno.serve(async (request: Request) => {
     }
   }
 
-  return json(200, { sent, expired });
+  return json(200, { sent, expired, rejected });
 });
