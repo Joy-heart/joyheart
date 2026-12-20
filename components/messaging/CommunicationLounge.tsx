@@ -11,6 +11,7 @@ type Round = {
   created_at: string;
 };
 type CallPermission = "none" | "audio" | "video";
+type Prompt = { id: string; title: string; question: string; explanation: string | null; follow_up: string | null };
 type RoundState = {
   round_id: string;
   mode: "quick_spark" | "deep_dive";
@@ -26,6 +27,7 @@ export default function CommunicationLounge({ conversationId, closed }: { conver
   const [mode, setMode] = useState<"quick_spark" | "deep_dive">("quick_spark");
   const [round, setRound] = useState<Round | null>(null);
   const [roundState, setRoundState] = useState<RoundState | null>(null);
+  const [prompt, setPrompt] = useState<Prompt | null>(null);
   const [response, setResponse] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
@@ -42,7 +44,15 @@ export default function CommunicationLounge({ conversationId, closed }: { conver
     if (error) { setNotice("Prompt activities are temporarily unavailable."); return; }
     const next = data as Round | null;
     setRound(next);
-    if (!next) { setRoundState(null); return; }
+    if (!next) { setRoundState(null); setPrompt(null); return; }
+    if (next.prompt_id) {
+      const { data: promptData } = await supabase.from("opening_prompts")
+        .select("id,title,question,explanation,follow_up")
+        .eq("id", next.prompt_id).eq("is_active", true).maybeSingle();
+      setPrompt((promptData as Prompt | null) ?? null);
+    } else {
+      setPrompt(null);
+    }
     const { data: stateRows, error: stateError } = await supabase.rpc("joyheart_get_prompt_round_state", { p_round_id: next.id });
     const state = Array.isArray(stateRows) ? stateRows[0] : stateRows;
     if (stateError || !state) { setRoundState(null); return; }
@@ -92,8 +102,17 @@ export default function CommunicationLounge({ conversationId, closed }: { conver
   async function startRound() {
     if (!supabase || closed || busy) return;
     setBusy(true); setNotice("");
+    const { data: prompts, error: promptError } = await supabase.from("opening_prompts")
+      .select("id,title,question,explanation,follow_up")
+      .eq("mode", mode).eq("is_active", true);
+    if (promptError || !prompts?.length) {
+      setBusy(false);
+      setNotice("No prompts are available in this mode yet.");
+      return;
+    }
+    const chosenPrompt = prompts[Math.floor(Math.random() * prompts.length)] as Prompt;
     const { data, error } = await supabase.rpc("joyheart_begin_prompt_round", {
-      p_conversation_id: conversationId, p_mode: mode, p_prompt_id: null,
+      p_conversation_id: conversationId, p_mode: mode, p_prompt_id: chosenPrompt.id,
     });
     setBusy(false);
     if (error || !data) { setNotice("We could not start this prompt. Please try again."); return; }
@@ -129,7 +148,9 @@ export default function CommunicationLounge({ conversationId, closed }: { conver
       <button type="button" className="member-action" onClick={() => void startRound()} disabled={closed || busy}>{busy ? "Starting…" : "Start a prompt"}</button>
     </div> : <div className="communication-prompt-card">
       <span className="communication-prompt-label">{round.mode === "quick_spark" ? "QUICK SPARK" : "DEEP DIVE"} · TWO-STEP REVEAL</span>
-      <h3>{round.mode === "quick_spark" ? "What small thing always makes your day better?" : "What does a healthy, lasting connection look like to you?"}</h3>
+      <h3>{prompt?.question ?? "This prompt is unavailable. Please start another."}</h3>
+      {prompt?.explanation ? <p>{prompt.explanation}</p> : null}
+      {prompt?.follow_up ? <p className="communication-mode-copy">{prompt.follow_up}</p> : null}
       {revealed ? <div className="communication-reveal">
         <p className="communication-reveal-title">You both shared. The answers are revealed.</p>
         <div><strong>Your answer</strong><p>{roundState?.own_response}</p></div>
