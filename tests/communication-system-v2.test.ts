@@ -38,6 +38,7 @@ test("V2 migration preserves the two-step reveal, restricted grants, and server-
   assert.match(migration, /revoke execute on function public\.joyheart_create_call_session[\s\S]*public\.joyheart_transition_call_session/);
   assert.match(migration, /bucket_id = 'joyheart-private-voice-notes' and name = v_note\.object_path/);
   assert.match(migration, /hashtextextended\(v_pair\.member_low::text \|\| ':' \|\| v_pair\.member_high::text, 481516\)/);
+  assert.match(migration, /p_permission = 'none'[\s\S]*v_old = 'video' and p_permission in \('audio', 'video'\)/);
   assert.match(migration, /as \$\$ select \* from private\.joyheart_get_prompt_round_state\(\$1\); \$\$/);
   assert.doesNotMatch(migration, /as \$ select \*/);
 });
@@ -52,6 +53,8 @@ test("voice-note routes keep storage server-side and validate upload envelope", 
   assert.match(upload, /Fail closed until a Worker-compatible parser verifies the encoded media duration/);
   assert.match(upload, /temporarily unavailable while media validation is being completed/);
   assert.doesNotMatch(upload, /durationMs|joyheart_prepare_voice_note_upload|joyheart_complete_voice_note_upload/);
+  assert.match(playback, /origin !== request\.nextUrl\.origin/);
+  assert.match(playback, /fetchSite !== "same-origin"/);
   assert.match(playback, /joyheart_authorize_voice_note/);
   assert.match(playback, /joyheart_authorize_voice_note_delete/);
   assert.match(playback, /joyheart_delete_voice_note/);
