@@ -1,6 +1,6 @@
 -- Secure asynchronous dispatch of new member notifications to the private push sender.
 -- The URL and dispatch token are stored in Supabase Vault, never in this migration.
-create extension if not exists pg_net with schema net;
+create extension if not exists pg_net;
 
 create or replace function private.joyheart_dispatch_member_push()
 returns trigger
