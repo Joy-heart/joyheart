@@ -3156,3 +3156,57 @@ body:has(.member-route-shell) {
   top: 5px;
   right: 6px;
 }
+
+
+/* JoyHeart inbox redesign — presentation only; existing conversation actions remain intact */
+.inbox-page { width:min(900px,calc(100% - 32px)); margin:24px auto 88px; }
+.inbox-panel { padding:clamp(16px,3vw,28px); }
+.inbox-redesign { gap:22px; }
+.inbox-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.inbox-heading h1 { margin:0; color:var(--joy-charcoal); font-size:clamp(2rem,5vw,2.65rem); letter-spacing:-.045em; }
+.inbox-heading p:not(.inbox-eyebrow) { margin:5px 0 0; color:var(--joy-muted); }
+.inbox-eyebrow { margin:0 0 5px; color:var(--joy-burgundy); font-size:.68rem; font-weight:850; letter-spacing:.13em; }
+.inbox-count { border-radius:999px; padding:8px 12px; background:#f6e9ec; color:var(--joy-burgundy); font-weight:800; white-space:nowrap; }
+.inbox-section-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:12px; }
+.inbox-section-heading h2 { margin:0; color:var(--joy-charcoal); font-size:1.2rem; }
+.inbox-section-heading>span { color:var(--joy-muted); font-size:.82rem; font-weight:650; }
+.new-match-strip { display:flex; gap:16px; overflow-x:auto; padding:4px 2px 12px; overscroll-behavior-x:contain; scrollbar-width:thin; }
+.new-match-person { display:flex; flex:0 0 76px; min-width:0; flex-direction:column; align-items:center; gap:7px; color:var(--joy-charcoal); text-decoration:none; text-align:center; font-size:.75rem; font-weight:700; }
+.new-match-person>span:last-child { max-width:76px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.new-match-avatar,.inbox-person-avatar { display:grid; place-items:center; flex:0 0 auto; border-radius:50%; color:var(--joy-burgundy); background:linear-gradient(145deg,#f8e8eb,#e9c8cf 55%,#e5bd83); border:2px solid #fff; box-shadow:0 0 0 1px var(--joy-border); font-weight:850; }
+.new-match-avatar { width:64px; height:64px; font-size:1.05rem; }
+.inbox-messages { display:grid; gap:12px; }
+.inbox-search { width:100%; min-height:48px; border:1px solid var(--joy-border); border-radius:999px; background:#f8f5f5; padding:0 18px; color:var(--joy-charcoal); font:inherit; }
+.inbox-organize { border-bottom:1px solid var(--joy-border); padding:0 0 10px; }
+.inbox-organize summary { min-height:40px; display:flex; align-items:center; color:var(--joy-burgundy); font-weight:750; cursor:pointer; }
+.inbox-organize .conversation-filters { padding:8px 0 2px; }
+.inbox-list { gap:0; }
+.inbox-row { display:grid; grid-template-columns:28px 52px minmax(0,1fr) auto; gap:12px; padding:14px 2px; border:0; border-bottom:1px solid var(--joy-border); border-radius:0; background:transparent; }
+.inbox-row:last-child { border-bottom:0; }
+.inbox-row .conversation-select { min-width:28px; }
+.inbox-person-avatar { width:50px; height:50px; text-decoration:none; font-size:.9rem; }
+.inbox-person-details { min-width:0; align-self:center; }
+.inbox-person-details strong { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:1rem; }
+.inbox-person-details small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.inbox-status { margin-top:4px; color:var(--joy-muted); font-size:.76rem; }
+.inbox-row-actions { display:flex; flex-direction:column; align-items:stretch; justify-content:center; gap:6px; }
+.inbox-row-actions .member-action { min-height:38px; padding:0 12px; font-size:.82rem; white-space:nowrap; }
+.inbox-row-actions .member-action.secondary { background:#f6e9ec; color:var(--joy-burgundy); }
+.inbox-unread-count { display:inline-grid; place-items:center; min-width:19px; height:19px; margin-left:6px; padding:0 4px; border-radius:999px; background:#fff; color:var(--joy-burgundy); font-size:.72rem; }
+.inbox-empty { display:grid; justify-items:center; gap:8px; padding:28px 12px; text-align:center; color:var(--joy-muted); }
+.inbox-empty>span { color:var(--joy-burgundy); font-size:2rem; }
+.inbox-empty p { margin:0; }
+.sent-likes-panel { margin-top:14px; padding:16px 20px; }
+.sent-likes-panel>summary { display:flex; align-items:center; justify-content:space-between; min-height:34px; color:var(--joy-burgundy); font-weight:800; cursor:pointer; }
+.sent-likes-panel>summary span { color:var(--joy-muted); font-size:.85rem; }
+.sent-likes-panel[open]>summary { margin-bottom:12px; }
+@media(max-width:560px) {
+ .inbox-page { width:calc(100% - 20px); margin:14px auto 82px; }
+ .inbox-panel { padding:15px 13px; border-radius:20px; }
+ .inbox-row { grid-template-columns:24px 44px minmax(0,1fr); gap:9px; }
+ .inbox-row .conversation-select { min-width:24px; }
+ .inbox-person-avatar { width:42px; height:42px; }
+ .inbox-row-actions { grid-column:3; flex-direction:row; justify-content:flex-start; flex-wrap:wrap; }
+ .inbox-row-actions .member-action { min-height:36px; }
+ .new-match-avatar { width:58px; height:58px; }
+}
