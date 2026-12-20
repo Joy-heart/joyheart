@@ -87,6 +87,14 @@ begin
 end
 $$;
 
+reset role;
+set local role service_role;
+select id as pending_note_id from public.joyheart_server_prepare_voice_note_upload(
+ '00000000-0000-4000-8000-000000000020',
+ '00000000-0000-4000-8000-000000000001','audio/webm',128,2000
+) \gset
+reset role;
+select set_config('test.pending_note_id', :'pending_note_id', true);
 -- A block immediately revokes playback, but must not prevent the sender from
 -- revoking their own stored voice note. A different member cannot delete it.
 reset role;
