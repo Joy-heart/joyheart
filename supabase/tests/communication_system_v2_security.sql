@@ -19,7 +19,7 @@ end
 $$;
 -- Server lifecycle RPCs are service-role only; user identity is explicit and
 -- is checked against the active, block-aware conversation pair.
-do $
+do $$
 begin
  if has_function_privilege('anon','public.joyheart_server_prepare_voice_note_upload(uuid,uuid,text,bigint,integer)','EXECUTE')
     or has_function_privilege('authenticated','public.joyheart_server_prepare_voice_note_upload(uuid,uuid,text,bigint,integer)','EXECUTE')
@@ -30,7 +30,7 @@ begin
     or has_function_privilege('authenticated','public.joyheart_server_abandon_voice_note_upload(uuid,uuid)','EXECUTE') then
    raise exception 'authenticated must not execute server lifecycle RPCs';
  end if;
-end $;
+end $$;
 set local role service_role;
 select set_config('request.jwt.claim.sub','',true);
 select id as server_note_id, object_path as server_note_path
@@ -53,7 +53,7 @@ begin
  end if;
 end $$;
 set local role service_role;
-do $
+do $$
 begin
  begin
   perform * from public.joyheart_server_prepare_voice_note_upload(
@@ -62,7 +62,7 @@ begin
   raise exception 'non-member actor was accepted';
  exception when insufficient_privilege then null;
  end;
-end $;
+end $$;
 reset role;
 
 set local role authenticated;
