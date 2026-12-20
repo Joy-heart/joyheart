@@ -32,4 +32,4 @@ jobs:
         with:
           deno-version: v2.x
       - name: Type-check the Web Push sender in Deno
-        run: deno check --no-lock supabase/functions/joyheart-send-push/index.ts
+        run: deno check --node-modules-dir=auto --no-lock supabase/functions/joyheart-send-push/index.ts
