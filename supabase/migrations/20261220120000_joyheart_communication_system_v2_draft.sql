@@ -435,9 +435,16 @@ begin
   ) then
     raise exception 'Prompt is not available for this mode' using errcode = '22023';
   end if;
+  -- A second participant or another tab may race to start the same match.
+  -- Reuse the existing open round instead of silently skipping the first
+  -- participant's unanswered prompt.
+  select id into v_id from public.prompt_rounds
+    where match_id = v_pair.match_id and status = 'answering'
+    order by created_at desc limit 1 for update;
+  if v_id is not null then
+    return v_id;
+  end if;
   perform set_config('joyheart.v2_rpc_write', 'on', true);
-  update public.prompt_rounds set status = 'skipped', completed_at = now(), updated_at = now()
-    where match_id = v_pair.match_id and status = 'answering';
   insert into public.prompt_rounds(match_id, conversation_id, mode, prompt_id, created_by)
     values (v_pair.match_id, p_conversation_id, p_mode, p_prompt_id, (select auth.uid()))
     returning id into v_id;
