@@ -852,6 +852,7 @@ revoke all on function private.joyheart_server_voice_pair(uuid,uuid),
 grant execute on function private.joyheart_server_prepare_voice_note_upload(uuid,uuid,text,bigint,integer),
   private.joyheart_server_complete_voice_note_upload(uuid,uuid),
   private.joyheart_server_abandon_voice_note_upload(uuid,uuid) to service_role;
+grant execute on function private.joyheart_server_voice_pair(uuid,uuid) to service_role;
 
 create or replace function public.joyheart_server_prepare_voice_note_upload(
   uuid, uuid, text, bigint, integer
