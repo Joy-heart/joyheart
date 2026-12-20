@@ -37,6 +37,7 @@ export default function CommunicationLounge({ conversationId, closed }: { conver
   const [partnerCallPermission, setPartnerCallPermission] = useState<CallPermission>("none");
   const [permissionBusy, setPermissionBusy] = useState(false);
   const [voiceNotes, setVoiceNotes] = useState<VoiceNote[]>([]);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [voiceBusy, setVoiceBusy] = useState(false);
 
   const refresh = useCallback(async () => {
@@ -66,6 +67,8 @@ export default function CommunicationLounge({ conversationId, closed }: { conver
 
   const refreshVoiceNotes = useCallback(async () => {
     if (!supabase) return;
+    const { data: userData } = await supabase.auth.getUser();
+    setCurrentUserId(userData.user?.id ?? null);
     const { data, error } = await supabase.from("conversation_voice_notes")
       .select("id,sender_id,mime_type,duration_ms,created_at")
       .eq("conversation_id", conversationId)
@@ -248,7 +251,7 @@ export default function CommunicationLounge({ conversationId, closed }: { conver
               <span>{"Voice note"} · {Math.ceil(note.duration_ms / 1000)} sec</span>
               <audio controls preload="none" src={"/api/conversation-media/voice-notes/" + encodeURIComponent(note.id)} />
             </div>
-            <button type="button" className="member-action secondary" disabled={closed || voiceBusy} onClick={() => void deleteVoiceNote(note.id)}>Remove</button>
+            {note.sender_id === currentUserId ? <button type="button" className="member-action secondary" disabled={closed || voiceBusy} onClick={() => void deleteVoiceNote(note.id)}>Remove</button> : null}
           </li>)}
         </ul> : <span>No voice notes yet.</span>}
       </div>
