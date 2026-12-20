@@ -4,7 +4,7 @@ import { createSupabaseServerClient } from "@/app/lib/supabase/server";
 import { UnlikeButton } from "@/app/components/profile/MemberActions";
 import ConversationDesk from "@/app/components/messaging/ConversationDesk";
 import { PREF_FIELDS, defaultConversationPrefs, prefsFromRow, type DeskConversation } from "@/app/lib/messaging/conversation-desk";
-export const metadata = { title: "Member area | JoyHeart", robots: { index: false, follow: false } };
+export const metadata = { title: "Chat | JoyHeart", robots: { index: false, follow: false } };
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -24,7 +24,7 @@ export default async function MatchesPage() {
     .order("created_at", { ascending: false });
 
   if (error) {
-    return <main className="member-area"><div className="member-heading"><div><h1>Your matches</h1><p>Meaningful connections begin with mutual interest.</p></div></div><div className="member-panel"><div className="member-alert">Your matches are being prepared. This area will become available after the matching foundation is approved and installed.</div></div></main>;
+    return <main className="member-area inbox-page"><div className="member-panel"><div className="member-alert">Your matches are being prepared. This area will become available after the matching foundation is approved and installed.</div></div></main>;
   }
 
   const rows = (matches ?? []) as MatchRow[];
@@ -65,16 +65,15 @@ export default async function MatchesPage() {
   });
   const preparing = people.filter(({ conversation }) => !conversation?.id).length;
 
-  return <main className="member-area">
-    <div className="member-heading"><div><h1>Your matches</h1><p>Only mutual likes become matches. Your conversations stay private.</p></div><Link className="member-action secondary" href="/discover">Discover people</Link></div>
-    <section className="member-panel">
-      {people.length === 0 ? <div className="member-empty"><div className="empty-mark">♡</div><h2>Your story starts here</h2><p>When you and another member both like each other, your match will appear here. Take your time and connect with intention.</p><Link className="member-action" href="/discover">Explore JoyHeart</Link></div> : <ConversationDesk items={deskItems} prefsAvailable={prefsAvailable} userId={user.id} />}
+  return <main className="member-area inbox-page">
+    <section className="member-panel inbox-panel">
+      {people.length === 0 ? <div className="member-empty"><div className="empty-mark">♡</div><h2>Your story starts here</h2><p>When you and another member both like each other, your match will appear here. Take your time and connect with intention.</p><Link className="member-action" href="/discover">Discover people</Link></div> : <ConversationDesk items={deskItems} prefsAvailable={prefsAvailable} userId={user.id} />}
       {preparing > 0 ? <p className="conversation-menu-note">{preparing} conversation{preparing === 1 ? " is" : "s are"} still being prepared.</p> : null}
     </section>
-    <section id="likes-sent" className="member-panel" style={{marginTop:20}}>
-      <h2>Likes you have sent</h2>
+    <details className="member-panel sent-likes-panel">
+      <summary>Likes you have sent <span>{likedPeople.length}</span></summary>
       <p className="safety-report-hint">You can remove a like here if it has not become a match. Existing matches are managed separately.</p>
       {likedPeople.length === 0 ? <p>You have no pending outgoing likes.</p> : <div className="member-list">{likedPeople.map((item) => <article className="member-list-item" key={item.target_id}><div><strong>{item.profile?.display_name || "JoyHeart member"}</strong><small>{[item.profile?.city,item.profile?.country].filter(Boolean).join(", ")}</small></div><UnlikeButton memberId={item.target_id} /></article>)}</div>}
-    </section>
+    </details>
   </main>;
 }
