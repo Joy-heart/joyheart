@@ -164,3 +164,37 @@ test("successful upload completes the server lifecycle without exposing the obje
     "joyheart_server_complete_voice_note_upload",
   ]);
 });
+
+
+test("upload rejects a missing Origin even when Fetch Metadata claims same-origin", async () => {
+  voiceAuth.user = user;
+  const body = { getReader() { throw new Error("body must not be read"); } };
+  const request = {
+    headers: new Headers({ "sec-fetch-site": "same-origin" }),
+    nextUrl: { origin: "https://joyheart.app" },
+    body,
+  };
+  const response = await POST(request as never);
+  assert.equal(response.status, 403);
+  assert.equal(voiceAuth.rpcCalls.length, 0);
+  assert.equal(voiceAdminState.calls, 0);
+});
+
+test("malformed prepared object paths abandon the pending note without uploading", async () => {
+  voiceAuth.user = user;
+  voiceAdminState.rpcResults.joyheart_server_prepare_voice_note_upload = {
+    data: { id, object_path: "another-conversation/" + id },
+    error: null,
+  };
+  const response = await POST(uploadRequest() as never);
+  assert.equal(response.status, 503);
+  assert.equal(voiceAdminState.uploadCalls.length, 0);
+  assert.deepEqual(voiceAdminState.rpcCalls.map(call => call.name), [
+    "joyheart_server_prepare_voice_note_upload",
+    "joyheart_server_abandon_voice_note_upload",
+  ]);
+  assert.deepEqual(voiceAdminState.rpcCalls[1].args, {
+    p_voice_note_id: id,
+    p_actor_id: user.id,
+  });
+});
