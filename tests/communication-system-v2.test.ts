@@ -100,7 +100,12 @@ test("communication lounge is integrated additively without replacing existing c
   assert.match(lounge, /joyheart_get_prompt_round_state/);
   assert.match(lounge, /partner_response/);
   assert.match(lounge, /Waiting for the other person to submit/);
-  assert.match(lounge, /Private audio messages are being secured before release/);
+  assert.match(lounge, /Private voice notes/);
+  assert.match(lounge, /uploadVoiceNote/);
+  assert.match(lounge, /joyheart_authorize_voice_note/);
+  assert.match(lounge, /conversation-media\/voice-notes/);
+  assert.match(lounge, /deleteVoiceNote/);
+  assert.match(lounge, /preload="none"/);
   assert.match(lounge, /Calls require mutual permission/);
   assert.match(lounge, /joyheart_set_call_permission/);
   assert.match(lounge, /conversation_call_permissions/);
