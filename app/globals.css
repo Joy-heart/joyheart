@@ -3345,3 +3345,7 @@ body:has(.member-route-shell) {
   .notifications-heading { align-items: flex-start; flex-direction: column; }
   .notification-item { padding: 14px; }
 }
+
+.notifications-heading-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.notification-permission-status { color: #52735d; font-size: .88rem; font-weight: 700; }
+@media (max-width: 720px) { .notifications-heading-actions { width: 100%; } }
