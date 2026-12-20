@@ -61,6 +61,7 @@ export default {
 `);
   await esbuild.build({
     absWorkingDir: root,
+    nodePaths: [resolve(root, "node_modules")],
     entryPoints: [entry],
     outfile: resolve(temp, "worker.js"),
     bundle: true,
