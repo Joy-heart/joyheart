@@ -453,7 +453,8 @@ export default function ConversationClient({ conversationId, matchId, currentUse
       <div className="chat-topbar-copy"><strong>{otherDisplayName}</strong><span>{otherTyping ? "typing…" : "Your private conversation"}</span></div>
       <button type="button" className="chat-topbar-menu" aria-expanded={menuOpen} aria-controls="conversation-menu" onClick={() => setMenuOpen((open) => !open)} aria-label="Conversation options">⋮</button>
     </header>
-    <div className="conversation-toolbar">\n      {!conversationClosed ? <p className="conversation-turn-indicator" role="status">{turnStatus}</p> : null}
+    <div className="conversation-toolbar">
+      {!conversationClosed ? <p className="conversation-turn-indicator" role="status">{turnStatus}</p> : null}
       <button type="button" className="member-action secondary" aria-expanded={menuOpen} aria-controls="conversation-menu" onClick={() => setMenuOpen((open) => !open)}>{menuOpen ? "Close menu" : "Conversation menu"}</button>
       {!conversationClosed ? <button type="button" className="member-action secondary" aria-expanded={openingOpen} onClick={() => { setOpeningOpen((open) => !open); setCommunicationOpen(false); }}>{openingOpen ? "Close Opening Acts" : "Opening Acts"}</button> : null}
       {!conversationClosed ? <button type="button" className="member-action secondary" aria-expanded={communicationOpen} onClick={() => { setCommunicationOpen((open) => !open); setOpeningOpen(false); }}>{communicationOpen ? "Close connection lounge" : "Connection lounge"}</button> : null}
