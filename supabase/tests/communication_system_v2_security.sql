@@ -95,6 +95,20 @@ select id as pending_note_id from public.joyheart_server_prepare_voice_note_uplo
 ) \gset
 reset role;
 select set_config('test.pending_note_id', :'pending_note_id', true);
+-- Pending voice-note metadata must remain invisible to members until the
+-- trusted server confirms the stored object and marks the upload complete.
+set local role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',true);
+do $$
+begin
+ if exists (
+   select 1 from public.conversation_voice_notes
+   where id=current_setting('test.pending_note_id')::uuid
+ ) then
+   raise exception 'member could read an incomplete voice upload';
+ end if;
+end $$;
+reset role;
 -- A block immediately revokes playback, but must not prevent the sender from
 -- revoking their own stored voice note. A different member cannot delete it.
 reset role;
