@@ -10,6 +10,7 @@ type Round = {
   status: "answering" | "revealed" | "skipped" | "exited";
   created_at: string;
 };
+type CallPermission = "none" | "audio" | "video";
 type RoundState = {
   round_id: string;
   mode: "quick_spark" | "deep_dive";
@@ -28,6 +29,9 @@ export default function CommunicationLounge({ conversationId, closed }: { conver
   const [response, setResponse] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  const [myCallPermission, setMyCallPermission] = useState<CallPermission>("none");
+  const [partnerCallPermission, setPartnerCallPermission] = useState<CallPermission>("none");
+  const [permissionBusy, setPermissionBusy] = useState(false);
 
   const refresh = useCallback(async () => {
     if (!supabase) return;
@@ -46,15 +50,44 @@ export default function CommunicationLounge({ conversationId, closed }: { conver
     if (state.own_response) setResponse(String(state.own_response));
   }, [conversationId]);
 
+  const refreshCallPermissions = useCallback(async () => {
+    if (!supabase) return;
+    const { data: userData } = await supabase.auth.getUser();
+    const userId = userData.user?.id;
+    if (!userId) return;
+    const { data, error } = await supabase.from("conversation_call_permissions")
+      .select("user_id,permission").eq("conversation_id", conversationId);
+    if (error) return;
+    const rows = (data ?? []) as Array<{ user_id: string; permission: CallPermission }>;
+    setMyCallPermission(rows.find((row) => row.user_id === userId)?.permission ?? "none");
+    setPartnerCallPermission(rows.find((row) => row.user_id !== userId)?.permission ?? "none");
+  }, [conversationId]);
+
+  async function updateCallPermission(permission: CallPermission) {
+    if (!supabase || closed || permissionBusy) return;
+    setPermissionBusy(true);
+    setNotice("");
+    const { error } = await supabase.rpc("joyheart_set_call_permission", {
+      p_conversation_id: conversationId, p_permission: permission,
+    });
+    setPermissionBusy(false);
+    if (error) { setNotice("Your call preference could not be updated. Please try again."); return; }
+    setMyCallPermission(permission);
+    await refreshCallPermissions();
+    setNotice(permission === "none" ? "You withdrew call permission." : "Your call preference was saved. Calls are still not enabled.");
+  }
+
   useEffect(() => {
     void refresh();
+    void refreshCallPermissions();
     if (!supabase) return;
     const channel = supabase.channel("joyheart-prompt-round-" + conversationId)
       .on("postgres_changes", { event: "*", schema: "public", table: "prompt_rounds", filter: "conversation_id=eq." + conversationId }, () => { void refresh(); })
       .on("postgres_changes", { event: "*", schema: "public", table: "prompt_responses" }, () => { void refresh(); })
+      .on("postgres_changes", { event: "*", schema: "public", table: "conversation_call_permissions", filter: "conversation_id=eq." + conversationId }, () => { void refreshCallPermissions(); })
       .subscribe();
     return () => { void supabase.removeChannel(channel); };
-  }, [conversationId, refresh]);
+  }, [conversationId, refresh, refreshCallPermissions]);
 
   async function startRound() {
     if (!supabase || closed || busy) return;
@@ -113,6 +146,19 @@ export default function CommunicationLounge({ conversationId, closed }: { conver
     <div className="communication-coming">
       <div><strong>Voice notes</strong><span>Private audio messages are being secured before release.</span></div>
       <span className="communication-disabled">Coming soon</span>
+    </div>
+    <div className="communication-coming">
+      <div>
+        <strong>Call permission</strong>
+        <span>Your choice: {myCallPermission}. Their choice: {partnerCallPermission}.</span>
+        <span>You can withdraw or reduce permission at any time. Video requires first enabling audio.</span>
+        <div className="communication-actions" role="group" aria-label="Set call permission">
+          <button type="button" className="member-action secondary" disabled={closed || permissionBusy || myCallPermission === "none"} onClick={() => void updateCallPermission("none")}>Withdraw</button>
+          <button type="button" className="member-action secondary" disabled={closed || permissionBusy || myCallPermission === "audio"} onClick={() => void updateCallPermission("audio")}>Allow audio</button>
+          <button type="button" className="member-action secondary" disabled={closed || permissionBusy || myCallPermission !== "audio"} onClick={() => void updateCallPermission("video")}>Allow video</button>
+        </div>
+      </div>
+      <span className="communication-disabled">Calls not enabled</span>
     </div>
     <div className="communication-coming">
       <div><strong>Audio and video calls</strong><span>Calls require mutual permission and secure call services.</span></div>
