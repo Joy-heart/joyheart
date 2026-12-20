@@ -139,4 +139,23 @@ begin
    raise exception 'sender could not revoke their own voice note after block';
  end if;
 end $$;
+reset role;
+-- Pending uploads are also safely tombstoned after a block, without requiring
+-- the conversation to remain active.
+set local role service_role;
+select public.joyheart_server_abandon_voice_note_upload(
+ current_setting('test.pending_note_id')::uuid,
+ '00000000-0000-4000-8000-000000000001'
+);
+reset role;
+do $$
+begin
+ if not exists (
+   select 1 from public.conversation_voice_notes
+   where id=current_setting('test.pending_note_id')::uuid
+     and upload_complete=false and deleted_at is not null
+ ) then
+   raise exception 'pending upload was not safely abandoned after block';
+ end if;
+end $$;
 rollback;
