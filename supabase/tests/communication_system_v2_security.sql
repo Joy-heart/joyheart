@@ -44,12 +44,14 @@ insert into storage.objects(bucket_id,name)
 set local role service_role;
 select public.joyheart_server_complete_voice_note_upload(:'server_note_id'::uuid,'00000000-0000-4000-8000-000000000001');
 reset role;
-do $
+reset role;
+select set_config('test.server_note_id', :'server_note_id', true);
+do $$
 begin
- if not (select upload_complete from public.conversation_voice_notes where id=:'server_note_id'::uuid) then
+ if not (select upload_complete from public.conversation_voice_notes where id=current_setting('test.server_note_id')::uuid) then
    raise exception 'service lifecycle did not complete the uploaded note';
  end if;
-end $;
+end $$;
 set local role service_role;
 do $
 begin
