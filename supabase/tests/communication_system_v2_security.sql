@@ -85,7 +85,7 @@ begin
  select * into state from public.joyheart_get_prompt_round_state(rid);
  if state.partner_response <> 'First answer' or state.own_response <> 'Second answer' or state.status <> 'revealed' then raise exception 'both responses should reveal only after both submissions'; end if;
 end
-$;
+$$;
 
 -- Call consent is independently mutual, audio-first, and immediately withdrawable.
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',true);
@@ -149,14 +149,14 @@ insert into public.profile_blocks(blocker_id,blocked_id)
 -- lock must reject new permission changes after access has been severed.
 set local role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',true);
-do $
+do $$
 begin
  begin
   perform public.joyheart_set_call_permission('00000000-0000-4000-8000-000000000020','audio');
   raise exception 'blocked member changed call permission';
  exception when insufficient_privilege then null;
  end;
-end $;
+end $$;
 reset role;
 
 -- A pending upload must not become complete after either participant blocks.
