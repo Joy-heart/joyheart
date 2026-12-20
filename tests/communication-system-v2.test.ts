@@ -92,5 +92,10 @@ test("communication lounge is integrated additively without replacing existing c
   assert.match(client, /joyheart_send_message/);
   assert.match(client, /toggleReaction/);
   assert.match(client, /noteTyping/);
+  assert.match(client, /Their turn — give them time to reply/);
+  assert.match(client, /Your turn — reply whenever you feel ready/);
+  assert.match(client, /passWithKindness/);
+  assert.match(client, /archivedAt: new Date\(\)\.toISOString\(\)/);
+  assert.match(client, /No block or unmatch was made/);
   assert.match(client, /images\.some/);
 });
