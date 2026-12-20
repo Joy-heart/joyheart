@@ -1,4 +1,4 @@
-import webpush from "npm:web-push@3.6.7";
+import { sendPushNotification } from "npm:@mmmike/web-push@1.5.0/send";
 import { createClient } from "npm:@supabase/supabase-js@2.119.0";
 
 type PushRequest = { notification_id?: string };
@@ -23,11 +23,12 @@ Deno.serve(async (request: Request) => {
   if (!dispatchSecret || !suppliedSecret || suppliedSecret.length !== dispatchSecret.length) {
     return json(401, { error: "Unauthorized." });
   }
-  let secretMatches = true;
+  // Compare every character; do not stop at the first mismatch.
+  let secretDifference = 0;
   for (let i = 0; i < dispatchSecret.length; i += 1) {
-    if (dispatchSecret.charCodeAt(i) !== suppliedSecret.charCodeAt(i)) secretMatches = false;
+    secretDifference |= dispatchSecret.charCodeAt(i) ^ suppliedSecret.charCodeAt(i);
   }
-  if (!secretMatches) return json(401, { error: "Unauthorized." });
+  if (secretDifference !== 0) return json(401, { error: "Unauthorized." });
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -44,7 +45,7 @@ Deno.serve(async (request: Request) => {
   } catch {
     return json(400, { error: "Invalid JSON." });
   }
-  const notificationId = body.notification_id;
+  const notificationId = body?.notification_id;
   if (!notificationId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(notificationId)) {
     return json(400, { error: "A valid notification_id is required." });
   }
@@ -105,33 +106,39 @@ Deno.serve(async (request: Request) => {
   if (subscriptionError) return json(500, { error: "Could not load device subscriptions." });
   if (!subscriptions?.length) return json(200, { sent: 0, expired: 0 });
 
-  webpush.setVapidDetails(vapidSubject, vapidPublicKey, vapidPrivateKey);
-  const payload = JSON.stringify({
+  const vapid = { publicKey: vapidPublicKey, privateKey: vapidPrivateKey, subject: vapidSubject };
+  const payload = {
     title: "JoyHeart",
     body: "You have a new message.",
     url: "/messages/" + notification.conversation_id,
     tag: "joyheart-message-" + notification.id,
-  });
+  };
 
   let sent = 0;
   let expired = 0;
   for (const subscription of subscriptions) {
     try {
-      await webpush.sendNotification({
-        endpoint: subscription.endpoint,
-        keys: { p256dh: subscription.p256dh, auth: subscription.auth },
-      }, payload, { TTL: 60 * 60, urgency: "normal" });
-      sent += 1;
-    } catch (error) {
-      const statusCode = typeof error === "object" && error !== null && "statusCode" in error
-        ? Number((error as { statusCode: unknown }).statusCode)
-        : 0;
-      if (statusCode === 404 || statusCode === 410) {
-        const { error: deleteError } = await admin.from("member_push_subscriptions").delete().eq("id", subscription.id);
-        if (!deleteError) expired += 1;
+      const delivered = await sendPushNotification(
+        {
+          endpoint: subscription.endpoint,
+          keys: { p256dh: subscription.p256dh, auth: subscription.auth },
+        },
+        payload,
+        vapid,
+      );
+      if (delivered) {
+        sent += 1;
       } else {
-        console.error("JoyHeart push delivery failed", { statusCode });
+        const { error: deleteError } = await admin
+          .from("member_push_subscriptions")
+          .delete()
+          .eq("id", subscription.id);
+        if (!deleteError) expired += 1;
       }
+    } catch (error) {
+      // Do not log subscription endpoints, payloads, or cryptographic material.
+      const message = error instanceof Error ? error.message : "unknown error";
+      console.error("JoyHeart push delivery failed", { message: message.slice(0, 160) });
     }
   }
 
