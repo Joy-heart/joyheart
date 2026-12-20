@@ -14,7 +14,7 @@ function req({ body = null, headers = {} } = {}) {
 const ctx = { params: Promise.resolve({ id }) };
 beforeEach(() => {
   Object.assign(voiceAuth, { user: null, authError: null, rpcError: null, rpcData: null, rpcCalls: [] });
-  Object.assign(voiceAdminState, { calls: 0, rpcError: null, rpcData: null, downloadError: null, downloadData: null, removed: [] });
+  Object.assign(voiceAdminState, { calls: 0, rpcCalls: [], rpcResults: {}, rpcError: null, rpcData: null, downloadError: null, downloadData: null, downloadPath: null, uploadError: null, uploadCalls: [], removed: [], removeError: null });
 });
 
 test("anonymous upload is rejected before the request body is read", async () => {
@@ -44,7 +44,7 @@ test("cross-origin playback is rejected before authentication or storage access"
 
 test("anonymous playback never reaches the authorization RPC or private bucket", async () => {
   const response = await GET(req() as never, ctx);
-  assert.equal(response.status, 401);
+  assert.equal(response.status, 404);
   assert.equal(voiceAuth.rpcCalls.length, 0);
   assert.equal(voiceAdminState.calls, 0);
 });
