@@ -16,13 +16,12 @@ import {
 } from "@/app/lib/messaging/conversation-desk";
 
 const FILTER_LABELS: Record<(typeof BUILTIN_FILTERS)[number], string> = {
-  all: "All",
-  unread: "Unread",
-  pinned: "Pinned",
-  favorites: "Favorites",
-  archived: "Archived",
-  muted: "Muted",
+  all: "All", unread: "Unread", pinned: "Pinned", favorites: "Favorites", archived: "Archived", muted: "Muted",
 };
+
+function initials(name: string) {
+  return name.trim().split(/\s+/).slice(0, 2).map((part) => part[0] ?? "").join("").toUpperCase() || "J";
+}
 
 export default function ConversationDesk({ items, prefsAvailable, userId }: { items: DeskConversation[]; prefsAvailable: boolean; userId: string }) {
   const [rows, setRows] = useState(items);
@@ -35,10 +34,11 @@ export default function ConversationDesk({ items, prefsAvailable, userId }: { it
   const [listName, setListName] = useState("");
   const labels = listLabels(rows);
   const visible = useMemo(() => filterConversations(rows, query, filter), [rows, query, filter]);
+  const recentMatches = useMemo(() => [...rows].sort((a, b) => Date.parse(b.matchedAt) - Date.parse(a.matchedAt)).slice(0, 12), [rows]);
 
   async function commit(next: DeskConversation[], previous: DeskConversation[], label: string) {
     if (!supabase || !prefsAvailable) {
-      setNotice("Conversation organization is waiting for the approved preference update. Messaging is unchanged.");
+      setNotice("Conversation organization is unavailable right now. Your messages are unchanged.");
       return;
     }
     setBusy(true);
@@ -67,45 +67,55 @@ export default function ConversationDesk({ items, prefsAvailable, userId }: { it
     setSelected((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
   }
 
-  return <div className="conversation-desk">
-    {!prefsAvailable ? <p className="member-alert">Pinning, lists and archive will appear after the private preference update is approved. You can still open every conversation.</p> : null}
-    <div className="conversation-desk-tools">
-      <label className="conversation-search-label" htmlFor="desk-search">Search conversations</label>
-      <input id="desk-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Name or place" />
-      <div className="conversation-filters" role="toolbar" aria-label="Filter conversations">
-        {BUILTIN_FILTERS.map((item) => <button type="button" key={item} className={filter === item ? "is-selected" : ""} aria-pressed={filter === item} onClick={() => setFilter(item)}>{FILTER_LABELS[item]}</button>)}
-        {labels.map((label) => <button type="button" key={label} className={filter === label ? "is-selected" : ""} aria-pressed={filter === label} onClick={() => setFilter(label)}>{label}</button>)}
+  return <div className="conversation-desk inbox-redesign">
+    <header className="inbox-heading">
+      <div><p className="inbox-eyebrow">JOYHEART CONNECTIONS</p><h1>Chat</h1><p>Your conversations, all in one place.</p></div>
+      <span className="inbox-count">{rows.length} {rows.length === 1 ? "match" : "matches"}</span>
+    </header>
+
+    {rows.length > 0 ? <section className="new-matches" aria-labelledby="new-matches-heading">
+      <div className="inbox-section-heading"><h2 id="new-matches-heading">Your matches</h2><span>{rows.length}</span></div>
+      <div className="new-match-strip">
+        {recentMatches.map((item) => <Link className="new-match-person" href={"/messages/" + item.conversationId} key={item.conversationId} aria-label={"Open chat with " + item.displayName}>
+          <span className="new-match-avatar">{initials(item.displayName)}</span><span>{item.displayName}</span>
+        </Link>)}
       </div>
-    </div>
-    {selected.length > 0 ? <div className="conversation-bulk" aria-label="Selected conversations">
-      <span>{selected.length} selected</span>
-      <button type="button" disabled={busy} onClick={() => patchSelected({ pinnedAt: new Date().toISOString() }, "Pinned.")}>Pin</button>
-      <button type="button" disabled={busy} onClick={() => patchSelected({ pinnedAt: null }, "Unpinned.")}>Unpin</button>
-      <button type="button" disabled={busy} onClick={() => patchSelected({ favoritedAt: new Date().toISOString() }, "Added to favorites.")}>Favorite</button>
-      <button type="button" disabled={busy} onClick={() => patchSelected({ archivedAt: new Date().toISOString() }, "Archived.")}>Archive</button>
-      <button type="button" disabled={busy} onClick={() => patchSelected({ markedUnreadAt: new Date().toISOString() }, "Marked unread for you.")}>Mark unread</button>
-      <form onSubmit={(event) => { event.preventDefault(); patchSelected({ listLabel: listName }, "List updated."); }}>
-        <label htmlFor="desk-list">Add to list</label>
-        <input id="desk-list" maxLength={40} value={listName} onChange={(event) => setListName(event.target.value)} />
-        <button type="submit" disabled={busy}>Save list</button>
-      </form>
-    </div> : null}
-    {notice ? <p className="member-alert" role="status">{notice} {undo ? <button type="button" disabled={busy} onClick={() => { const previous = undo.previous; setUndo(null); void commit(previous, rows, "Restored."); }}>Undo</button> : null}</p> : null}
-    {visible.length === 0 ? <p>No conversations in this view.</p> : <div className="member-list">{visible.map((item) => {
-      const unread = conversationIsUnread(item);
-      return <article className="member-list-item conversation-desk-item" key={item.conversationId}>
-        <label className="conversation-select">
-          <input type="checkbox" checked={selected.includes(item.conversationId)} onChange={() => toggle(item.conversationId)} aria-label={"Select conversation with " + item.displayName} />
-        </label>
-        <div>
-          <strong>{item.prefs.pinnedAt ? "Pinned · " : ""}{item.displayName}</strong>
-          <small>{item.place}{item.prefs.listLabel ? " · " + item.prefs.listLabel : ""}{item.prefs.favoritedAt ? " · Favorite" : ""}{item.prefs.notifications === "muted" ? " · Muted" : ""}{unread ? " · Unread for you" : ""}</small>
+    </section> : null}
+
+    {!prefsAvailable ? <p className="member-alert">Conversation organization is temporarily unavailable. You can still open every conversation and send messages.</p> : null}
+
+    <section className="inbox-messages" aria-labelledby="messages-heading">
+      <div className="inbox-section-heading"><h2 id="messages-heading">Messages</h2><span>{rows.filter(conversationIsUnread).length ? rows.filter(conversationIsUnread).length + " unread" : "All caught up"}</span></div>
+      <label className="conversation-search-label" htmlFor="desk-search">Search conversations</label>
+      <input className="inbox-search" id="desk-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search matches" />
+      <details className="inbox-organize">
+        <summary>Filter and organize</summary>
+        <div className="conversation-filters" role="toolbar" aria-label="Filter conversations">
+          {BUILTIN_FILTERS.map((item) => <button type="button" key={item} className={filter === item ? "is-selected" : ""} aria-pressed={filter === item} onClick={() => setFilter(item)}>{FILTER_LABELS[item]}</button>)}
+          {labels.map((label) => <button type="button" key={label} className={filter === label ? "is-selected" : ""} aria-pressed={filter === label} onClick={() => setFilter(label)}>{label}</button>)}
         </div>
-        <div className="safety-report-actions">
-          <Link className="member-action" href={"/messages/" + item.conversationId}>Open conversation{item.unreadCount > 0 ? ` · ${item.unreadCount} new` : ""}</Link>
-          <MemberShareButton memberId={item.otherMemberId} />
-        </div>
-      </article>;
-    })}</div>}
+      </details>
+      {selected.length > 0 ? <div className="conversation-bulk" aria-label="Selected conversations">
+        <span>{selected.length} selected</span>
+        <button type="button" disabled={busy} onClick={() => patchSelected({ pinnedAt: new Date().toISOString() }, "Pinned.")}>Pin</button>
+        <button type="button" disabled={busy} onClick={() => patchSelected({ pinnedAt: null }, "Unpinned.")}>Unpin</button>
+        <button type="button" disabled={busy} onClick={() => patchSelected({ favoritedAt: new Date().toISOString() }, "Added to favorites.")}>Favorite</button>
+        <button type="button" disabled={busy} onClick={() => patchSelected({ archivedAt: new Date().toISOString() }, "Archived.")}>Archive</button>
+        <button type="button" disabled={busy} onClick={() => patchSelected({ markedUnreadAt: new Date().toISOString() }, "Marked unread for you.")}>Mark unread</button>
+        <form onSubmit={(event) => { event.preventDefault(); patchSelected({ listLabel: listName }, "List updated."); }}>
+          <label htmlFor="desk-list">Add to list</label><input id="desk-list" maxLength={40} value={listName} onChange={(event) => setListName(event.target.value)} /><button type="submit" disabled={busy}>Save list</button>
+        </form>
+      </div> : null}
+      {notice ? <p className="member-alert" role="status">{notice} {undo ? <button type="button" disabled={busy} onClick={() => { const previous = undo.previous; setUndo(null); void commit(previous, rows, "Restored."); }}>Undo</button> : null}</p> : null}
+      {visible.length === 0 ? <div className="inbox-empty"><span>♡</span><p>{rows.length ? "No conversations match this search or filter." : "Your conversations will appear here when you make a mutual match."}</p></div> : <div className="member-list inbox-list">{visible.map((item) => {
+        const unread = conversationIsUnread(item);
+        return <article className="member-list-item conversation-desk-item inbox-row" key={item.conversationId}>
+          <label className="conversation-select"><input type="checkbox" checked={selected.includes(item.conversationId)} onChange={() => toggle(item.conversationId)} aria-label={"Select conversation with " + item.displayName} /></label>
+          <Link className="inbox-person-avatar" href={"/messages/" + item.conversationId} aria-hidden="true" tabIndex={-1}>{initials(item.displayName)}</Link>
+          <div className="inbox-person-details"><strong>{item.displayName}</strong><small>{item.place}{item.prefs.listLabel ? " · " + item.prefs.listLabel : ""}</small><div className="inbox-status">{item.prefs.pinnedAt ? "Pinned · " : ""}{item.prefs.favoritedAt ? "Favorite · " : ""}{item.prefs.notifications === "muted" ? "Muted · " : ""}{unread ? "Unread for you" : "Matched on JoyHeart"}</div></div>
+          <div className="inbox-row-actions"><Link className="member-action" href={"/messages/" + item.conversationId}>Open chat{item.unreadCount > 0 ? <span className="inbox-unread-count">{item.unreadCount}</span> : null}</Link><MemberShareButton memberId={item.otherMemberId} /></div>
+        </article>;
+      })}</div>}
+    </section>
   </div>;
 }
