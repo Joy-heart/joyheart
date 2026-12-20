@@ -45,10 +45,28 @@ export default function NotificationsPage() {
     if ("Notification" in window) setAlertPermission(Notification.permission);
     void load();
     if (!supabase) return;
+    let active = true;
+    void (async () => {
+      const { data: userData, error: userError } = await supabase.auth.getUser();
+      if (!active || userError || !userData.user || !("serviceWorker" in navigator)) return;
+      try {
+        const registration = await navigator.serviceWorker.ready;
+        const existing = await registration.pushManager.getSubscription();
+        if (!active || !existing) return;
+        const { data: owned, error: ownershipError } = await supabase
+          .from("member_push_subscriptions")
+          .select("id")
+          .eq("endpoint", existing.endpoint)
+          .maybeSingle();
+        if (active && !ownershipError && owned) setPushStatus("registered");
+      } catch {
+        // Push support is optional; notification centre remains usable.
+      }
+    })();
     const channel = supabase.channel("joyheart-member-notifications")
       .on("postgres_changes", { event: "*", schema: "public", table: "member_notifications" }, () => { void load(); })
       .subscribe();
-    return () => { void supabase.removeChannel(channel); };
+    return () => { active = false; void supabase.removeChannel(channel); };
   }, [load]);
 
   async function openNotification(item: MemberNotification) {
@@ -90,6 +108,21 @@ export default function NotificationsPage() {
           applicationServerKey: decodeApplicationServerKey(vapidKey) as BufferSource,
         });
       }
+      // A browser subscription can survive sign-out. If this endpoint is not
+      // owned by the current account, rotate it before registering the device.
+      const { data: ownedSubscription, error: ownershipError } = await supabase
+        .from("member_push_subscriptions")
+        .select("id")
+        .eq("endpoint", subscription.endpoint)
+        .maybeSingle();
+      if (ownershipError) throw new Error("Could not verify this device's notification ownership.");
+      if (!ownedSubscription) {
+        await subscription.unsubscribe();
+        subscription = await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: decodeApplicationServerKey(vapidKey) as BufferSource,
+        });
+      }
       const serialized = subscription.toJSON();
       const endpoint = serialized.endpoint;
       const p256dh = serialized.keys?.p256dh;
@@ -124,8 +157,10 @@ export default function NotificationsPage() {
     <div className="notifications-heading">
       <div><p className="eyebrow">YOUR JOYHEART</p><h1>Notifications</h1><p>New messages and important activity will appear here.</p></div>
       <div className="notifications-heading-actions">
-        {alertPermission === "default" || alertPermission === "denied"
-          ? <button type="button" className="member-action secondary" onClick={() => void enableAlerts()} disabled={pushBusy}>{alertPermission === "denied" ? "Allow alerts in browser settings" : "Turn on alerts"}</button>
+        {alertPermission === "default"
+          ? <button type="button" className="member-action secondary" onClick={() => void enableAlerts()} disabled={pushBusy}>Turn on alerts</button>
+          : alertPermission === "denied"
+            ? <span className="notification-permission-status" role="status">Alerts are blocked. Change this site’s notification permission in your browser settings to enable them.</span>
           : alertPermission === "granted"
             ? <button type="button" className="member-action secondary" onClick={() => void enableAlerts()} disabled={pushBusy}>{pushBusy ? "Enabling…" : pushStatus === "registered" ? "Device registered" : "Enable device alerts"}</button>
             : null}
