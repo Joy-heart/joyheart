@@ -72,6 +72,9 @@ test("voice-note routes keep storage server-side and validate upload envelope", 
   assert.equal((playback.match(/catch \{ return voiceJsonError\("Please sign in again\."\, 401\); \}/g) || []).length, 2);
   assert.match(playback, /joyheart_delete_voice_note[\s\S]*?admin\.storage\.from\(VOICE_NOTE_BUCKET\)\.remove/);
   assert.match(playback, /Cache-Control.*no-store/);
+  assert.match(playback, /catch \{\s*return voiceJsonError\("Voice notes are temporarily unavailable\.", 503\);\s*\}/);
+  assert.match(playback, /catch \{\s*return voiceJsonError\("The voice note could not be removed right now\.", 503\);\s*\}/);
+  assert.match(playback, /const bytes = await data\.arrayBuffer\(\);/);
   assert.doesNotMatch(upload + playback, /createSignedUrl|NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY/);
 });
 
