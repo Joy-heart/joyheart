@@ -44,9 +44,6 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ffmpeg
 
-      - name: Install pinned Mediabunny compatibility probe dependency
-        run: npm install --no-save --package-lock=false mediabunny@1.66.8
-
       - name: Test Mediabunny parsing inside Cloudflare workerd
         run: node scripts/test-mediabunny-worker-compatibility.mjs
 
