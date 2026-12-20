@@ -121,10 +121,10 @@ test("voice-note cleanup and sender deletion still revoke access after a match c
   assert.doesNotMatch(abandon, /joyheart_server_voice_pair|joyheart_active_conversation_pair/);
 
   const deleteStart = migration.indexOf("create or replace function private.joyheart_delete_voice_note(");
-  const deleteEnd = migration.indexOf("end;\\n$$;", deleteStart) + "end;\\n$$;".length;
+  const deleteEnd = migration.indexOf("create or replace function public.joyheart_prepare_voice_note_upload", deleteStart);
   const deletion = migration.slice(deleteStart, deleteEnd);
-  assert.match(deletion, /sender_id <> \\(select auth\\.uid\\(\\)\\)/);
+  assert.match(deletion, /sender_id <> \(select auth\.uid\(\)\)/);
   assert.match(deletion, /for update/i);
-  assert.match(deletion, /set deleted_at = now\\(\\)/);
+  assert.match(deletion, /set deleted_at = now\(\)/);
   assert.doesNotMatch(deletion, /joyheart_lock_v2_conversation|joyheart_active_conversation_pair/);
 });
