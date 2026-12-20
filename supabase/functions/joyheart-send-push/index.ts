@@ -17,7 +17,7 @@ function isTrustedPushEndpoint(value: string): boolean {
   try {
     const endpoint = new URL(value);
     if (endpoint.protocol !== "https:" || endpoint.username || endpoint.password || endpoint.port) return false;
-    const hostname = endpoint.hostname.toLowerCase().replace(/\\.$/, "");
+    const hostname = endpoint.hostname.toLowerCase().replace(/\.$/, "");
     if (!hostname || hostname === "localhost" || hostname.endsWith(".localhost") || hostname.endsWith(".local")) return false;
     // Reject IPv4/IPv6 literals. Push providers use DNS hostnames.
     if (hostname.startsWith("[") || /^[0-9.]+$/.test(hostname) || hostname.includes(":")) return false;
