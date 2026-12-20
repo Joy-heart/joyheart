@@ -1,3 +1,4 @@
+/// <reference lib="deno.ns" />
 import { sendPushNotification } from "npm:@mmmike/web-push@1.5.0/send";
 import { createClient } from "npm:@supabase/supabase-js@2.119.0";
 
