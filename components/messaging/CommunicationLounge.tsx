@@ -91,13 +91,15 @@ export default function CommunicationLounge({ conversationId, closed }: { conver
     void refresh();
     void refreshCallPermissions();
     if (!supabase) return;
-    const channel = supabase.channel("joyheart-prompt-round-" + conversationId)
+    const channel = supabase.channel("joyheart-prompt-round-" + conversationId + (round?.id ? "-" + round.id : ""))
       .on("postgres_changes", { event: "*", schema: "public", table: "prompt_rounds", filter: "conversation_id=eq." + conversationId }, () => { void refresh(); })
-      .on("postgres_changes", { event: "*", schema: "public", table: "prompt_responses" }, () => { void refresh(); })
-      .on("postgres_changes", { event: "*", schema: "public", table: "conversation_call_permissions", filter: "conversation_id=eq." + conversationId }, () => { void refreshCallPermissions(); })
-      .subscribe();
+      .on("postgres_changes", { event: "*", schema: "public", table: "conversation_call_permissions", filter: "conversation_id=eq." + conversationId }, () => { void refreshCallPermissions(); });
+    if (round?.id) {
+      channel.on("postgres_changes", { event: "*", schema: "public", table: "prompt_responses", filter: "round_id=eq." + round.id }, () => { void refresh(); });
+    }
+    channel.subscribe();
     return () => { void supabase.removeChannel(channel); };
-  }, [conversationId, refresh, refreshCallPermissions]);
+  }, [conversationId, refresh, refreshCallPermissions, round?.id]);
 
   async function startRound() {
     if (!supabase || closed || busy) return;
