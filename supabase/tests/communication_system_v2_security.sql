@@ -140,15 +140,32 @@ begin
  end if;
 end $$;
 reset role;
--- Pending uploads are also safely tombstoned after a block, without requiring
+-- A different service-side actor cannot abandon this pending upload.
+-- The actual sender can still abandon it after the block, without requiring
 -- the conversation to remain active.
+set local role service_role;
+select public.joyheart_server_abandon_voice_note_upload(
+ current_setting('test.pending_note_id')::uuid,
+ '00000000-0000-4000-8000-000000000002'
+);
+reset role;
+do $
+begin
+ if not exists (
+   select 1 from public.conversation_voice_notes
+   where id=current_setting('test.pending_note_id')::uuid
+     and upload_complete=false and deleted_at is null
+ ) then
+   raise exception 'another actor was able to abandon a pending voice upload';
+ end if;
+end $;
 set local role service_role;
 select public.joyheart_server_abandon_voice_note_upload(
  current_setting('test.pending_note_id')::uuid,
  '00000000-0000-4000-8000-000000000001'
 );
 reset role;
-do $$
+do $
 begin
  if not exists (
    select 1 from public.conversation_voice_notes
@@ -157,5 +174,5 @@ begin
  ) then
    raise exception 'pending upload was not safely abandoned after block';
  end if;
-end $$;
+end $;
 rollback;
