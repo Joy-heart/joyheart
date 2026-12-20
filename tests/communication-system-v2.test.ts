@@ -64,7 +64,8 @@ test("voice-note routes keep storage server-side and validate upload envelope", 
 
 test("communication lounge is integrated additively without replacing existing conversation features", () => {
   const lounge = readFileSync(new URL("../components/messaging/CommunicationLounge.tsx", import.meta.url), "utf8");
-  const client = readFileSync(new URL("../components/messaging/ConversationClient.tsx", import.meta.url), "utf8");
+  const client = readFileSync(new URL("../app/components/messaging/ConversationClient.tsx", import.meta.url), "utf8");
+  const page = readFileSync(new URL("../app/messages/[conversationId]/page.tsx", import.meta.url), "utf8");
   assert.match(lounge, /Quick Spark/);
   assert.match(lounge, /Deep Dive/);
   assert.match(lounge, /joyheart_begin_prompt_round/);
@@ -74,7 +75,8 @@ test("communication lounge is integrated additively without replacing existing c
   assert.match(lounge, /Waiting for the other person to submit/);
   assert.match(lounge, /Private audio messages are being secured before release/);
   assert.match(lounge, /Calls require mutual permission/);
-  assert.match(client, /import CommunicationLounge/);
+  assert.match(page, /@\/app\/components\/messaging\/ConversationClient/);
+  assert.match(client, /import CommunicationLounge from "@\/components\/messaging\/CommunicationLounge"/);
   assert.match(client, /<OpeningActs /);
   assert.match(client, /<CommunicationLounge conversationId=\{conversationId\} closed=\{conversationClosed\}/);
   assert.match(client, /joyheart_send_message/);
