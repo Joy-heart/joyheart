@@ -115,7 +115,7 @@ end $$;
 select public.joyheart_set_call_permission('00000000-0000-4000-8000-000000000020','none');
 do $$
 begin
- if (select permission from public.conversation_call_permissions where conversation_id='00000000-0000-4000-8000-000000000002') <> 'none' then raise exception 'call consent withdrawal was not immediate'; end if;
+ if (select permission from public.conversation_call_permissions where conversation_id='00000000-0000-4000-8000-000000000020' and user_id='00000000-0000-4000-8000-000000000002') <> 'none' then raise exception 'call consent withdrawal was not immediate'; end if;
 end $$;
 reset role;
 set local role service_role;
