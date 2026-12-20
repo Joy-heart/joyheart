@@ -21,12 +21,25 @@ async function readBoundedForm(request: NextRequest) {
   if (!reader) return null;
   const chunks: Uint8Array[] = [];
   let total = 0;
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > MAX_MULTIPART_BYTES) { await reader.cancel(); return null; }
-    chunks.push(value);
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > MAX_MULTIPART_BYTES) {
+        try { await reader.cancel(); } catch { /* the request stream may already be errored */ }
+        return null;
+      }
+      chunks.push(value);
+    }
+  } catch {
+    // A client can abort or fail the request stream mid-upload. Treat that as
+    // an invalid envelope rather than leaking a framework-level exception.
+    try { await reader.cancel(); } catch { /* already errored or cancelled */ }
+    return null;
+  } finally {
+    try { reader.releaseLock(); } catch { /* stream may still own the lock */ }
   }
   const body = new Uint8Array(total);
   let offset = 0;
