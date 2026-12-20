@@ -3060,3 +3060,43 @@ body:has(.member-route-shell) {
     grid-row: 2;
   }
 }
+
+
+/* Mobile composer height correction: do not let the form stretch over the message history. */
+@media (max-width: 640px) {
+  .member-route-shell .chat-layout .chat-main-column {
+    min-height: 0 !important;
+    height: calc(100dvh - 150px);
+    gap: 0 !important;
+  }
+  .member-route-shell .chat-layout .chat-compose {
+    position: sticky;
+    flex: 0 0 auto !important;
+    align-self: stretch;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    align-content: start !important;
+    grid-template-rows: min-content !important;
+    grid-auto-rows: min-content !important;
+    margin: 0;
+    overflow: visible;
+  }
+  .member-route-shell .chat-layout .chat-compose textarea {
+    height: 52px !important;
+    min-height: 52px !important;
+    max-height: 104px !important;
+    overflow-y: auto;
+    white-space: pre-wrap;
+  }
+  .member-route-shell .chat-layout .chat-messages {
+    min-height: 0 !important;
+    max-height: none !important;
+    flex: 1 1 0 !important;
+    overflow-y: auto;
+  }
+  .member-route-shell .chat-layout .chat-typing,
+  .member-route-shell .chat-layout .chat-privacy-note {
+    flex: 0 0 auto;
+  }
+}
