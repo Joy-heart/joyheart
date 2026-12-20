@@ -7,7 +7,15 @@ import {
 export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest, context: { params: Promise<{ id: string }> }) {
-  if (request.headers.get("sec-fetch-site") === "cross-site") return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
+  // Audio elements may omit Origin on a same-origin GET, so allow an absent
+  // Origin header. If supplied, it must match exactly; Fetch Metadata must not
+  // identify a cross-origin request. Authorization below remains mandatory.
+  const origin = request.headers.get("origin");
+  const fetchSite = request.headers.get("sec-fetch-site");
+  if ((origin !== null && origin !== request.nextUrl.origin)
+      || (fetchSite !== null && fetchSite !== "same-origin")) {
+    return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
+  }
   const { id } = await context.params;
   if (!VOICE_NOTE_UUID.test(id)) return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
   const { supabase, user } = await requireVoiceUser();
