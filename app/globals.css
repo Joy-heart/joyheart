@@ -2954,3 +2954,7 @@ body:has(.member-route-shell) {
  .chat-layout .chat-bubble{transition:box-shadow .16s ease,transform .16s ease}
  .chat-layout .chat-bubble:hover{box-shadow:0 3px 12px rgba(55,25,40,.08)}
 }
+
+@media(max-width:640px){
+ .chat-layout .chat-compose:not(:has(.chat-gallery-button)){grid-template-columns:minmax(0,1fr) 42px 48px!important}
+}
