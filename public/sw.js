@@ -55,7 +55,7 @@ self.addEventListener("push", (event) => {
   try { payload = event.data ? event.data.json() : {}; } catch { payload = {}; }
   const title = typeof payload.title === "string" ? payload.title.slice(0, 80) : "JoyHeart";
   const body = typeof payload.body === "string" ? payload.body.slice(0, 120) : "You have a new notification.";
-  const url = typeof payload.url === "string" && payload.url.startsWith("/messages/") ? payload.url : "/notifications";
+  const url = typeof payload.url === "string" && /^\\/messages\\/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(payload.url) ? payload.url : "/notifications";
   event.waitUntil(self.registration.showNotification(title, {
     body,
     icon: "/pwa-192.png",
