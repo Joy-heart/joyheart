@@ -47,12 +47,16 @@ async function inspectAudio(bytes: Uint8Array, mime: string) {
     source: new BlobSource(new Blob([bytes], { type: mime })),
     formats: ALL_FORMATS,
   });
-  const audioTracks = await input.getAudioTracks();
-  const videoTracks = await input.getVideoTracks();
-  if (audioTracks.length !== 1 || videoTracks.length !== 0) return null;
-  const duration = await input.computeDuration();
-  if (!Number.isFinite(duration) || duration <= 0 || duration * 1000 > VOICE_NOTE_MAX_DURATION_MS) return null;
-  return Math.ceil(duration * 1000);
+  try {
+    const audioTracks = await input.getAudioTracks();
+    const videoTracks = await input.getVideoTracks();
+    if (audioTracks.length !== 1 || videoTracks.length !== 0) return null;
+    const duration = await input.computeDuration();
+    if (!Number.isFinite(duration) || duration <= 0 || duration * 1000 > VOICE_NOTE_MAX_DURATION_MS) return null;
+    return Math.ceil(duration * 1000);
+  } finally {
+    input.dispose();
+  }
 }
 
 export async function POST(request: NextRequest) {
