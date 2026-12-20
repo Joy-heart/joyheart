@@ -89,50 +89,34 @@ $;
 
 -- Call consent is independently mutual, audio-first, and immediately withdrawable.
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',true);
-select public.joyheart_set_call_permission('00000000-0000-4000-8000-000000000020','audio');
-select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000002',true);
-select public.joyheart_set_call_permission('00000000-0000-4000-8000-000000000020','audio');
-do $
-begin
- if (select count(*) from public.conversation_call_permissions
-     where conversation_id='00000000-0000-4000-8000-000000000020'
-       and permission in ('audio','video')) <> 2 then
-   raise exception 'mutual audio consent was not recorded';
- end if;
-end $;
-select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',true);
-do $
+do $$
 begin
  begin
   perform public.joyheart_set_call_permission('00000000-0000-4000-8000-000000000020','video');
   raise exception 'video permission skipped the audio-first step';
  exception when invalid_parameter_value then null;
  end;
-end $;
+end $$;
 select public.joyheart_set_call_permission('00000000-0000-4000-8000-000000000020','audio');
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000002',true);
+select public.joyheart_set_call_permission('00000000-0000-4000-8000-000000000020','audio');
+do $$
+begin
+ if (select count(*) from public.conversation_call_permissions where conversation_id='00000000-0000-4000-8000-000000000020' and permission in ('audio','video')) <> 2 then raise exception 'mutual audio consent was not recorded'; end if;
+end $$;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',true);
 select public.joyheart_set_call_permission('00000000-0000-4000-8000-000000000020','video');
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000002',true);
 select public.joyheart_set_call_permission('00000000-0000-4000-8000-000000000020','audio');
-do $
+do $$
 begin
- if (select permission from public.conversation_call_permissions
-     where conversation_id='00000000-0000-4000-8000-000000000020'
-       and user_id='00000000-0000-4000-8000-000000000001') <> 'video'
-    or (select permission from public.conversation_call_permissions
-     where conversation_id='00000000-0000-4000-8000-000000000020'
-       and user_id='00000000-0000-4000-8000-000000000002') <> 'audio' then
-   raise exception 'call permission upgrade/downgrade was not persisted';
- end if;
-end $;
+ if (select permission from public.conversation_call_permissions where conversation_id='00000000-0000-4000-8000-000000000020' and user_id='00000000-0000-4000-8000-000000000001') <> 'video' or (select permission from public.conversation_call_permissions where conversation_id='00000000-0000-4000-8000-000000000020' and user_id='00000000-0000-4000-8000-000000000002') <> 'audio' then raise exception 'call permission upgrade/downgrade was not persisted'; end if;
+end $$;
 select public.joyheart_set_call_permission('00000000-0000-4000-8000-000000000002','none');
-do $
+do $$
 begin
- if (select permission from public.conversation_call_permissions
-     where conversation_id='00000000-0000-4000-8000-000000000002') <> 'none' then
-   raise exception 'call consent withdrawal was not immediate';
- end if;
-end $;
-
+ if (select permission from public.conversation_call_permissions where conversation_id='00000000-0000-4000-8000-000000000002') <> 'none' then raise exception 'call consent withdrawal was not immediate'; end if;
+end $$;
 reset role;
 set local role service_role;
 select id as pending_note_id from public.joyheart_server_prepare_voice_note_upload(
