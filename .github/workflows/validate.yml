@@ -69,6 +69,9 @@ jobs:
       - name: Test opening an empty conversation
         run: npm run test:messaging
 
+      - name: Test voice-note route authorization and request-stream failures
+        run: npm run test:voice-note-routes
+
       - name: Test staff login destination and responsive staff layout
         run: npm run test:staff-dashboard
 
