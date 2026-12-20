@@ -125,7 +125,7 @@ const mainWorker :Workerd.Worker = (
   };
   const artifactDir = resolve(root, "artifacts");
   await mkdir(artifactDir, { recursive: true });
-  await writeFile(resolve(artifactDir, "mediabunny-worker-compatibility.json"), JSON.stringify(evidence, null, 2) + "\\n");
+  await writeFile(resolve(artifactDir, "mediabunny-worker-compatibility.json"), JSON.stringify(evidence, null, 2) + "\n");
   console.log(JSON.stringify(evidence, null, 2));
 } finally {
   if (worker && worker.exitCode === null) {
