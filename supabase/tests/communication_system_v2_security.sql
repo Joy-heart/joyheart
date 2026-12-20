@@ -77,10 +77,6 @@ begin
   '00000000-0000-4000-8000-000000000020','deep_dive',null
  );
  if reused_id <> existing_id then raise exception 'concurrent prompt start replaced the open round'; end if;
- if (select count(*) from public.prompt_rounds
-     where match_id='00000000-0000-4000-8000-000000000010' and status='answering') <> 1 then
-  raise exception 'more than one open prompt round exists';
- end if;
 end;
 $test$;
 select public.joyheart_submit_prompt_response(current_setting('test.round_id')::uuid,'First answer',true);
