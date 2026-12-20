@@ -3264,3 +3264,84 @@ body:has(.member-route-shell) {
   .inbox-status { margin-top: 2px; font-size: .72rem; }
   .sent-likes-panel { margin-top: 10px; padding: 13px 15px; }
 }
+
+
+/* Member notification centre */
+.notification-nav-link {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.notification-nav-count {
+  display: inline-flex;
+  min-width: 19px;
+  height: 19px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 5px;
+  border-radius: 999px;
+  color: #fff;
+  background: var(--joy-burgundy);
+  font-size: .7rem;
+  font-weight: 800;
+  line-height: 1;
+}
+.notifications-page { max-width: 900px; }
+.notifications-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 28px;
+}
+.notifications-heading h1 { margin: 0 0 8px; color: var(--joy-charcoal); }
+.notifications-heading p:last-child { margin: 0; color: #76656d; }
+.notification-list {
+  overflow: hidden;
+  border: 1px solid rgba(100, 29, 59, .12);
+  border-radius: 20px;
+  background: #fffdfb;
+}
+.notification-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 17px 19px;
+  border: 0;
+  border-bottom: 1px solid rgba(100, 29, 59, .08);
+  color: inherit;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.notification-item:last-child { border-bottom: 0; }
+.notification-item:hover { background: #fff5f2; }
+.notification-item.is-unread { background: #fff8f6; }
+.notification-icon {
+  width: 42px;
+  height: 42px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--joy-burgundy);
+  background: #f8e8e9;
+  font-size: 1.35rem;
+}
+.notification-copy { min-width: 0; display: grid; gap: 5px; }
+.notification-copy strong { color: var(--joy-charcoal); }
+.notification-copy small { color: #806f76; }
+.notification-unread-dot {
+  width: 9px;
+  height: 9px;
+  flex: 0 0 auto;
+  margin-left: auto;
+  border-radius: 50%;
+  background: var(--joy-burgundy);
+}
+@media (max-width: 720px) {
+  .notifications-heading { align-items: flex-start; flex-direction: column; }
+  .notification-item { padding: 14px; }
+}
