@@ -109,3 +109,22 @@ test("communication lounge is integrated additively without replacing existing c
   assert.match(client, /No block or unmatch was made/);
   assert.match(client, /images\.some/);
 });
+
+
+test("voice-note cleanup and sender deletion still revoke access after a match closes", () => {
+  const abandonStart = migration.indexOf("create or replace function private.joyheart_server_abandon_voice_note_upload(");
+  const abandonEnd = migration.indexOf("$voice$;", abandonStart) + "$voice$;".length;
+  const abandon = migration.slice(abandonStart, abandonEnd);
+  assert.match(abandon, /sender_id=p_actor_id/);
+  assert.match(abandon, /upload_complete=false/);
+  assert.match(abandon, /for update/i);
+  assert.doesNotMatch(abandon, /joyheart_server_voice_pair|joyheart_active_conversation_pair/);
+
+  const deleteStart = migration.indexOf("create or replace function private.joyheart_delete_voice_note(");
+  const deleteEnd = migration.indexOf("end;\\n$$;", deleteStart) + "end;\\n$$;".length;
+  const deletion = migration.slice(deleteStart, deleteEnd);
+  assert.match(deletion, /sender_id <> \\(select auth\\.uid\\(\\)\\)/);
+  assert.match(deletion, /for update/i);
+  assert.match(deletion, /set deleted_at = now\\(\\)/);
+  assert.doesNotMatch(deletion, /joyheart_lock_v2_conversation|joyheart_active_conversation_pair/);
+});
