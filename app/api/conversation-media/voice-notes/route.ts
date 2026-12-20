@@ -102,12 +102,17 @@ export async function POST(request: NextRequest) {
       p_duration_ms: durationMs,
     });
     const note = Array.isArray(prepared) ? prepared[0] : prepared;
-    if (prepareError || !note || typeof note.id !== "string" || !VOICE_NOTE_UUID.test(note.id)
-        || typeof note.object_path !== "string"
-        || note.object_path !== conversationId + "/" + note.id) {
+    if (prepareError || !note || typeof note.id !== "string" || !VOICE_NOTE_UUID.test(note.id)) {
       return voiceJsonError("This conversation is unavailable or the upload could not be prepared.", 403);
     }
+    // Retain a valid returned id before validating the path. If the RPC response
+    // is malformed, the catch path can still ask the server to abandon this
+    // actor's pending row; the RPC independently enforces sender ownership.
     noteId = note.id;
+    if (typeof note.object_path !== "string"
+        || note.object_path !== conversationId + "/" + note.id) {
+      throw new Error("invalid_prepared_voice_note_path");
+    }
     objectPath = note.object_path;
 
     const { error: uploadError } = await admin.storage.from(VOICE_NOTE_BUCKET).upload(
