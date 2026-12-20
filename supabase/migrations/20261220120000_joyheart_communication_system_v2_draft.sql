@@ -280,19 +280,23 @@ begin
   if current_setting('joyheart.v2_rpc_write', true) is distinct from 'on' then
     raise exception 'Use the approved conversation action' using errcode = '42501';
   end if;
-  if tg_table_name = 'prompt_rounds' and tg_op = 'UPDATE'
-     and (new.revealed_at is distinct from old.revealed_at or new.status = 'revealed') then
-    if current_setting('joyheart.v2_reveal_write', true) is distinct from 'on' then
-      raise exception 'Reveal state is controlled by the submit action' using errcode = '42501';
+  if tg_table_name = 'prompt_rounds' then
+    if tg_op = 'UPDATE' then
+      if new.revealed_at is distinct from old.revealed_at or new.status = 'revealed' then
+        if current_setting('joyheart.v2_reveal_write', true) is distinct from 'on' then
+          raise exception 'Reveal state is controlled by the submit action' using errcode = '42501';
+        end if;
+      end if;
     end if;
-  end if;
-  if tg_table_name = 'call_sessions' and tg_op = 'UPDATE' then
-    if not (
-      (old.status = 'ringing' and new.status in ('active', 'rejected', 'missed'))
-      or (old.status = 'active' and new.status = 'ended')
-      or (old.status = new.status)
-    ) then
-      raise exception 'Invalid call-session transition' using errcode = '22023';
+  elsif tg_table_name = 'call_sessions' then
+    if tg_op = 'UPDATE' then
+      if not (
+        (old.status = 'ringing' and new.status in ('active', 'rejected', 'missed'))
+        or (old.status = 'active' and new.status = 'ended')
+        or (old.status = new.status)
+      ) then
+        raise exception 'Invalid call-session transition' using errcode = '22023';
+      end if;
     end if;
   end if;
   return new;
