@@ -921,8 +921,9 @@ commit;
 -- 1. Validate this complete migration against the production schema/extensions and
 --    reconcile it with current main immediately before approval.
 -- 2. Voice-note upload/playback routes are server-mediated and are not yet exposed
---    in the member UI. Keep the feature unreleased until route-level integration
---    tests cover malformed streams, storage failures, cleanup, and authorization.
+--    in the member UI. Route tests cover malformed streams, storage failures, cleanup,
+--    and authorization. Keep the feature unreleased until member-UI integration and
+--    the final independent security review pass.
 -- 3. The media parser has a dedicated Cloudflare workerd compatibility CI check;
 --    retain that check when changing the parser or runtime.
 -- 4. Call-session creation and transitions remain revoked from member clients.
