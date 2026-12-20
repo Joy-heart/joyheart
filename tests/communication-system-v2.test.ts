@@ -89,6 +89,7 @@ test("communication lounge is integrated additively without replacing existing c
   const lounge = readFileSync(new URL("../components/messaging/CommunicationLounge.tsx", import.meta.url), "utf8");
   const client = readFileSync(new URL("../app/components/messaging/ConversationClient.tsx", import.meta.url), "utf8");
   const page = readFileSync(new URL("../app/messages/[conversationId]/page.tsx", import.meta.url), "utf8");
+  const voicePlayback = readFileSync(new URL("../app/api/conversation-media/voice-notes/[id]/route.ts", import.meta.url), "utf8");
   assert.match(lounge, /Quick Spark/);
   assert.match(lounge, /Deep Dive/);
   assert.match(lounge, /joyheart_begin_prompt_round/);
@@ -102,7 +103,7 @@ test("communication lounge is integrated additively without replacing existing c
   assert.match(lounge, /Waiting for the other person to submit/);
   assert.match(lounge, /Private voice notes/);
   assert.match(lounge, /uploadVoiceNote/);
-  assert.match(lounge, /joyheart_authorize_voice_note/);
+  assert.match(voicePlayback, /joyheart_authorize_voice_note/);
   assert.match(lounge, /conversation-media\/voice-notes/);
   assert.match(lounge, /deleteVoiceNote/);
   assert.match(lounge, /preload="none"/);
