@@ -12,11 +12,22 @@ type MemberNotification = {
   actor_id: string | null;
 };
 
+function decodeApplicationServerKey(value: string): Uint8Array {
+  const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
+  const padded = normalized + "=".repeat((4 - normalized.length % 4) % 4);
+  const binary = window.atob(padded);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+  return bytes;
+}
+
 export default function NotificationsPage() {
   const [items, setItems] = useState<MemberNotification[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [alertPermission, setAlertPermission] = useState("default");
+  const [pushStatus, setPushStatus] = useState("not-enabled");
+  const [pushBusy, setPushBusy] = useState(false);
 
   const load = useCallback(async () => {
     if (!supabase) { setError("Notifications are temporarily unavailable."); setLoading(false); return; }
@@ -52,9 +63,51 @@ export default function NotificationsPage() {
   }
 
   async function enableAlerts() {
-    if (!("Notification" in window)) { setAlertPermission("unsupported"); return; }
+    if (!( "Notification" in window)) { setAlertPermission("unsupported"); return; }
     const permission = await Notification.requestPermission();
     setAlertPermission(permission);
+    if (permission !== "granted") return;
+    if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
+      setPushStatus("unsupported");
+      return;
+    }
+    const vapidKey = process.env.NEXT_PUBLIC_JOYHEART_VAPID_PUBLIC_KEY;
+    if (!vapidKey) {
+      setPushStatus("waiting-config");
+      return;
+    }
+    if (!supabase) { setError("Push notifications are temporarily unavailable."); return; }
+    setPushBusy(true);
+    setError("");
+    try {
+      const { data: userData, error: userError } = await supabase.auth.getUser();
+      if (userError || !userData.user) throw new Error("Please sign in again before enabling device alerts.");
+      const registration = await navigator.serviceWorker.ready;
+      let subscription = await registration.pushManager.getSubscription();
+      if (!subscription) {
+        subscription = await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: decodeApplicationServerKey(vapidKey) as BufferSource,
+        });
+      }
+      const serialized = subscription.toJSON();
+      const endpoint = serialized.endpoint;
+      const p256dh = serialized.keys?.p256dh;
+      const auth = serialized.keys?.auth;
+      if (!endpoint || !p256dh || !auth) throw new Error("The browser did not provide a complete push subscription.");
+      const { error: saveError } = await supabase.from("member_push_subscriptions").upsert({
+        user_id: userData.user.id,
+        endpoint,
+        p256dh,
+        auth,
+      }, { onConflict: "endpoint" });
+      if (saveError) throw new Error("Device registration is not available yet. The database migration must be applied first.");
+      setPushStatus("registered");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not enable device alerts. Please try again.");
+    } finally {
+      setPushBusy(false);
+    }
   }
 
   async function markAllRead() {
@@ -70,8 +123,18 @@ export default function NotificationsPage() {
   return <main className="member-page notifications-page">
     <div className="notifications-heading">
       <div><p className="eyebrow">YOUR JOYHEART</p><h1>Notifications</h1><p>New messages and important activity will appear here.</p></div>
-      <div className="notifications-heading-actions">{alertPermission === "default" || alertPermission === "denied" ? <button type="button" className="member-action secondary" onClick={() => void enableAlerts()}>{alertPermission === "denied" ? "Allow alerts in browser settings" : "Turn on alerts"}</button> : alertPermission === "granted" ? <span className="notification-permission-status">Browser alerts are on</span> : null}<button type="button" className="member-action secondary" onClick={() => void markAllRead()} disabled={!items.some((item) => !item.read_at)}>Mark all read</button></div>
+      <div className="notifications-heading-actions">
+        {alertPermission === "default" || alertPermission === "denied"
+          ? <button type="button" className="member-action secondary" onClick={() => void enableAlerts()} disabled={pushBusy}>{alertPermission === "denied" ? "Allow alerts in browser settings" : "Turn on alerts"}</button>
+          : alertPermission === "granted"
+            ? <button type="button" className="member-action secondary" onClick={() => void enableAlerts()} disabled={pushBusy}>{pushBusy ? "Enabling…" : pushStatus === "registered" ? "Device registered" : "Enable device alerts"}</button>
+            : null}
+        <button type="button" className="member-action secondary" onClick={() => void markAllRead()} disabled={!items.some((item) => !item.read_at)}>Mark all read</button>
+      </div>
     </div>
+    {pushStatus === "waiting-config" ? <p className="member-alert" role="status">Browser permission is on. Background delivery is waiting for JoyHeart’s secure push configuration.</p> : null}
+    {pushStatus === "registered" ? <p className="notification-permission-status" role="status">This device is registered for push notifications. Delivery will begin once the secure sender is configured.</p> : null}
+    {pushStatus === "unsupported" ? <p className="member-alert" role="status">This browser does not support background push notifications.</p> : null}
     {error ? <p className="member-alert" role="status">{error}</p> : null}
     {loading ? <p>Loading notifications…</p> : items.length === 0 ? <div className="member-empty"><div className="empty-mark">♡</div><h2>You’re all caught up</h2><p>When someone sends you a message, you’ll see it here.</p></div> : <div className="notification-list">
       {items.map((item) => <button type="button" className={"notification-item" + (item.read_at ? "" : " is-unread")} key={item.id} onClick={() => void openNotification(item)}>
