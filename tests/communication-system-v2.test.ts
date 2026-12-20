@@ -57,3 +57,25 @@ test("voice-note routes keep storage server-side and validate upload envelope", 
   assert.match(playback, /joyheart_delete_voice_note/);
   assert.doesNotMatch(upload + playback, /createSignedUrl|NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY/);
 });
+
+
+test("communication lounge is integrated additively without replacing existing conversation features", () => {
+  const lounge = readFileSync(new URL("../components/messaging/CommunicationLounge.tsx", import.meta.url), "utf8");
+  const client = readFileSync(new URL("../components/messaging/ConversationClient.tsx", import.meta.url), "utf8");
+  assert.match(lounge, /Quick Spark/);
+  assert.match(lounge, /Deep Dive/);
+  assert.match(lounge, /joyheart_begin_prompt_round/);
+  assert.match(lounge, /joyheart_submit_prompt_response/);
+  assert.match(lounge, /joyheart_get_prompt_round_state/);
+  assert.match(lounge, /partner_response/);
+  assert.match(lounge, /Waiting for the other person to submit/);
+  assert.match(lounge, /Voice notes are being secured/);
+  assert.match(lounge, /Calls require mutual permission/);
+  assert.match(client, /import CommunicationLounge/);
+  assert.match(client, /<OpeningActs /);
+  assert.match(client, /<CommunicationLounge conversationId=\{conversationId\} closed=\{conversationClosed\}/);
+  assert.match(client, /joyheart_send_message/);
+  assert.match(client, /toggleReaction/);
+  assert.match(client, /noteTyping/);
+  assert.match(client, /images\.some/);
+});
