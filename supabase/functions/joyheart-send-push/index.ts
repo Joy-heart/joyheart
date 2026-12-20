@@ -10,6 +10,7 @@ const TRUSTED_PUSH_HOSTS = [
   "fcm.googleapis.com",
   "push.services.mozilla.com",
   "notify.windows.com",
+  "wns.windows.com",
   "push.apple.com",
 ];
 
@@ -80,7 +81,7 @@ Deno.serve(async (request: Request) => {
 
   const { data: notification, error: notificationError } = await admin
     .from("member_notifications")
-    .select("id,recipient_id,conversation_id,kind,read_at")
+    .select("id,recipient_id,actor_id,conversation_id,kind,read_at")
     .eq("id", notificationId)
     .maybeSingle();
   if (notificationError) return json(500, { error: "Could not load notification." });
@@ -102,7 +103,14 @@ Deno.serve(async (request: Request) => {
     .eq("id", conversation.match_id)
     .maybeSingle();
   if (matchError) return json(500, { error: "Could not verify match." });
-  if (!match || match.status !== "active" || ![match.member_low, match.member_high].includes(notification.recipient_id)) {
+  if (
+    !match ||
+    match.status !== "active" ||
+    ![match.member_low, match.member_high].includes(notification.recipient_id) ||
+    !notification.actor_id ||
+    ![match.member_low, match.member_high].includes(notification.actor_id) ||
+    notification.actor_id === notification.recipient_id
+  ) {
     return json(200, { sent: 0, expired: 0, skipped: "match-inactive" });
   }
 
