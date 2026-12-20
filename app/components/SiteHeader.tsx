@@ -24,6 +24,7 @@ export default function SiteHeader() {
   const [ready, setReady] = useState(false);
   const [logoutError, setLogoutError] = useState("");
   const [isInstalled, setIsInstalled] = useState(false);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
 
   useEffect(() => {
     const onInstallStatus = (event: Event) => {
@@ -51,6 +52,34 @@ export default function SiteHeader() {
     return () => window.removeEventListener(INSTALL_STATUS_EVENT, onInstallStatus);
   }, []);
 
+  useEffect(() => {
+    if (!signedIn || !supabase) { setUnreadNotifications(0); return; }
+    let active = true;
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+    const refresh = async (userId: string) => {
+      const { count, error } = await supabase.from("member_notifications")
+        .select("id", { count: "exact", head: true })
+        .eq("recipient_id", userId)
+        .is("read_at", null);
+      if (active && !error) setUnreadNotifications(count ?? 0);
+    };
+    void supabase.auth.getUser().then(({ data, error }) => {
+      if (!active || error || !data.user) return;
+      const userId = data.user.id;
+      void refresh(userId);
+      channel = supabase.channel("joyheart-header-notifications-" + userId)
+        .on("postgres_changes", {
+          event: "*", schema: "public", table: "member_notifications",
+          filter: "recipient_id=eq." + userId,
+        }, () => { void refresh(userId); })
+        .subscribe();
+    });
+    return () => {
+      active = false;
+      if (channel) void supabase.removeChannel(channel);
+    };
+  }, [signedIn]);
+
   async function logout() {
     if (!supabase) return;
     setLogoutError("");
@@ -68,7 +97,7 @@ export default function SiteHeader() {
     : null;
 
   const memberLinks = signedIn
-    ? <><a href="/discover">Discover</a><a href="/matches">Matches</a><a href="/messages">Messages</a><a href="/account">Account</a><button className="nav-logout" type="button" onClick={logout}>Log out</button></>
+    ? <><a className="notification-nav-link" href="/notifications" aria-label={unreadNotifications ? `Notifications, ${unreadNotifications} unread` : "Notifications"}>♡ Notifications{unreadNotifications > 0 ? <span className="notification-nav-count">{unreadNotifications > 99 ? "99+" : unreadNotifications}</span> : null}</a><a href="/discover">Discover</a><a href="/matches">Matches</a><a href="/messages">Messages</a><a href="/account">Account</a><button className="nav-logout" type="button" onClick={logout}>Log out</button></>
     : <><a href="/login">Log in</a><a className="button button-primary" href="/signup">Join JoyHeart</a></>;
 
   return (
