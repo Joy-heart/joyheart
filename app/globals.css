@@ -3210,3 +3210,57 @@ body:has(.member-route-shell) {
  .inbox-row-actions .member-action { min-height:36px; }
  .new-match-avatar { width:58px; height:58px; }
 }
+
+
+/* Member-first inbox: compact, readable conversation cards on narrow screens. */
+.inbox-redesign { gap: 14px; }
+.new-matches { display: grid; gap: 4px; }
+.new-matches .inbox-section-heading { margin-bottom: 2px; }
+.new-match-strip { gap: 12px; padding: 2px 2px 6px; }
+.new-match-person { flex-basis: 68px; gap: 5px; font-size: .72rem; }
+.new-match-avatar { width: 52px; height: 52px; }
+.inbox-messages { gap: 9px; }
+.inbox-messages .inbox-section-heading { margin-bottom: 0; }
+.inbox-search { min-height: 46px; padding-inline: 16px; }
+.inbox-organize { padding-bottom: 6px; }
+.inbox-organize summary { min-height: 36px; }
+.inbox-row { min-width: 0; }
+.inbox-row-actions { flex-direction: row; align-items: center; justify-content: flex-end; flex-wrap: wrap; }
+.inbox-row-actions .member-action { min-height: 36px; }
+.inbox-person-details small { display: block; margin-top: 3px; }
+@media (max-width: 640px) {
+  .inbox-page { width: calc(100% - 20px); margin: 10px auto 82px; }
+  .inbox-panel { padding: 14px 12px; }
+  .inbox-redesign { gap: 12px; }
+  .inbox-heading { align-items: center; }
+  .inbox-heading p:not(.inbox-eyebrow) { max-width: 230px; font-size: .92rem; line-height: 1.35; }
+  .inbox-count { padding: 7px 10px; font-size: .82rem; }
+  .new-match-avatar { width: 48px; height: 48px; }
+  .new-match-strip { gap: 10px; padding-bottom: 3px; }
+  .member-route-shell .inbox-page .inbox-row {
+    display: grid !important;
+    grid-template-columns: 20px 44px minmax(0, 1fr);
+    align-items: center;
+    gap: 8px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--joy-border);
+  }
+  .member-route-shell .inbox-page .inbox-row .conversation-select { grid-column: 1; grid-row: 1 / span 2; min-width: 20px; }
+  .member-route-shell .inbox-page .inbox-row .inbox-person-avatar { grid-column: 2; grid-row: 1; width: 42px; height: 42px; }
+  .member-route-shell .inbox-page .inbox-row .inbox-person-details { grid-column: 3; grid-row: 1; min-width: 0; }
+  .member-route-shell .inbox-page .inbox-row .inbox-row-actions {
+    grid-column: 3;
+    grid-row: 2;
+    display: flex;
+    flex-direction: row;
+    justify-content: flex-start;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 7px;
+    margin-top: 3px;
+  }
+  .inbox-row-actions .member-action { min-height: 34px; padding: 0 12px; font-size: .78rem; }
+  .inbox-unread-count { min-width: 18px; height: 18px; }
+  .inbox-status { margin-top: 2px; font-size: .72rem; }
+  .sent-likes-panel { margin-top: 10px; padding: 13px 15px; }
+}

@@ -87,10 +87,10 @@ export default function ConversationDesk({ items, prefsAvailable, userId }: { it
     <section className="inbox-messages" aria-labelledby="messages-heading">
       <div className="inbox-section-heading"><h2 id="messages-heading">Messages</h2><span>{rows.filter(conversationIsUnread).length ? rows.filter(conversationIsUnread).length + " unread" : "All caught up"}</span></div>
       <label className="conversation-search-label" htmlFor="desk-search">Search conversations</label>
-      <input className="inbox-search" id="desk-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search matches" />
+      <input className="inbox-search" id="desk-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search by name or location" />
       <details className="inbox-organize">
         <summary>Filter and organize</summary>
-        <div className="conversation-filters" role="toolbar" aria-label="Filter conversations">
+        <div className="conversation-filters" role="toolbar" aria-label="Filter and organize conversations">
           {BUILTIN_FILTERS.map((item) => <button type="button" key={item} className={filter === item ? "is-selected" : ""} aria-pressed={filter === item} onClick={() => setFilter(item)}>{FILTER_LABELS[item]}</button>)}
           {labels.map((label) => <button type="button" key={label} className={filter === label ? "is-selected" : ""} aria-pressed={filter === label} onClick={() => setFilter(label)}>{label}</button>)}
         </div>
