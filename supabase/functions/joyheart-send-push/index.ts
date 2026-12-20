@@ -55,11 +55,48 @@ Deno.serve(async (request: Request) => {
 
   const { data: notification, error: notificationError } = await admin
     .from("member_notifications")
-    .select("id,recipient_id,conversation_id,kind")
+    .select("id,recipient_id,conversation_id,kind,read_at")
     .eq("id", notificationId)
     .maybeSingle();
   if (notificationError) return json(500, { error: "Could not load notification." });
-  if (!notification || notification.kind !== "message") return json(404, { error: "Notification not found." });
+  if (!notification || notification.kind !== "message" || notification.read_at) return json(404, { error: "Notification not found." });
+
+  // Re-check current conversation eligibility at delivery time, not only when
+  // the notification row was first created.
+  const { data: conversation, error: conversationError } = await admin
+    .from("conversations")
+    .select("match_id")
+    .eq("id", notification.conversation_id)
+    .maybeSingle();
+  if (conversationError) return json(500, { error: "Could not verify conversation." });
+  if (!conversation?.match_id) return json(200, { sent: 0, expired: 0, skipped: "conversation-unavailable" });
+
+  const { data: match, error: matchError } = await admin
+    .from("profile_matches")
+    .select("member_low,member_high,status")
+    .eq("id", conversation.match_id)
+    .maybeSingle();
+  if (matchError) return json(500, { error: "Could not verify match." });
+  if (!match || match.status !== "active" || ![match.member_low, match.member_high].includes(notification.recipient_id)) {
+    return json(200, { sent: 0, expired: 0, skipped: "match-inactive" });
+  }
+
+  const { data: blocks, error: blockError } = await admin
+    .from("profile_blocks")
+    .select("id")
+    .or(`and(blocker_id.eq.${match.member_low},blocked_id.eq.${match.member_high}),and(blocker_id.eq.${match.member_high},blocked_id.eq.${match.member_low})`)
+    .limit(1);
+  if (blockError) return json(500, { error: "Could not verify safety state." });
+  if (blocks?.length) return json(200, { sent: 0, expired: 0, skipped: "blocked" });
+
+  const { data: preferences, error: preferenceError } = await admin
+    .from("conversation_member_prefs")
+    .select("notifications")
+    .eq("user_id", notification.recipient_id)
+    .eq("conversation_id", notification.conversation_id)
+    .maybeSingle();
+  if (preferenceError) return json(500, { error: "Could not verify notification preferences." });
+  if (preferences?.notifications === "muted") return json(200, { sent: 0, expired: 0, skipped: "muted" });
 
   const { data: subscriptions, error: subscriptionError } = await admin
     .from("member_push_subscriptions")
