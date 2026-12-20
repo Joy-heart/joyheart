@@ -145,6 +145,20 @@ reset role;
 insert into public.profile_blocks(blocker_id,blocked_id)
  values('00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000001');
 
+-- A blocked conversation cannot grant or change call consent. The active-pair
+-- lock must reject new permission changes after access has been severed.
+set local role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',true);
+do $
+begin
+ begin
+  perform public.joyheart_set_call_permission('00000000-0000-4000-8000-000000000020','audio');
+  raise exception 'blocked member changed call permission';
+ exception when insufficient_privilege then null;
+ end;
+end $;
+reset role;
+
 -- A pending upload must not become complete after either participant blocks.
 set local role service_role;
 do $$
