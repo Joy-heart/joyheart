@@ -103,7 +103,7 @@ insert into public.profile_blocks(blocker_id,blocked_id)
 
 -- A pending upload must not become complete after either participant blocks.
 set local role service_role;
-do $
+do $$
 begin
  begin
   perform public.joyheart_server_complete_voice_note_upload(
@@ -115,7 +115,7 @@ begin
  end;
 end $;
 reset role;
-do $
+do $$
 begin
  if not exists (
    select 1 from public.conversation_voice_notes
