@@ -158,7 +158,7 @@ begin
  ) then
    raise exception 'another actor was able to abandon a pending voice upload';
  end if;
-end $;
+end $$;
 set local role service_role;
 select public.joyheart_server_abandon_voice_note_upload(
  current_setting('test.pending_note_id')::uuid,
@@ -174,5 +174,5 @@ begin
  ) then
    raise exception 'pending upload was not safely abandoned after block';
  end if;
-end $;
+end $$;
 rollback;
