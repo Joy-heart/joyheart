@@ -75,6 +75,12 @@ test("communication lounge is integrated additively without replacing existing c
   assert.match(lounge, /Waiting for the other person to submit/);
   assert.match(lounge, /Private audio messages are being secured before release/);
   assert.match(lounge, /Calls require mutual permission/);
+  assert.match(lounge, /joyheart_set_call_permission/);
+  assert.match(lounge, /conversation_call_permissions/);
+  assert.match(lounge, /Withdraw/);
+  assert.match(lounge, /Allow audio/);
+  assert.match(lounge, /Allow video/);
+  assert.match(lounge, /Calls are still not enabled/);
   assert.match(page, /@\/app\/components\/messaging\/ConversationClient/);
   assert.match(client, /import CommunicationLounge from "@\/components\/messaging\/CommunicationLounge"/);
   assert.match(client, /<OpeningActs /);
