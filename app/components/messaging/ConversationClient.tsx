@@ -481,9 +481,9 @@ export default function ConversationClient({ conversationId, matchId, currentUse
         {draft.status === "error" && draft.file ? <button type="button" onClick={() => void uploadDraft(draft.key, draft.file as File)}>Retry</button> : null}
       </div>)}</div>}
       <textarea aria-label={editing ? "Edit message" : "Your message"} maxLength={4000} placeholder={editing ? "Write a thoughtful message…" : "Write a message, or add up to four images…"} value={body} onBlur={() => stopTyping()} onChange={(event) => { setBody(event.target.value); noteTyping(); }} />
-      {!editing ? <label className="member-action secondary chat-image-picker">Add images<input ref={fileRef} type="file" accept="image/*" multiple onChange={(event) => addImages(event.target.files)} /></label> : null}
-      {!editing && images.length > 0 ? <button className="member-action secondary" type="button" onClick={() => setGalleryOpen(true)}>Photos</button> : null}
-      <button className="member-action" type="submit" disabled={busy || (editing ? !body.trim() : !imageDraftsSendable(body, drafts))}>{busy ? "Saving…" : editing ? "Save edit" : "Send message"}</button>
+      {!editing ? <label className="member-action secondary chat-image-picker" aria-label="Add photos" title="Add photos">+<input ref={fileRef} type="file" accept="image/*" multiple onChange={(event) => addImages(event.target.files)} /></label> : null}
+      {!editing && images.length > 0 ? <button className="member-action secondary chat-gallery-button" type="button" aria-label="Open conversation photos" title="Open conversation photos" onClick={() => setGalleryOpen(true)}>▧</button> : null}
+      <button className="member-action chat-send-button" type="submit" aria-label={editing ? "Save edit" : "Send message"} title={editing ? "Save edit" : "Send message"} disabled={busy || (editing ? !body.trim() : !imageDraftsSendable(body, drafts))}>{busy ? "…" : editing ? "✓" : "➤"}</button>
     </form>}
     <p className="chat-privacy-note">Messages are private. Reports are confidential.</p>
     </div>
