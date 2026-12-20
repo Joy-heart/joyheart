@@ -217,7 +217,7 @@ end $$;
 -- Private voice objects must not be readable or writable through member roles.
 set local role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',true);
-do $
+do $$
 begin
  begin
   if exists (
@@ -234,10 +234,10 @@ begin
   raise exception 'authenticated member can write private voice objects';
  exception when insufficient_privilege then null;
  end;
-end $;
+end $$;
 reset role;
 set local role anon;
-do $
+do $$
 begin
  begin
   if exists (
@@ -248,6 +248,6 @@ begin
   end if;
  exception when insufficient_privilege then null;
  end;
-end $;
+end $$;
 reset role;
 rollback;
