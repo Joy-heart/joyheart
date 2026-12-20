@@ -118,11 +118,11 @@ begin
  exception when insufficient_privilege then null;
  end;
  perform public.joyheart_delete_voice_note(current_setting('test.server_note_id')::uuid);
-end $;
+end $$;
 reset role;
 -- Deleted rows are intentionally hidden by member RLS; inspect the tombstone
 -- as the database owner so the test verifies deletion without weakening RLS.
-do $
+do $$
 begin
  if not exists (
    select 1 from public.conversation_voice_notes
@@ -130,5 +130,5 @@ begin
  ) then
    raise exception 'sender could not revoke their own voice note after block';
  end if;
-end $;
+end $$;
 rollback;
