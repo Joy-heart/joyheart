@@ -69,7 +69,7 @@ test("communication lounge is integrated additively without replacing existing c
   assert.match(lounge, /joyheart_get_prompt_round_state/);
   assert.match(lounge, /partner_response/);
   assert.match(lounge, /Waiting for the other person to submit/);
-  assert.match(lounge, /Voice notes are being secured/);
+  assert.match(lounge, /Private audio messages are being secured before release/);
   assert.match(lounge, /Calls require mutual permission/);
   assert.match(client, /import CommunicationLounge/);
   assert.match(client, /<OpeningActs /);
