@@ -307,7 +307,7 @@ begin
   end if;
   return new;
 end;
-$;
+$$;
 alter function private.joyheart_v2_write_guard() owner to postgres;
 revoke all on function private.joyheart_v2_write_guard() from public, anon, authenticated;
 
