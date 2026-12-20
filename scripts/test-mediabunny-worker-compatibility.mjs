@@ -67,7 +67,7 @@ export default {
     bundle: true,
     format: "esm",
     platform: "browser",
-    conditions: ["browser"],
+    conditions: ["browser", "import"],
     target: "es2022",
     packages: "bundle",
     logLevel: "silent",
