@@ -745,6 +745,114 @@ create or replace function public.joyheart_delete_voice_note(uuid)
 returns void language sql security invoker set search_path = ''
 as $$ select private.joyheart_delete_voice_note($1); $$;
 
+-- Trusted Worker lifecycle: these RPCs accept an explicit actor only because
+-- execution is restricted to service_role and the service key exists only in the
+-- server Worker. The route must obtain actor_id from verified Supabase auth, never
+-- from request fields. Authorization is re-evaluated against the block-aware pair
+-- helper while holding the same pair advisory lock used by member write paths.
+create or replace function private.joyheart_server_voice_pair(
+  p_conversation_id uuid, p_actor_id uuid
+) returns table(match_id uuid, member_low uuid, member_high uuid)
+language plpgsql volatile security definer set search_path = ''
+as $
+declare v_pair record;
+begin
+  if p_actor_id is null then
+    raise exception 'Conversation is unavailable' using errcode = '42501';
+  end if;
+  select * into v_pair
+  from private.joyheart_active_conversation_pair(p_conversation_id, p_actor_id);
+  if not found or v_pair.match_id is null then
+    raise exception 'Conversation is unavailable' using errcode = '42501';
+  end if;
+  perform pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended(v_pair.member_low::text || ':' || v_pair.member_high::text, 481516)
+  );
+  return query
+    select pair.match_id, pair.member_low, pair.member_high
+    from private.joyheart_active_conversation_pair(p_conversation_id, p_actor_id) pair;
+  if not found then
+    raise exception 'Conversation is unavailable' using errcode = '42501';
+  end if;
+end;
+$;
+alter function private.joyheart_server_voice_pair(uuid,uuid) owner to postgres;
+
+create or replace function private.joyheart_server_prepare_voice_note_upload(
+  p_conversation_id uuid, p_actor_id uuid, p_mime_type text,
+  p_byte_size bigint, p_duration_ms integer
+) returns table(id uuid, object_path text)
+language plpgsql volatile security definer set search_path = ''
+as $
+declare v_pair record; v_id uuid := gen_random_uuid(); v_path text;
+begin
+  select * into v_pair from private.joyheart_server_voice_pair(p_conversation_id,p_actor_id);
+  if p_mime_type not in ('audio/webm','audio/mp4','audio/ogg')
+     or p_byte_size not between 1 and 10485760
+     or p_duration_ms not between 1 and 120000 then
+    raise exception 'Invalid voice note' using errcode = '22023';
+  end if;
+  v_path := p_conversation_id::text || '/' || v_id::text;
+  perform set_config('joyheart.v2_rpc_write','on',true);
+  insert into public.conversation_voice_notes(
+    id,conversation_id,sender_id,object_path,mime_type,byte_size,duration_ms
+  ) values (v_id,p_conversation_id,p_actor_id,v_path,p_mime_type,p_byte_size,p_duration_ms);
+  return query select v_id,v_path;
+end;
+$;
+alter function private.joyheart_server_prepare_voice_note_upload(uuid,uuid,text,bigint,integer) owner to postgres;
+
+create or replace function private.joyheart_server_complete_voice_note_upload(
+  p_voice_note_id uuid, p_actor_id uuid
+) returns void
+language plpgsql volatile security definer set search_path = ''
+as $
+declare v_note public.conversation_voice_notes%rowtype;
+begin
+  select * into v_note from public.conversation_voice_notes
+    where id=p_voice_note_id and sender_id=p_actor_id and deleted_at is null and upload_complete=false;
+  if not found then raise exception 'Voice note unavailable' using errcode = '42501'; end if;
+  perform private.joyheart_server_voice_pair(v_note.conversation_id,p_actor_id);
+  perform 1 from public.conversation_voice_notes where id=p_voice_note_id for update;
+  if not exists (select 1 from storage.objects
+    where bucket_id='joyheart-private-voice-notes' and name=v_note.object_path) then
+    raise exception 'Voice note object is not stored' using errcode = '23514';
+  end if;
+  perform set_config('joyheart.v2_rpc_write','on',true);
+  update public.conversation_voice_notes set upload_complete=true
+    where id=p_voice_note_id and sender_id=p_actor_id and deleted_at is null and upload_complete=false;
+  if not found then raise exception 'Voice note unavailable' using errcode = '42501'; end if;
+end;
+$;
+alter function private.joyheart_server_complete_voice_note_upload(uuid,uuid) owner to postgres;
+
+create or replace function private.joyheart_server_abandon_voice_note_upload(
+  p_voice_note_id uuid, p_actor_id uuid
+) returns void
+language plpgsql volatile security definer set search_path = ''
+as $
+declare v_note public.conversation_voice_notes%rowtype;
+begin
+  select * into v_note from public.conversation_voice_notes
+    where id=p_voice_note_id and sender_id=p_actor_id and upload_complete=false;
+  if not found then return; end if;
+  perform private.joyheart_server_voice_pair(v_note.conversation_id,p_actor_id);
+  perform set_config('joyheart.v2_rpc_write','on',true);
+  update public.conversation_voice_notes set deleted_at=coalesce(deleted_at,now())
+    where id=p_voice_note_id and sender_id=p_actor_id and upload_complete=false and deleted_at is null;
+end;
+$;
+alter function private.joyheart_server_abandon_voice_note_upload(uuid,uuid) owner to postgres;
+
+revoke all on function private.joyheart_server_voice_pair(uuid,uuid),
+  private.joyheart_server_prepare_voice_note_upload(uuid,uuid,text,bigint,integer),
+  private.joyheart_server_complete_voice_note_upload(uuid,uuid),
+  private.joyheart_server_abandon_voice_note_upload(uuid,uuid)
+  from public,anon,authenticated;
+grant execute on function private.joyheart_server_prepare_voice_note_upload(uuid,uuid,text,bigint,integer),
+  private.joyheart_server_complete_voice_note_upload(uuid,uuid),
+  private.joyheart_server_abandon_voice_note_upload(uuid,uuid) to service_role;
+
 -- Upload preparation/completion remains unavailable until trusted duration
 -- validation is implemented. Playback authorization and deletion remain callable
 -- by the verified member routes; those functions independently check auth.uid(),
