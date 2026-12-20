@@ -67,9 +67,11 @@ self.addEventListener("push", (event) => {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const target = event.notification.data && typeof event.notification.data.url === "string"
-    && event.notification.data.url.startsWith("/")
+  const candidate = event.notification.data && typeof event.notification.data.url === "string"
     ? event.notification.data.url
+    : "";
+  const target = candidate === "/notifications" || candidate.startsWith("/messages/")
+    ? candidate
     : "/notifications";
   event.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
     for (const client of clients) {
