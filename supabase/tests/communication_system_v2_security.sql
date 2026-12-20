@@ -101,6 +101,31 @@ reset role;
 insert into public.profile_blocks(blocker_id,blocked_id)
  values('00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000001');
 
+-- A pending upload must not become complete after either participant blocks.
+set local role service_role;
+do $
+begin
+ begin
+  perform public.joyheart_server_complete_voice_note_upload(
+   current_setting('test.pending_note_id')::uuid,
+   '00000000-0000-4000-8000-000000000001'
+  );
+  raise exception 'blocked conversation completed a pending voice upload';
+ exception when insufficient_privilege then null;
+ end;
+end $;
+reset role;
+do $
+begin
+ if not exists (
+   select 1 from public.conversation_voice_notes
+   where id=current_setting('test.pending_note_id')::uuid
+     and upload_complete=false and deleted_at is null
+ ) then
+   raise exception 'blocked upload was unexpectedly completed or deleted';
+ end if;
+end $;
+
 set local role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000002',true);
 do $$
