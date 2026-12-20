@@ -876,10 +876,12 @@ grant execute on function public.joyheart_server_prepare_voice_note_upload(uuid,
 
 
 
--- Upload preparation/completion remains unavailable until trusted duration
--- validation is implemented. Playback authorization and deletion remain callable
--- by the verified member routes; those functions independently check auth.uid(),
--- active membership, and the existing block-aware conversation helpers.
+-- Voice-note upload is implemented as a server-mediated route. The route
+-- validates the encoded media with Mediabunny (including duration, audio-track
+-- count, and absence of video) before calling service_role-only lifecycle RPCs.
+-- Browser clients cannot call those lifecycle RPCs or access storage objects.
+-- Playback authorization and sender deletion remain member RPCs that independently
+-- check auth.uid(), active membership (for playback), and ownership (for deletion).
 revoke all on function private.joyheart_prepare_voice_note_upload(uuid,text,bigint,integer),
   private.joyheart_complete_voice_note_upload(uuid), private.joyheart_abandon_voice_note_upload(uuid)
   from public, anon, authenticated, service_role;
@@ -903,14 +905,13 @@ grant execute on function public.joyheart_authorize_voice_note(uuid),
 commit;
 
 -- REVIEW ITEMS BEFORE APPROVAL/APPLICATION:
--- 1. Validate this complete migration with a PostgreSQL parser and a disposable
---    database matching the production schema/extensions; static checks are insufficient.
--- 2. Voice-note HTTP upload currently fails closed. Voice-note RPCs are service_role
---    only until a trusted server-side parser validates actual encoded duration.
--- 3. Confirm Cloudflare Worker compatibility before selecting an audio parser.
--- 4. Call-session creation and transitions remain revoked from member clients. Keep
---    calls disabled until a server route enforces the Realtime/TURN environment gate.
--- 5. Run integration tests for anon denial, cross-user access, block races, two-step
---    reveal, mutual permissions, call transitions, and private storage authorization.
--- 6. Reconcile with the current main schema immediately before approval. This draft
---    has not been applied to any database.
+-- 1. Validate this complete migration against the production schema/extensions and
+--    reconcile it with current main immediately before approval.
+-- 2. Voice-note upload/playback routes are server-mediated and are not yet exposed
+--    in the member UI. Keep the feature unreleased until route-level integration
+--    tests cover malformed streams, storage failures, cleanup, and authorization.
+-- 3. The media parser has a dedicated Cloudflare workerd compatibility CI check;
+--    retain that check when changing the parser or runtime.
+-- 4. Call-session creation and transitions remain revoked from member clients.
+--    Keep calls disabled until a server route enforces the Realtime/TURN gate.
+-- 5. The migration remains a review draft and has not been applied to any database.
