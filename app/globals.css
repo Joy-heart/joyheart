@@ -1649,9 +1649,12 @@ html[data-theme="dark"] .staff-console-drawer a[aria-current="page"] { backgroun
 .chat-messages { display:flex; flex-direction:column; gap:12px; min-height:260px; max-height:min(62vh, 720px); overflow:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; padding:6px 2px; }
 .chat-bubble { max-width:min(78%,620px); padding:13px 16px; border-radius:18px 18px 18px 5px; background:#f5edf0; color:var(--joy-charcoal); line-height:1.55; overflow-wrap:anywhere; }
 .chat-bubble.mine { align-self:flex-end; border-radius:18px 18px 5px 18px; background:var(--joy-burgundy); color:white; }
-.chat-compose { display:flex; gap:10px; align-items:flex-end; }
-.chat-compose textarea { flex:1; min-height:54px; resize:vertical; border:1px solid var(--joy-border); border-radius:15px; padding:14px; font:inherit; }
-.chat-image-picker { position:relative; overflow:hidden; cursor:pointer; }
+.chat-compose { display:grid; grid-template-columns:minmax(0,1fr) 44px 48px; grid-template-areas:"context context context" "drafts drafts drafts" "input photo send"; gap:8px; align-items:end; }
+.chat-compose textarea { grid-area:input; width:100%; min-width:0; min-height:54px; resize:vertical; border:1px solid var(--joy-border); border-radius:15px; padding:14px; font:inherit; }
+.chat-compose-context { grid-area:context; width:100%; min-width:0; }
+.chat-compose .chat-drafts { grid-area:drafts; }
+.chat-image-picker { grid-area:photo; position:relative; overflow:hidden; cursor:pointer; width:44px; min-width:44px; height:44px; min-height:44px; padding:0; font-size:1.6rem; line-height:1; }
+.chat-compose .chat-send-button { grid-area:send; width:48px; min-width:48px; height:48px; min-height:48px; padding:0; font-size:1.45rem; }
 .chat-image-picker input { position:absolute; inline-size:1px; block-size:1px; opacity:0; }
 .chat-drafts,.chat-image-grid,.staff-report-images { display:flex; flex-wrap:wrap; gap:8px; width:100%; }
 .chat-draft { display:flex; flex-direction:column; gap:6px; width:92px; }
@@ -1659,7 +1662,7 @@ html[data-theme="dark"] .staff-console-drawer a[aria-current="page"] { backgroun
 .chat-image-grid button,.chat-draft button,.chat-viewer button { min-height:44px; }
 .chat-viewer { position:fixed; inset:0; z-index:40; display:flex; flex-direction:column; gap:12px; align-items:center; justify-content:center; padding:16px; background:rgba(24,12,16,.92); }
 .chat-viewer img { max-width:min(100%,960px); max-height:min(72vh,960px); object-fit:contain; border-radius:12px; }
-@media(max-width:640px) { .member-area{width:calc(100% - 28px);margin:24px auto 56px}.member-heading{align-items:flex-start;flex-direction:column}.member-list-item{align-items:flex-start;flex-direction:column;width:100%}.chat-messages{max-height:68vh}.chat-bubble{max-width:90%}.chat-compose{flex-direction:column}.chat-compose button,.chat-image-picker{width:100%} .chat-viewer{padding:12px} }
+@media(max-width:640px) { .member-area{width:calc(100% - 28px);margin:24px auto 56px}.member-heading{align-items:flex-start;flex-direction:column}.member-list-item{align-items:flex-start;flex-direction:column;width:100%}.chat-messages{max-height:68vh}.chat-bubble{max-width:90%}.chat-compose{grid-template-columns:minmax(0,1fr) 44px 48px;gap:7px}.chat-compose textarea{min-height:50px;padding:11px}.chat-compose-context{align-items:flex-start;flex-wrap:wrap}.chat-viewer{padding:12px} }
 
 
 .chat-message-actions{display:flex;flex-wrap:wrap;gap:7px;margin-top:9px}.chat-message-actions button,.chat-compose-context button{border:0;border-radius:999px;padding:5px 9px;background:rgba(255,255,255,.18);color:inherit;font:inherit;font-size:.72rem;font-weight:700;cursor:pointer}.chat-bubble:not(.mine) .chat-message-actions button{background:#fff;color:var(--joy-burgundy)}.chat-reply-preview{margin-bottom:8px;padding:7px 10px;border-left:3px solid var(--joy-gold);border-radius:6px;background:rgba(255,255,255,.18);font-size:.82rem;opacity:.9}.chat-compose-context{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;border-radius:10px;background:#f7e8eb;color:var(--joy-burgundy);font-size:.82rem}
