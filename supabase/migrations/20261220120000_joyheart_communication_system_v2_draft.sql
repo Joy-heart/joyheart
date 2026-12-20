@@ -693,7 +693,7 @@ $$;
 create or replace function private.joyheart_authorize_voice_note_delete(p_voice_note_id uuid)
 returns table(object_path text)
 language plpgsql security definer set search_path = ''
-as $
+as $$
 declare v_note public.conversation_voice_notes%rowtype;
 begin
   -- A sender may revoke their own recording even after a block or match close.
@@ -705,11 +705,11 @@ begin
   end if;
   return query select v_note.object_path;
 end;
-$;
+$$;
 
 create or replace function private.joyheart_delete_voice_note(p_voice_note_id uuid)
 returns void language plpgsql security definer set search_path = ''
-as $
+as $$
 declare v_note public.conversation_voice_notes%rowtype;
 begin
   -- Re-check ownership while holding the row lock. No active-pair check is
@@ -722,7 +722,7 @@ begin
   perform set_config('joyheart.v2_rpc_write', 'on', true);
   update public.conversation_voice_notes set deleted_at = now() where id = p_voice_note_id;
 end;
-$;
+$$;
 
 create or replace function public.joyheart_prepare_voice_note_upload(uuid, text, bigint, integer)
 returns table(id uuid, object_path text) language sql security invoker set search_path = ''
