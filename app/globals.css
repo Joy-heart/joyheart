@@ -3146,3 +3146,13 @@ body:has(.member-route-shell) {
     grid-column: 1 / -1;
   }
 }
+
+
+/* Reserve a clear top corner for the message action menu so it never covers text or photos. */
+.chat-layout .chat-bubble {
+  padding-top: 36px;
+}
+.chat-layout .chat-message-tools {
+  top: 5px;
+  right: 6px;
+}
