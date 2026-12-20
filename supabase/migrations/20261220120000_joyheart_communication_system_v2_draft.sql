@@ -693,38 +693,36 @@ $$;
 create or replace function private.joyheart_authorize_voice_note_delete(p_voice_note_id uuid)
 returns table(object_path text)
 language plpgsql security definer set search_path = ''
-as $$
+as $
 declare v_note public.conversation_voice_notes%rowtype;
 begin
-  select * into v_note from public.conversation_voice_notes where id = p_voice_note_id;
-  if v_note.id is null or v_note.sender_id <> (select auth.uid()) or v_note.deleted_at is not null then
+  -- A sender may revoke their own recording even after a block or match close.
+  select * into v_note from public.conversation_voice_notes
+    where id = p_voice_note_id and sender_id = (select auth.uid())
+      and deleted_at is null;
+  if not found then
     raise exception 'Voice note unavailable' using errcode = '42501';
   end if;
-  perform private.joyheart_lock_v2_conversation(v_note.conversation_id);
   return query select v_note.object_path;
 end;
-$$;
+$;
 
 create or replace function private.joyheart_delete_voice_note(p_voice_note_id uuid)
 returns void language plpgsql security definer set search_path = ''
-as $$
-declare v_note public.conversation_voice_notes%rowtype; v_conversation_id uuid;
+as $
+declare v_note public.conversation_voice_notes%rowtype;
 begin
-  select conversation_id into v_conversation_id
-    from public.conversation_voice_notes where id = p_voice_note_id;
-  if v_conversation_id is null then
-    raise exception 'Voice note unavailable' using errcode = '42501';
-  end if;
-  perform private.joyheart_lock_v2_conversation(v_conversation_id);
+  -- Re-check ownership while holding the row lock. No active-pair check is
+  -- needed to revoke the sender's own content after access has been severed.
   select * into v_note from public.conversation_voice_notes
-    where id = p_voice_note_id and conversation_id = v_conversation_id for update;
+    where id = p_voice_note_id for update;
   if v_note.id is null or v_note.sender_id <> (select auth.uid()) or v_note.deleted_at is not null then
     raise exception 'Voice note unavailable' using errcode = '42501';
   end if;
   perform set_config('joyheart.v2_rpc_write', 'on', true);
   update public.conversation_voice_notes set deleted_at = now() where id = p_voice_note_id;
 end;
-$$;
+$;
 
 create or replace function public.joyheart_prepare_voice_note_upload(uuid, text, bigint, integer)
 returns table(id uuid, object_path text) language sql security invoker set search_path = ''
@@ -833,13 +831,17 @@ language plpgsql volatile security definer set search_path = ''
 as $voice$
 declare v_note public.conversation_voice_notes%rowtype;
 begin
+  -- Cleanup must still work after a block or match closure. This function is
+  -- service-role-only and can affect only the explicitly identified actor's
+  -- own incomplete upload. Lock the row, not the now-inactive conversation.
   select * into v_note from public.conversation_voice_notes
-    where id=p_voice_note_id and sender_id=p_actor_id and upload_complete=false;
+    where id=p_voice_note_id and sender_id=p_actor_id and upload_complete=false
+    for update;
   if not found then return; end if;
-  perform private.joyheart_server_voice_pair(v_note.conversation_id,p_actor_id);
   perform set_config('joyheart.v2_rpc_write','on',true);
   update public.conversation_voice_notes set deleted_at=coalesce(deleted_at,now())
-    where id=p_voice_note_id and sender_id=p_actor_id and upload_complete=false and deleted_at is null;
+    where id=p_voice_note_id and sender_id=p_actor_id
+      and upload_complete=false and deleted_at is null;
 end;
 $voice$;
 alter function private.joyheart_server_abandon_voice_note_upload(uuid,uuid) owner to postgres;
