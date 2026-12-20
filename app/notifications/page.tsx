@@ -16,6 +16,7 @@ export default function NotificationsPage() {
   const [items, setItems] = useState<MemberNotification[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [alertPermission, setAlertPermission] = useState("default");
 
   const load = useCallback(async () => {
     if (!supabase) { setError("Notifications are temporarily unavailable."); setLoading(false); return; }
@@ -30,6 +31,7 @@ export default function NotificationsPage() {
   }, []);
 
   useEffect(() => {
+    if ("Notification" in window) setAlertPermission(Notification.permission);
     void load();
     if (!supabase) return;
     const channel = supabase.channel("joyheart-member-notifications")
@@ -49,6 +51,12 @@ export default function NotificationsPage() {
     window.location.assign("/messages/" + encodeURIComponent(item.conversation_id));
   }
 
+  async function enableAlerts() {
+    if (!("Notification" in window)) { setAlertPermission("unsupported"); return; }
+    const permission = await Notification.requestPermission();
+    setAlertPermission(permission);
+  }
+
   async function markAllRead() {
     if (!supabase) return;
     const ids = items.filter((item) => !item.read_at).map((item) => item.id);
@@ -62,7 +70,7 @@ export default function NotificationsPage() {
   return <main className="member-page notifications-page">
     <div className="notifications-heading">
       <div><p className="eyebrow">YOUR JOYHEART</p><h1>Notifications</h1><p>New messages and important activity will appear here.</p></div>
-      <button type="button" className="member-action secondary" onClick={() => void markAllRead()} disabled={!items.some((item) => !item.read_at)}>Mark all read</button>
+      <div className="notifications-heading-actions">{alertPermission === "default" || alertPermission === "denied" ? <button type="button" className="member-action secondary" onClick={() => void enableAlerts()}>{alertPermission === "denied" ? "Allow alerts in browser settings" : "Turn on alerts"}</button> : alertPermission === "granted" ? <span className="notification-permission-status">Browser alerts are on</span> : null}<button type="button" className="member-action secondary" onClick={() => void markAllRead()} disabled={!items.some((item) => !item.read_at)}>Mark all read</button></div>
     </div>
     {error ? <p className="member-alert" role="status">{error}</p> : null}
     {loading ? <p>Loading notifications…</p> : items.length === 0 ? <div className="member-empty"><div className="empty-mark">♡</div><h2>You’re all caught up</h2><p>When someone sends you a message, you’ll see it here.</p></div> : <div className="notification-list">
