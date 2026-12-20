@@ -2925,7 +2925,7 @@ body:has(.member-route-shell) {
 .chat-layout .chat-message-tools{position:absolute;top:4px;right:5px;z-index:4}
 .chat-layout .chat-message-more{display:grid;place-items:center;width:27px;height:27px;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.86);color:#641d3b;font-size:1.15rem;line-height:1;opacity:.0;cursor:pointer}
 .chat-layout .chat-bubble:hover .chat-message-more,.chat-layout .chat-message-more:focus-visible,.chat-layout .chat-message-more[aria-expanded=true]{opacity:1}
-.chat-layout .chat-message-actions{position:absolute;top:30px;right:0;display:grid;grid-template-columns:1fr;min-width:142px;gap:2px;margin:0;padding:5px;border:1px solid rgba(100,29,59,.12);border-radius:12px;background:#fff;box-shadow:0 8px 26px rgba(50,20,35,.16)}
+.chat-layout .chat-message-actions{position:absolute;top:auto;bottom:calc(100% + 6px);right:0;display:grid;grid-template-columns:1fr;min-width:142px;gap:2px;margin:0;padding:5px;border:1px solid rgba(100,29,59,.12);border-radius:12px;background:#fff;box-shadow:0 8px 26px rgba(50,20,35,.16);z-index:20}
 .chat-layout .chat-message-actions button{width:100%;min-height:36px;padding:7px 10px;border:0;border-radius:8px;background:transparent;color:#641d3b;text-align:left;font-size:.8rem}
 .chat-layout .chat-message-actions button:hover,.chat-layout .chat-message-actions button:focus-visible{background:#f8edf1}
 .chat-layout .chat-compose{display:grid!important;grid-template-columns:minmax(0,1fr) auto auto auto;align-items:end;gap:8px;flex-wrap:nowrap!important}
