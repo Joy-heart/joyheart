@@ -112,7 +112,7 @@ do $$
 begin
  if (select permission from public.conversation_call_permissions where conversation_id='00000000-0000-4000-8000-000000000020' and user_id='00000000-0000-4000-8000-000000000001') <> 'video' or (select permission from public.conversation_call_permissions where conversation_id='00000000-0000-4000-8000-000000000020' and user_id='00000000-0000-4000-8000-000000000002') <> 'audio' then raise exception 'call permission upgrade/downgrade was not persisted'; end if;
 end $$;
-select public.joyheart_set_call_permission('00000000-0000-4000-8000-000000000002','none');
+select public.joyheart_set_call_permission('00000000-0000-4000-8000-000000000020','none');
 do $$
 begin
  if (select permission from public.conversation_call_permissions where conversation_id='00000000-0000-4000-8000-000000000002') <> 'none' then raise exception 'call consent withdrawal was not immediate'; end if;
