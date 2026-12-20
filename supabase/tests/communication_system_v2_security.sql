@@ -17,6 +17,52 @@ begin
  if has_function_privilege('authenticated','public.joyheart_prepare_voice_note_upload(uuid,text,bigint,integer)','EXECUTE') or has_function_privilege('service_role','public.joyheart_prepare_voice_note_upload(uuid,text,bigint,integer)','EXECUTE') then raise exception 'voice upload preparation must remain disabled'; end if;
 end
 $$;
+-- Server lifecycle RPCs are service-role only; user identity is explicit and
+-- is checked against the active, block-aware conversation pair.
+do $
+begin
+ if has_function_privilege('anon','public.joyheart_server_prepare_voice_note_upload(uuid,uuid,text,bigint,integer)','EXECUTE')
+    or has_function_privilege('authenticated','public.joyheart_server_prepare_voice_note_upload(uuid,uuid,text,bigint,integer)','EXECUTE')
+    or not has_function_privilege('service_role','public.joyheart_server_prepare_voice_note_upload(uuid,uuid,text,bigint,integer)','EXECUTE') then
+   raise exception 'server prepare RPC grants are incorrect';
+ end if;
+ if has_function_privilege('authenticated','public.joyheart_server_complete_voice_note_upload(uuid,uuid)','EXECUTE')
+    or has_function_privilege('authenticated','public.joyheart_server_abandon_voice_note_upload(uuid,uuid)','EXECUTE') then
+   raise exception 'authenticated must not execute server lifecycle RPCs';
+ end if;
+end $;
+set local role service_role;
+select set_config('request.jwt.claim.sub','',true);
+select id as server_note_id, object_path as server_note_path
+ from public.joyheart_server_prepare_voice_note_upload(
+  '00000000-0000-4000-8000-000000000020',
+  '00000000-0000-4000-8000-000000000001','audio/webm',128,2000
+ ) \gset
+reset role;
+insert into storage.objects(bucket_id,name)
+ values('joyheart-private-voice-notes', :'server_note_path');
+set local role service_role;
+select public.joyheart_server_complete_voice_note_upload(:'server_note_id'::uuid,'00000000-0000-4000-8000-000000000001');
+reset role;
+do $
+begin
+ if not (select upload_complete from public.conversation_voice_notes where id=:'server_note_id'::uuid) then
+   raise exception 'service lifecycle did not complete the uploaded note';
+ end if;
+end $;
+set local role service_role;
+do $
+begin
+ begin
+  perform * from public.joyheart_server_prepare_voice_note_upload(
+   '00000000-0000-4000-8000-000000000020',
+   '00000000-0000-4000-8000-000000000099','audio/webm',128,2000);
+  raise exception 'non-member actor was accepted';
+ exception when insufficient_privilege then null;
+ end;
+end $;
+reset role;
+
 set local role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',true);
 select public.joyheart_begin_prompt_round('00000000-0000-4000-8000-000000000020','quick_spark',null) as round_id \gset
