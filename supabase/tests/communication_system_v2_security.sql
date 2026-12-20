@@ -214,4 +214,34 @@ begin
    raise exception 'pending upload was not safely abandoned after block';
  end if;
 end $$;
+-- Private voice objects must not be readable or writable through member roles.
+set local role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',true);
+do $$
+begin
+ if exists (
+   select 1 from storage.objects
+   where bucket_id='joyheart-private-voice-notes'
+ ) then
+   raise exception 'authenticated member can read private voice objects';
+ end if;
+ begin
+  insert into storage.objects(bucket_id,name)
+   values('joyheart-private-voice-notes','client-forbidden/test-object');
+  raise exception 'authenticated member can write private voice objects';
+ exception when insufficient_privilege then null;
+ end;
+end $$;
+reset role;
+set local role anon;
+do $$
+begin
+ if exists (
+   select 1 from storage.objects
+   where bucket_id='joyheart-private-voice-notes'
+ ) then
+   raise exception 'anonymous role can read private voice objects';
+ end if;
+end $$;
+reset role;
 rollback;
