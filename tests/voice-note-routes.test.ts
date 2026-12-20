@@ -103,3 +103,64 @@ test("delete does not touch storage when ownership authorization fails", async (
   assert.equal(response.status, 404);
   assert.equal(voiceAdminState.calls, 0);
 });
+
+const conversationId = "33333333-3333-4333-8333-333333333333";
+function uploadRequest() {
+  const form = new FormData();
+  form.set("conversationId", conversationId);
+  form.set("audio", new Blob([new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 1, 2, 3])], { type: "audio/webm" }), "voice.webm");
+  const request = new Request("https://joyheart.app/api/conversation-media/voice-notes", {
+    method: "POST",
+    headers: { origin: "https://joyheart.app", "sec-fetch-site": "same-origin" },
+    body: form,
+  });
+  Object.defineProperty(request, "nextUrl", { value: new URL("https://joyheart.app/api/conversation-media/voice-notes") });
+  return request;
+}
+function preparedNote() {
+  return { data: { id, object_path: conversationId + "/" + id }, error: null };
+}
+
+test("storage upload failure abandons the pending database row", async () => {
+  voiceAuth.user = user;
+  voiceAdminState.rpcResults.joyheart_server_prepare_voice_note_upload = preparedNote();
+  voiceAdminState.uploadError = new Error("storage unavailable");
+  const response = await POST(uploadRequest() as never);
+  assert.equal(response.status, 503);
+  assert.deepEqual(voiceAdminState.rpcCalls.map(call => call.name), [
+    "joyheart_server_prepare_voice_note_upload",
+    "joyheart_server_abandon_voice_note_upload",
+  ]);
+  assert.equal(voiceAdminState.uploadCalls.length, 1);
+  assert.deepEqual(voiceAdminState.removed, []);
+});
+
+test("database completion failure removes the stored object and abandons the pending row", async () => {
+  voiceAuth.user = user;
+  voiceAdminState.rpcResults.joyheart_server_prepare_voice_note_upload = preparedNote();
+  voiceAdminState.rpcResults.joyheart_server_complete_voice_note_upload = { data: null, error: new Error("database unavailable") };
+  const response = await POST(uploadRequest() as never);
+  assert.equal(response.status, 503);
+  assert.deepEqual(voiceAdminState.removed, [conversationId + "/" + id]);
+  assert.deepEqual(voiceAdminState.rpcCalls.map(call => call.name), [
+    "joyheart_server_prepare_voice_note_upload",
+    "joyheart_server_complete_voice_note_upload",
+    "joyheart_server_abandon_voice_note_upload",
+  ]);
+});
+
+test("successful upload completes the server lifecycle without exposing the object path", async () => {
+  voiceAuth.user = user;
+  voiceAdminState.rpcResults.joyheart_server_prepare_voice_note_upload = preparedNote();
+  voiceAdminState.rpcResults.joyheart_server_complete_voice_note_upload = { data: null, error: null };
+  const response = await POST(uploadRequest() as never);
+  assert.equal(response.status, 201);
+  const payload = await response.json();
+  assert.deepEqual(payload, { ok: true, id, durationMs: 2000 });
+  assert.equal(JSON.stringify(payload).includes(conversationId), false);
+  assert.equal(voiceAdminState.uploadCalls[0].options.upsert, false);
+  assert.deepEqual(voiceAdminState.rpcCalls.map(call => call.name), [
+    "joyheart_server_prepare_voice_note_upload",
+    "joyheart_server_complete_voice_note_upload",
+  ]);
+});
