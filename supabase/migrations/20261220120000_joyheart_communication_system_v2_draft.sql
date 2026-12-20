@@ -299,9 +299,15 @@ begin
       end if;
     end if;
   end if;
+  -- BEFORE DELETE triggers must return OLD to permit the row deletion.
+  -- Returning NEW (NULL for DELETE) silently cancels deletes and can also
+  -- interfere with cascades from parent conversation/member records.
+  if tg_op = 'DELETE' then
+    return old;
+  end if;
   return new;
 end;
-$$;
+$;
 alter function private.joyheart_v2_write_guard() owner to postgres;
 revoke all on function private.joyheart_v2_write_guard() from public, anon, authenticated;
 
