@@ -12,6 +12,7 @@ function localModule(specifier) {
 }
 export async function resolve(specifier, context, nextResolve) {
   if (specifier === "next/server") return { url: serverShim, shortCircuit: true };
+  if (specifier === "mediabunny") return { url: localModule("tests/voice-note-mediabunny-mock.mjs"), shortCircuit: true };
   if (specifier === "@/app/lib/supabase/server") return { url: localModule("tests/voice-note-server-mock.mjs"), shortCircuit: true };
   if (specifier === "@/app/lib/supabase/admin") return { url: localModule("tests/voice-note-admin-mock.mjs"), shortCircuit: true };
   if (specifier.startsWith("@/")) return { url: localModule(specifier), shortCircuit: true };
