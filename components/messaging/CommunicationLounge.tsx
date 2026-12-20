@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/app/lib/supabase/client";
 
+type VoiceNote = { id: string; sender_id: string; mime_type: string; duration_ms: number; created_at: string };
+
 type Round = {
   id: string;
   mode: "quick_spark" | "deep_dive";
@@ -34,6 +36,8 @@ export default function CommunicationLounge({ conversationId, closed }: { conver
   const [myCallPermission, setMyCallPermission] = useState<CallPermission>("none");
   const [partnerCallPermission, setPartnerCallPermission] = useState<CallPermission>("none");
   const [permissionBusy, setPermissionBusy] = useState(false);
+  const [voiceNotes, setVoiceNotes] = useState<VoiceNote[]>([]);
+  const [voiceBusy, setVoiceBusy] = useState(false);
 
   const refresh = useCallback(async () => {
     if (!supabase) return;
@@ -58,6 +62,18 @@ export default function CommunicationLounge({ conversationId, closed }: { conver
     if (stateError || !state) { setRoundState(null); return; }
     setRoundState(state as RoundState);
     if (state.own_response) setResponse(String(state.own_response));
+  }, [conversationId]);
+
+  const refreshVoiceNotes = useCallback(async () => {
+    if (!supabase) return;
+    const { data, error } = await supabase.from("conversation_voice_notes")
+      .select("id,sender_id,mime_type,duration_ms,created_at")
+      .eq("conversation_id", conversationId)
+      .is("deleted_at", null)
+      .eq("upload_complete", true)
+      .order("created_at", { ascending: true });
+    if (error) { setNotice("Voice notes are temporarily unavailable."); return; }
+    setVoiceNotes((data ?? []) as VoiceNote[]);
   }, [conversationId]);
 
   const refreshCallPermissions = useCallback(async () => {
@@ -90,16 +106,58 @@ export default function CommunicationLounge({ conversationId, closed }: { conver
   useEffect(() => {
     void refresh();
     void refreshCallPermissions();
+    void refreshVoiceNotes();
     if (!supabase) return;
     const channel = supabase.channel("joyheart-prompt-round-" + conversationId + (round?.id ? "-" + round.id : ""))
       .on("postgres_changes", { event: "*", schema: "public", table: "prompt_rounds", filter: "conversation_id=eq." + conversationId }, () => { void refresh(); })
-      .on("postgres_changes", { event: "*", schema: "public", table: "conversation_call_permissions", filter: "conversation_id=eq." + conversationId }, () => { void refreshCallPermissions(); });
+      .on("postgres_changes", { event: "*", schema: "public", table: "conversation_call_permissions", filter: "conversation_id=eq." + conversationId }, () => { void refreshCallPermissions(); })
+      .on("postgres_changes", { event: "*", schema: "public", table: "conversation_voice_notes", filter: "conversation_id=eq." + conversationId }, () => { void refreshVoiceNotes(); });
     if (round?.id) {
       channel.on("postgres_changes", { event: "*", schema: "public", table: "prompt_responses", filter: "round_id=eq." + round.id }, () => { void refresh(); });
     }
     channel.subscribe();
     return () => { void supabase.removeChannel(channel); };
-  }, [conversationId, refresh, refreshCallPermissions, round?.id]);
+  }, [conversationId, refresh, refreshCallPermissions, refreshVoiceNotes, round?.id]);
+
+  async function uploadVoiceNote(file: File) {
+    if (closed || voiceBusy) return;
+    setVoiceBusy(true); setNotice("");
+    try {
+      const form = new FormData();
+      form.set("conversationId", conversationId);
+      form.set("audio", file);
+      const result = await fetch("/api/conversation-media/voice-notes", {
+        method: "POST", body: form, credentials: "same-origin",
+      });
+      if (!result.ok) {
+        const payload = await result.json().catch(() => null) as { error?: string } | null;
+        throw new Error(payload?.error || "Voice note upload failed.");
+      }
+      await refreshVoiceNotes();
+      setNotice("Your voice note was sent privately.");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "The voice note could not be uploaded.");
+    } finally {
+      setVoiceBusy(false);
+    }
+  }
+
+  async function deleteVoiceNote(id: string) {
+    if (closed || voiceBusy) return;
+    setVoiceBusy(true); setNotice("");
+    try {
+      const result = await fetch("/api/conversation-media/voice-notes/" + encodeURIComponent(id), {
+        method: "DELETE", credentials: "same-origin",
+      });
+      if (!result.ok) throw new Error("The voice note could not be removed.");
+      await refreshVoiceNotes();
+      setNotice("Your voice note was removed.");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "The voice note could not be removed.");
+    } finally {
+      setVoiceBusy(false);
+    }
+  }
 
   async function startRound() {
     if (!supabase || closed || busy) return;
@@ -166,9 +224,35 @@ export default function CommunicationLounge({ conversationId, closed }: { conver
         </div>}
       </div>}
     </div>}
-    <div className="communication-coming">
-      <div><strong>Voice notes</strong><span>Private audio messages are being secured before release.</span></div>
-      <span className="communication-disabled">Coming soon</span>
+    <div className="communication-coming communication-voice-notes">
+      <div>
+        <strong>Private voice notes</strong>
+        <span>Send a short audio message. Only active members of this match can play it.</span>
+        <label className="member-action secondary" htmlFor="communication-voice-file">
+          {voiceBusy ? "Working…" : "Choose audio"}
+        </label>
+        <input
+          id="communication-voice-file"
+          type="file"
+          accept="audio/webm,audio/mp4,audio/ogg,.webm,.m4a,.ogg"
+          disabled={closed || voiceBusy}
+          onChange={(event) => {
+            const file = event.currentTarget.files?.[0];
+            event.currentTarget.value = "";
+            if (file) void uploadVoiceNote(file);
+          }}
+        />
+        {voiceNotes.length ? <ul className="communication-voice-list">
+          {voiceNotes.map((note) => <li key={note.id}>
+            <div>
+              <span>{note.sender_id === roundState?.round_id ? "Voice note" : "Voice note"} · {Math.ceil(note.duration_ms / 1000)} sec</span>
+              <audio controls preload="none" src={"/api/conversation-media/voice-notes/" + encodeURIComponent(note.id)} />
+            </div>
+            <button type="button" className="member-action secondary" disabled={closed || voiceBusy} onClick={() => void deleteVoiceNote(note.id)}>Remove</button>
+          </li>)}
+        </ul> : <span>No voice notes yet.</span>}
+      </div>
+      <span className="communication-disabled">Private</span>
     </div>
     <div className="communication-coming">
       <div>
