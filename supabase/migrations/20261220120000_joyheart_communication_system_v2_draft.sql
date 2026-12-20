@@ -754,7 +754,7 @@ create or replace function private.joyheart_server_voice_pair(
   p_conversation_id uuid, p_actor_id uuid
 ) returns table(match_id uuid, member_low uuid, member_high uuid)
 language plpgsql volatile security definer set search_path = ''
-as $
+as $voice$
 declare v_pair record;
 begin
   if p_actor_id is null then
@@ -775,7 +775,7 @@ begin
     raise exception 'Conversation is unavailable' using errcode = '42501';
   end if;
 end;
-$;
+$voice$;
 alter function private.joyheart_server_voice_pair(uuid,uuid) owner to postgres;
 
 create or replace function private.joyheart_server_prepare_voice_note_upload(
@@ -783,7 +783,7 @@ create or replace function private.joyheart_server_prepare_voice_note_upload(
   p_byte_size bigint, p_duration_ms integer
 ) returns table(id uuid, object_path text)
 language plpgsql volatile security definer set search_path = ''
-as $
+as $voice$
 declare v_pair record; v_id uuid := gen_random_uuid(); v_path text;
 begin
   select * into v_pair from private.joyheart_server_voice_pair(p_conversation_id,p_actor_id);
@@ -799,14 +799,14 @@ begin
   ) values (v_id,p_conversation_id,p_actor_id,v_path,p_mime_type,p_byte_size,p_duration_ms);
   return query select v_id,v_path;
 end;
-$;
+$voice$;
 alter function private.joyheart_server_prepare_voice_note_upload(uuid,uuid,text,bigint,integer) owner to postgres;
 
 create or replace function private.joyheart_server_complete_voice_note_upload(
   p_voice_note_id uuid, p_actor_id uuid
 ) returns void
 language plpgsql volatile security definer set search_path = ''
-as $
+as $voice$
 declare v_note public.conversation_voice_notes%rowtype;
 begin
   select * into v_note from public.conversation_voice_notes
@@ -823,14 +823,14 @@ begin
     where id=p_voice_note_id and sender_id=p_actor_id and deleted_at is null and upload_complete=false;
   if not found then raise exception 'Voice note unavailable' using errcode = '42501'; end if;
 end;
-$;
+$voice$;
 alter function private.joyheart_server_complete_voice_note_upload(uuid,uuid) owner to postgres;
 
 create or replace function private.joyheart_server_abandon_voice_note_upload(
   p_voice_note_id uuid, p_actor_id uuid
 ) returns void
 language plpgsql volatile security definer set search_path = ''
-as $
+as $voice$
 declare v_note public.conversation_voice_notes%rowtype;
 begin
   select * into v_note from public.conversation_voice_notes
@@ -841,7 +841,7 @@ begin
   update public.conversation_voice_notes set deleted_at=coalesce(deleted_at,now())
     where id=p_voice_note_id and sender_id=p_actor_id and upload_complete=false and deleted_at is null;
 end;
-$;
+$voice$;
 alter function private.joyheart_server_abandon_voice_note_upload(uuid,uuid) owner to postgres;
 
 revoke all on function private.joyheart_server_voice_pair(uuid,uuid),
