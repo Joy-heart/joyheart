@@ -64,3 +64,42 @@ test("cross-origin deletion is rejected before authentication or mutation", asyn
   assert.equal(voiceAuth.rpcCalls.length, 0);
   assert.equal(voiceAdminState.calls, 0);
 });
+
+test("authorized playback streams only the private object returned by the authorization RPC", async () => {
+  voiceAuth.user = user;
+  voiceAuth.rpcData = { object_path: id + "/" + id, mime_type: "audio/webm" };
+  voiceAdminState.downloadData = new Blob([new Uint8Array([1, 2, 3])], { type: "audio/webm" });
+  const response = await GET(req() as never, ctx);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("content-type"), "audio/webm");
+  assert.equal(response.headers.get("cache-control"), "private, no-store");
+  assert.deepEqual([...new Uint8Array(await response.arrayBuffer())], [1, 2, 3]);
+  assert.equal(voiceAdminState.downloadPath, id + "/" + id);
+});
+
+test("playback storage failure does not disclose storage details", async () => {
+  voiceAuth.user = user;
+  voiceAuth.rpcData = { object_path: id + "/" + id, mime_type: "audio/webm" };
+  voiceAdminState.downloadError = new Error("private bucket failure");
+  const response = await GET(req() as never, ctx);
+  assert.equal(response.status, 404);
+  assert.equal(voiceAdminState.calls, 1);
+});
+
+test("delete hides metadata first and treats physical object removal as best effort", async () => {
+  voiceAuth.user = user;
+  voiceAuth.rpcData = { object_path: id + "/" + id };
+  voiceAdminState.removeError = new Error("temporary storage failure");
+  const response = await DELETE(req() as never, ctx);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { ok: true });
+  assert.deepEqual(voiceAdminState.removed, [id + "/" + id]);
+});
+
+test("delete does not touch storage when ownership authorization fails", async () => {
+  voiceAuth.user = user;
+  voiceAuth.rpcError = new Error("not owner");
+  const response = await DELETE(req() as never, ctx);
+  assert.equal(response.status, 404);
+  assert.equal(voiceAdminState.calls, 0);
+});
