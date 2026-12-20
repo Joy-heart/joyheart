@@ -19,7 +19,7 @@ const jsquashWorkerImportMetaCompat = {
     // transformed module IDs. Match the filesystem path, not that suffix.
     const normalizedId = id.replace(/\\/g, "/").split(/[?#]/, 1)[0];
     if (!normalizedId.includes("/node_modules/@jsquash/")
-        || !normalizedId.includes("/codec/") || !/\\.m?js$/.test(normalizedId)) return null;
+        || !normalizedId.includes("/codec/") || !/\.m?js$/.test(normalizedId)) return null;
 
     // jSquash's Emscripten glue derives a script directory from import.meta.url.
     // In Worker mode import.meta.url is unavailable. Keep Emscripten's script
@@ -29,11 +29,11 @@ const jsquashWorkerImportMetaCompat = {
     // location from which the decoder should load its WASM binary.
     const patched = code
       .replace(
-        /if\\s*\\(\\s*import\\.meta\\.url\\s*===\\s*undefined\\s*\\)\\s*\\{\\s*import\\.meta\\.url\\s*=\\s*["'][^"']*["'];?\\s*\\}/g,
+        /if\s*\(\s*import\.meta\.url\s*===\s*undefined\s*\)\s*\{\s*import\.meta\.url\s*=\s*["'][^"']*["'];?\s*\}/g,
         "",
       )
       .replace(
-        /(var\\s+_scriptDir\\s*=\\s*)import\\.meta\\.url\\s*;/g,
+        /(var\s+_scriptDir\s*=\s*)import\.meta\.url\s*;/g,
         '$1"https://localhost/";',
       );
     return patched === code ? null : { code: patched, map: null };
