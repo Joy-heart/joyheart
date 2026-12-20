@@ -86,5 +86,44 @@ begin
  if state.partner_response <> 'First answer' or state.own_response <> 'Second answer' or state.status <> 'revealed' then raise exception 'both responses should reveal only after both submissions'; end if;
 end
 $$;
+
+-- A block immediately revokes playback, but must not prevent the sender from
+-- revoking their own stored voice note. A different member cannot delete it.
+reset role;
+insert into public.profile_blocks(blocker_id,blocked_id)
+ values('00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000001');
+
+set local role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000002',true);
+do $$
+begin
+ begin
+  perform * from public.joyheart_authorize_voice_note(current_setting('test.server_note_id')::uuid);
+  raise exception 'blocked member could still play a voice note';
+ exception when insufficient_privilege then null;
+ end;
+ begin
+  perform public.joyheart_delete_voice_note(current_setting('test.server_note_id')::uuid);
+  raise exception 'non-sender deleted another member voice note';
+ exception when insufficient_privilege then null;
+ end;
+end $$;
+
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',true);
+do $$
+begin
+ begin
+  perform * from public.joyheart_authorize_voice_note(current_setting('test.server_note_id')::uuid);
+  raise exception 'sender could still play a voice note after block';
+ exception when insufficient_privilege then null;
+ end;
+ perform public.joyheart_delete_voice_note(current_setting('test.server_note_id')::uuid);
+ if not exists (
+   select 1 from public.conversation_voice_notes
+   where id=current_setting('test.server_note_id')::uuid and deleted_at is not null
+ ) then
+   raise exception 'sender could not revoke their own voice note after block';
+ end if;
+end $$;
 reset role;
 rollback;
