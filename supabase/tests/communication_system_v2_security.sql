@@ -113,7 +113,7 @@ begin
   raise exception 'blocked conversation completed a pending voice upload';
  exception when insufficient_privilege then null;
  end;
-end $;
+end $$;
 reset role;
 do $$
 begin
@@ -124,7 +124,7 @@ begin
  ) then
    raise exception 'blocked upload was unexpectedly completed or deleted';
  end if;
-end $;
+end $$;
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000002',true);
