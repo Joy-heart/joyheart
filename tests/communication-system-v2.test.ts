@@ -72,6 +72,7 @@ test("communication lounge is integrated additively without replacing existing c
   assert.match(lounge, /from\("opening_prompts"\)/);
   assert.match(lounge, /p_prompt_id: chosenPrompt.id/);
   assert.match(lounge, /prompt\?\.question/);
+  assert.match(lounge, /filter: "round_id=eq." \+ round\.id/);
   assert.match(lounge, /joyheart_submit_prompt_response/);
   assert.match(lounge, /joyheart_get_prompt_round_state/);
   assert.match(lounge, /partner_response/);
