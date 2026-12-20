@@ -1,0 +1,102 @@
+import webpush from "npm:web-push@3.6.7";
+import { createClient } from "npm:@supabase/supabase-js@2.119.0";
+
+type PushRequest = { notification_id?: string };
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "https://joyheart.app",
+  "Access-Control-Allow-Headers": "authorization, content-type, x-joyheart-dispatch-secret",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Content-Type": "application/json",
+};
+
+function json(status: number, body: Record<string, unknown>) {
+  return new Response(JSON.stringify(body), { status, headers: corsHeaders });
+}
+
+Deno.serve(async (request: Request) => {
+  if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (request.method !== "POST") return json(405, { error: "Method not allowed." });
+
+  const dispatchSecret = Deno.env.get("JOYHEART_PUSH_DISPATCH_SECRET");
+  const suppliedSecret = request.headers.get("x-joyheart-dispatch-secret");
+  if (!dispatchSecret || !suppliedSecret || suppliedSecret.length !== dispatchSecret.length) {
+    return json(401, { error: "Unauthorized." });
+  }
+  let secretMatches = true;
+  for (let i = 0; i < dispatchSecret.length; i += 1) {
+    if (dispatchSecret.charCodeAt(i) !== suppliedSecret.charCodeAt(i)) secretMatches = false;
+  }
+  if (!secretMatches) return json(401, { error: "Unauthorized." });
+
+  const supabaseUrl = Deno.env.get("SUPABASE_URL");
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const vapidPublicKey = Deno.env.get("JOYHEART_VAPID_PUBLIC_KEY");
+  const vapidPrivateKey = Deno.env.get("JOYHEART_VAPID_PRIVATE_KEY");
+  const vapidSubject = Deno.env.get("JOYHEART_VAPID_SUBJECT");
+  if (!supabaseUrl || !serviceKey || !vapidPublicKey || !vapidPrivateKey || !vapidSubject) {
+    return json(503, { error: "Push sender is not configured." });
+  }
+
+  let body: PushRequest;
+  try {
+    body = await request.json() as PushRequest;
+  } catch {
+    return json(400, { error: "Invalid JSON." });
+  }
+  const notificationId = body.notification_id;
+  if (!notificationId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(notificationId)) {
+    return json(400, { error: "A valid notification_id is required." });
+  }
+
+  const admin = createClient(supabaseUrl, serviceKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+
+  const { data: notification, error: notificationError } = await admin
+    .from("member_notifications")
+    .select("id,recipient_id,conversation_id,kind")
+    .eq("id", notificationId)
+    .maybeSingle();
+  if (notificationError) return json(500, { error: "Could not load notification." });
+  if (!notification || notification.kind !== "message") return json(404, { error: "Notification not found." });
+
+  const { data: subscriptions, error: subscriptionError } = await admin
+    .from("member_push_subscriptions")
+    .select("id,endpoint,p256dh,auth")
+    .eq("user_id", notification.recipient_id);
+  if (subscriptionError) return json(500, { error: "Could not load device subscriptions." });
+  if (!subscriptions?.length) return json(200, { sent: 0, expired: 0 });
+
+  webpush.setVapidDetails(vapidSubject, vapidPublicKey, vapidPrivateKey);
+  const payload = JSON.stringify({
+    title: "JoyHeart",
+    body: "You have a new message.",
+    url: "/messages/" + notification.conversation_id,
+    tag: "joyheart-message-" + notification.id,
+  });
+
+  let sent = 0;
+  let expired = 0;
+  for (const subscription of subscriptions) {
+    try {
+      await webpush.sendNotification({
+        endpoint: subscription.endpoint,
+        keys: { p256dh: subscription.p256dh, auth: subscription.auth },
+      }, payload, { TTL: 60 * 60, urgency: "normal" });
+      sent += 1;
+    } catch (error) {
+      const statusCode = typeof error === "object" && error !== null && "statusCode" in error
+        ? Number((error as { statusCode: unknown }).statusCode)
+        : 0;
+      if (statusCode === 404 || statusCode === 410) {
+        const { error: deleteError } = await admin.from("member_push_subscriptions").delete().eq("id", subscription.id);
+        if (!deleteError) expired += 1;
+      } else {
+        console.error("JoyHeart push delivery failed", { statusCode });
+      }
+    }
+  }
+
+  return json(200, { sent, expired });
+});
