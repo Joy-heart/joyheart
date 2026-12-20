@@ -165,7 +165,7 @@ select public.joyheart_server_abandon_voice_note_upload(
  '00000000-0000-4000-8000-000000000001'
 );
 reset role;
-do $
+do $$
 begin
  if not exists (
    select 1 from public.conversation_voice_notes
