@@ -69,6 +69,20 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',true);
 select public.joyheart_begin_prompt_round('00000000-0000-4000-8000-000000000020','quick_spark',null) as round_id \gset
 select set_config('test.round_id', :'round_id', true);
+-- A second start request must reuse the unanswered round, not skip it.
+do $
+declare existing_id uuid := current_setting('test.round_id')::uuid; reused_id uuid;
+begin
+ reused_id := public.joyheart_begin_prompt_round(
+  '00000000-0000-4000-8000-000000000020','deep_dive',null
+ );
+ if reused_id <> existing_id then raise exception 'concurrent prompt start replaced the open round'; end if;
+ if (select count(*) from public.prompt_rounds
+     where match_id='00000000-0000-4000-8000-000000000010' and status='answering') <> 1 then
+  raise exception 'more than one open prompt round exists';
+ end if;
+end
+$;
 select public.joyheart_submit_prompt_response(current_setting('test.round_id')::uuid,'First answer',true);
 do $$
 declare state record; rid uuid := current_setting('test.round_id')::uuid;
