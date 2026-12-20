@@ -245,7 +245,7 @@ export default function CommunicationLounge({ conversationId, closed }: { conver
         {voiceNotes.length ? <ul className="communication-voice-list">
           {voiceNotes.map((note) => <li key={note.id}>
             <div>
-              <span>{note.sender_id === roundState?.round_id ? "Voice note" : "Voice note"} · {Math.ceil(note.duration_ms / 1000)} sec</span>
+              <span>{"Voice note"} · {Math.ceil(note.duration_ms / 1000)} sec</span>
               <audio controls preload="none" src={"/api/conversation-media/voice-notes/" + encodeURIComponent(note.id)} />
             </div>
             <button type="button" className="member-action secondary" disabled={closed || voiceBusy} onClick={() => void deleteVoiceNote(note.id)}>Remove</button>
