@@ -2,6 +2,10 @@
 
 This function sends a generic push notification for one existing notification row.
 
+## Runtime and Web Push implementation
+
+The sender uses the pinned `npm:@mmmike/web-push@1.5.0/send` entry point. This package uses the Web Crypto API and Fetch rather than Node's crypto/https compatibility layer, and documents support for Deno and Supabase-style edge runtimes. Its encryption implementation includes a test against the RFC 8291 Appendix A vector. This is a more appropriate runtime fit than the Node-oriented `web-push` package; it still requires successful CI/runtime validation before production activation.
+
 ## Required server-only secrets
 
 Configure these in Supabase Edge Function Secrets:
@@ -27,11 +31,11 @@ The dispatch migration creates the `pg_net` extension and trigger. The trigger s
 
 POST JSON `{"notification_id":"<uuid>"}` with header `x-joyheart-dispatch-secret: <internal-token>`.
 
-The function looks up the notification itself and derives the recipient and conversation from the database. It never accepts a recipient ID or message preview from the caller. Expired subscriptions (HTTP 404/410) are removed.
+The function looks up the notification itself and derives the recipient and conversation from the database. It never accepts a recipient ID or message preview from the caller. Subscriptions reported as gone by the Web Push service are removed.
 
 ## Activation safeguards
 
-- Deploy the function only after confirming the Deno runtime supports the pinned `npm:web-push` dependency.
+- Keep the pinned Web Crypto-based dependency and require CI/runtime validation before production use.
 - Configure VAPID keys and the dispatch secret only in Supabase Edge Function Secrets.
 - Configure the project URL and dispatch secret in Vault.
 - Apply the database migrations only after explicit production approval.
