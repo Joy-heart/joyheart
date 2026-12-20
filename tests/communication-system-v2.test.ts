@@ -35,6 +35,12 @@ test("V2 migration preserves the two-step reveal, restricted grants, and server-
   assert.match(migration, /public\.joyheart_authorize_voice_note[\s\S]*to authenticated/i);
   assert.doesNotMatch(migration, /create policy .*storage\.objects/i);
   assert.match(migration, /joyheart_lock_v2_conversation/);
+  const beginStart = migration.indexOf("create or replace function private.joyheart_begin_prompt_round");
+  const beginEnd = migration.indexOf("$;", beginStart) + 3;
+  const beginRound = migration.slice(beginStart, beginEnd);
+  assert.match(beginRound, /where match_id = v_pair\.match_id and status = 'answering'[\s\S]*?for update/);
+  assert.match(beginRound, /if v_id is not null then\s+return v_id;/);
+  assert.doesNotMatch(beginRound, /update public\.prompt_rounds set status = 'skipped'/);
   assert.match(migration, /revoke execute on function public\.joyheart_create_call_session[\s\S]*public\.joyheart_transition_call_session/);
   assert.match(migration, /bucket_id = 'joyheart-private-voice-notes' and name = v_note\.object_path/);
   assert.match(migration, /hashtextextended\(v_pair\.member_low::text \|\| ':' \|\| v_pair\.member_high::text, 481516\)/);
