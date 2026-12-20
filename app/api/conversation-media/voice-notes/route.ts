@@ -1,6 +1,9 @@
 import { NextRequest } from "next/server";
+import { Input, BlobSource, ALL_FORMATS } from "mediabunny";
 import {
-  VOICE_NOTE_MAX_BYTES, VOICE_NOTE_MIMES, requireVoiceUser, voiceJsonError, voiceSameOrigin,
+  VOICE_NOTE_BUCKET, VOICE_NOTE_MAX_BYTES, VOICE_NOTE_MAX_DURATION_MS,
+  VOICE_NOTE_MIMES, VOICE_NOTE_UUID, requireVoiceUser, voiceAdmin,
+  voiceJsonError, voiceSameOrigin,
 } from "@/app/lib/messaging/voice-note-server";
 
 export const dynamic = "force-dynamic";
@@ -39,25 +42,103 @@ function validAudioSignature(bytes: Uint8Array, mime: string) {
   return false;
 }
 
+async function inspectAudio(bytes: Uint8Array, mime: string) {
+  const input = new Input({
+    source: new BlobSource(new Blob([bytes], { type: mime })),
+    formats: ALL_FORMATS,
+  });
+  const audioTracks = await input.getAudioTracks();
+  const videoTracks = await input.getVideoTracks();
+  if (audioTracks.length !== 1 || videoTracks.length !== 0) return null;
+  const duration = await input.computeDuration();
+  if (!Number.isFinite(duration) || duration <= 0 || duration * 1000 > VOICE_NOTE_MAX_DURATION_MS) return null;
+  return Math.ceil(duration * 1000);
+}
+
 export async function POST(request: NextRequest) {
   if (!voiceSameOrigin(request)) return voiceJsonError("Cross-origin requests are not allowed.", 403);
-  const { supabase, user } = await requireVoiceUser();
+  let auth: Awaited<ReturnType<typeof requireVoiceUser>>;
+  try { auth = await requireVoiceUser(); }
+  catch { return voiceJsonError("Please sign in again.", 401); }
+  const { user } = auth;
   if (!user) return voiceJsonError("Please sign in with your verified account.", 401);
 
   const form = await readBoundedForm(request);
   if (!form) return voiceJsonError("The upload form is invalid or exceeds the 10 MB limit.", 413);
   const conversationId = form.get("conversationId");
   const file = form.get("audio");
-  if (typeof conversationId !== "string" || !(file instanceof File) || form.getAll("audio").length !== 1) {
+  if (typeof conversationId !== "string" || !VOICE_NOTE_UUID.test(conversationId)
+      || !(file instanceof File) || form.getAll("audio").length !== 1) {
     return voiceJsonError("Choose one voice note and a valid conversation.", 400);
   }
   const mime = file.type.toLowerCase().split(";")[0].trim();
   if (!(VOICE_NOTE_MIMES as readonly string[]).includes(mime)) return voiceJsonError("Use WebM, MP4 or Ogg audio.", 415);
   if (file.size < 1 || file.size > VOICE_NOTE_MAX_BYTES) return voiceJsonError("Voice notes must be between 1 byte and 10 MB.", 413);
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  if (!validAudioSignature(bytes, mime)) return voiceJsonError("The audio file is invalid.", 415);
 
-  // Fail closed until a Worker-compatible parser verifies the encoded media duration.
-  // Never persist or trust a duration supplied by the browser.
-  return voiceJsonError("Voice-note uploads are temporarily unavailable while media validation is being completed.", 503);
+  let bytes: Uint8Array;
+  let durationMs: number | null;
+  try {
+    bytes = new Uint8Array(await file.arrayBuffer());
+    if (!validAudioSignature(bytes, mime)) return voiceJsonError("The audio file is invalid.", 415);
+    durationMs = await inspectAudio(bytes, mime);
+  } catch {
+    return voiceJsonError("The audio file could not be safely verified.", 415);
+  }
+  if (durationMs === null) return voiceJsonError("Use one valid audio track with no video and a duration of 120 seconds or less.", 415);
+
+  let admin: ReturnType<typeof voiceAdmin>;
+  try { admin = voiceAdmin(); }
+  catch { return voiceJsonError("Voice notes are temporarily unavailable.", 503); }
+
+  let noteId: string | null = null;
+  let objectPath: string | null = null;
+  let objectUploaded = false;
+  try {
+    const { data: prepared, error: prepareError } = await admin.rpc("joyheart_server_prepare_voice_note_upload", {
+      p_conversation_id: conversationId,
+      p_actor_id: user.id,
+      p_mime_type: mime,
+      p_byte_size: file.size,
+      p_duration_ms: durationMs,
+    });
+    const note = Array.isArray(prepared) ? prepared[0] : prepared;
+    if (prepareError || !note || typeof note.id !== "string" || !VOICE_NOTE_UUID.test(note.id)
+        || typeof note.object_path !== "string"
+        || note.object_path !== conversationId + "/" + note.id) {
+      return voiceJsonError("This conversation is unavailable or the upload could not be prepared.", 403);
+    }
+    noteId = note.id;
+    objectPath = note.object_path;
+
+    const { error: uploadError } = await admin.storage.from(VOICE_NOTE_BUCKET).upload(
+      objectPath, new Blob([bytes], { type: mime }),
+      { contentType: mime, upsert: false },
+    );
+    if (uploadError) throw new Error("storage_upload_failed");
+    objectUploaded = true;
+
+    const { error: completeError } = await admin.rpc("joyheart_server_complete_voice_note_upload", {
+      p_voice_note_id: noteId,
+      p_actor_id: user.id,
+    });
+    if (completeError) throw new Error("database_completion_failed");
+
+    return Response.json({ ok: true, id: noteId, durationMs }, {
+      status: 201,
+      headers: { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff" },
+    });
+  } catch {
+    if (objectUploaded && objectPath) {
+      try { await admin.storage.from(VOICE_NOTE_BUCKET).remove([objectPath]); } catch { /* best-effort cleanup */ }
+    }
+    if (noteId) {
+      try {
+        await admin.rpc("joyheart_server_abandon_voice_note_upload", {
+          p_voice_note_id: noteId,
+          p_actor_id: user.id,
+        });
+      } catch { /* best-effort cleanup */ }
+    }
+    return voiceJsonError("The voice note could not be saved. Please try again.", 503);
+  }
 }
