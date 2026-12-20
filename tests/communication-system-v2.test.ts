@@ -70,8 +70,8 @@ test("voice-note routes keep storage server-side and validate upload envelope", 
   assert.match(playback, /joyheart_delete_voice_note/);
   assert.equal((playback.match(/try \{ session = await requireVoiceUser\(\); \}/g) || []).length, 2);
   assert.equal((playback.match(/catch \{ return voiceJsonError\("Please sign in again\."\, 401\); \}/g) || []).length, 2);
-  assert.match(playback, /joyheart_delete_voice_note[\\s\\S]*?admin\.storage\.from\\(VOICE_NOTE_BUCKET\\)\.remove/);
-  assert.match(playback, /Cache-Control\\": \\"no-store/);
+  assert.match(playback, /joyheart_delete_voice_note[\s\S]*?admin\.storage\.from\(VOICE_NOTE_BUCKET\)\.remove/);
+  assert.match(playback, /Cache-Control.*no-store/);
   assert.doesNotMatch(upload + playback, /createSignedUrl|NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY/);
 });
 
