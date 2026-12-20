@@ -457,7 +457,8 @@ export default function ConversationClient({ conversationId, matchId, currentUse
       <button type="button" className="member-action secondary" aria-expanded={menuOpen} aria-controls="conversation-menu" onClick={() => setMenuOpen((open) => !open)}>{menuOpen ? "Close menu" : "Conversation menu"}</button>
       {!conversationClosed ? <button type="button" className="member-action secondary" aria-expanded={openingOpen} onClick={() => { setOpeningOpen((open) => !open); setCommunicationOpen(false); }}>{openingOpen ? "Close Opening Acts" : "Opening Acts"}</button> : null}
       {!conversationClosed ? <button type="button" className="member-action secondary" aria-expanded={communicationOpen} onClick={() => { setCommunicationOpen((open) => !open); setOpeningOpen(false); }}>{communicationOpen ? "Close connection lounge" : "Connection lounge"}</button> : null}
-      {!conversationClosed ? <button type="button" className="member-action secondary" onClick={() => void passWithKindness()} disabled={busy}>Pass with Kindness</button> : null}\n      {prefs.milestoneVisible && matchedAt ? <p className="conversation-milestone">Matched {new Date(matchedAt).toLocaleDateString()}</p> : null}
+      {!conversationClosed ? <button type="button" className="member-action secondary" onClick={() => void passWithKindness()} disabled={busy}>Pass with Kindness</button> : null}
+      {prefs.milestoneVisible && matchedAt ? <p className="conversation-milestone">Matched {new Date(matchedAt).toLocaleDateString()}</p> : null}
     </div>
     {openingOpen && !conversationClosed ? <OpeningActs conversationId={conversationId} otherName={otherDisplayName} onDraft={(text) => { setEditing(null); setReplyTo(null); setBody(text); }} onClose={() => setOpeningOpen(false)} /> : null}
     {communicationOpen ? <CommunicationLounge conversationId={conversationId} closed={conversationClosed} /> : null}
