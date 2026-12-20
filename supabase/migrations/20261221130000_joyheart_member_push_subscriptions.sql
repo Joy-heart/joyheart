@@ -11,7 +11,7 @@ create table if not exists public.member_push_subscriptions (
   constraint member_push_subscriptions_endpoint_length check (char_length(endpoint) between 12 and 2048),
   constraint member_push_subscriptions_endpoint_https check (
     endpoint ~ '^https://[^/@[:space:]]+(/|$)'
-    and endpoint !~ '^https://(localhost|127\\.|10\\.|192\\.168\\.|172\\.(1[6-9]|2[0-9]|3[0-1])\\.|\\[::1\\])'
+    and endpoint !~* '^https://(localhost|127[.]|10[.]|192[.]168[.]|172[.](1[6-9]|2[0-9]|3[0-1])[.])'
   ),
   constraint member_push_subscriptions_key_lengths check (
     char_length(p256dh) between 40 and 200
