@@ -27,19 +27,40 @@ create policy member_notifications_read_own
   on public.member_notifications for select to authenticated
   using (recipient_id = (select auth.uid()));
 
+create or replace function private.joyheart_guard_member_notification_update()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if new.id is distinct from old.id
+    or new.recipient_id is distinct from old.recipient_id
+    or new.actor_id is distinct from old.actor_id
+    or new.message_id is distinct from old.message_id
+    or new.conversation_id is distinct from old.conversation_id
+    or new.kind is distinct from old.kind
+    or new.title is distinct from old.title
+    or new.created_at is distinct from old.created_at then
+    raise exception 'JOYHEART_NOTIFICATION_IMMUTABLE' using errcode = '42501';
+  end if;
+  return new;
+end;
+$$;
+
+alter function private.joyheart_guard_member_notification_update() owner to postgres;
+revoke all on function private.joyheart_guard_member_notification_update() from public, anon, authenticated;
+
 drop policy if exists member_notifications_mark_own_read on public.member_notifications;
 create policy member_notifications_mark_own_read
   on public.member_notifications for update to authenticated
   using (recipient_id = (select auth.uid()))
-  with check (
-    recipient_id = (select auth.uid())
-    and actor_id is not distinct from (select actor_id from public.member_notifications n where n.id = member_notifications.id)
-    and message_id is not distinct from (select message_id from public.member_notifications n where n.id = member_notifications.id)
-    and conversation_id is not distinct from (select conversation_id from public.member_notifications n where n.id = member_notifications.id)
-    and kind = 'message'
-    and title = 'New message'
-    and created_at is not distinct from (select created_at from public.member_notifications n where n.id = member_notifications.id)
-  );
+  with check (recipient_id = (select auth.uid()));
+
+drop trigger if exists member_notifications_guard_update on public.member_notifications;
+create trigger member_notifications_guard_update
+  before update on public.member_notifications
+  for each row execute function private.joyheart_guard_member_notification_update();
 
 create or replace function private.joyheart_create_message_notification()
 returns trigger
