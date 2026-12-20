@@ -858,13 +858,13 @@ create or replace function public.joyheart_server_prepare_voice_note_upload(
   uuid, uuid, text, bigint, integer
 ) returns table(id uuid, object_path text)
 language sql security invoker set search_path = ''
-as $ select * from private.joyheart_server_prepare_voice_note_upload($1,$2,$3,$4,$5); $;
+as $voice$ select * from private.joyheart_server_prepare_voice_note_upload($1,$2,$3,$4,$5); $voice$;
 create or replace function public.joyheart_server_complete_voice_note_upload(uuid,uuid)
 returns void language sql security invoker set search_path = ''
-as $ select private.joyheart_server_complete_voice_note_upload($1,$2); $;
+as $voice$ select private.joyheart_server_complete_voice_note_upload($1,$2); $voice$;
 create or replace function public.joyheart_server_abandon_voice_note_upload(uuid,uuid)
 returns void language sql security invoker set search_path = ''
-as $ select private.joyheart_server_abandon_voice_note_upload($1,$2); $;
+as $voice$ select private.joyheart_server_abandon_voice_note_upload($1,$2); $voice$;
 revoke all on function public.joyheart_server_prepare_voice_note_upload(uuid,uuid,text,bigint,integer),
   public.joyheart_server_complete_voice_note_upload(uuid,uuid),
   public.joyheart_server_abandon_voice_note_upload(uuid,uuid) from public,anon,authenticated;
@@ -876,13 +876,13 @@ create or replace function public.joyheart_server_prepare_voice_note_upload(
   uuid, uuid, text, bigint, integer
 ) returns table(id uuid, object_path text)
 language sql security invoker set search_path = ''
-as $ select * from private.joyheart_server_prepare_voice_note_upload($1,$2,$3,$4,$5); $;
+as $voice$ select * from private.joyheart_server_prepare_voice_note_upload($1,$2,$3,$4,$5); $voice$;
 create or replace function public.joyheart_server_complete_voice_note_upload(uuid,uuid)
 returns void language sql security invoker set search_path = ''
-as $ select private.joyheart_server_complete_voice_note_upload($1,$2); $;
+as $voice$ select private.joyheart_server_complete_voice_note_upload($1,$2); $voice$;
 create or replace function public.joyheart_server_abandon_voice_note_upload(uuid,uuid)
 returns void language sql security invoker set search_path = ''
-as $ select private.joyheart_server_abandon_voice_note_upload($1,$2); $;
+as $voice$ select private.joyheart_server_abandon_voice_note_upload($1,$2); $voice$;
 revoke all on function public.joyheart_server_prepare_voice_note_upload(uuid,uuid,text,bigint,integer),
   public.joyheart_server_complete_voice_note_upload(uuid,uuid),
   public.joyheart_server_abandon_voice_note_upload(uuid,uuid) from public,anon,authenticated;
