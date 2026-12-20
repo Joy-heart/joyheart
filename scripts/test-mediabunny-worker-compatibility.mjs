@@ -36,6 +36,13 @@ try {
   const tooLong = makeAudio("too-long.webm", 121, "webm", "opus");
   const videoOnly = resolve(fixtureDir, "video-only.mp4");
   ffmpeg(["-f", "lavfi", "-i", "color=c=black:s=32x32:d=1", "-an", "-c:v", "libx264", "-pix_fmt", "yuv420p", videoOnly]);
+  const mixedAudioVideo = resolve(fixtureDir, "mixed-audio-video.mp4");
+  ffmpeg([
+    "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=2",
+    "-f", "lavfi", "-i", "color=c=black:s=32x32:d=2",
+    "-t", "2", "-c:a", "aac", "-b:a", "32k", "-c:v", "libx264",
+    "-pix_fmt", "yuv420p", "-shortest", mixedAudioVideo,
+  ]);
 
   const entry = resolve(temp, "worker-entry.mjs");
   await writeFile(entry, `
@@ -47,7 +54,9 @@ export default {
       const bytes = await request.arrayBuffer();
       const input = new Input({ source: new BlobSource(new Blob([bytes], { type: mime })), formats: ALL_FORMATS });
       const tracks = await input.getAudioTracks();
+      const videoTracks = await input.getVideoTracks();
       if (tracks.length === 0) return Response.json({ ok: false, reason: "no_audio_track" }, { status: 415 });
+      if (videoTracks.length !== 0) return Response.json({ ok: false, reason: "video_track_present" }, { status: 415 });
       const duration = await input.computeDuration();
       if (!Number.isFinite(duration) || duration <= 0 || duration > 120) {
         return Response.json({ ok: false, reason: "duration_out_of_range", duration }, { status: 415 });
@@ -113,6 +122,8 @@ const mainWorker :Workerd.Worker = (
   if (overLimit.status !== 415 || overLimit.reason !== "duration_out_of_range") throw new Error("121-second audio was not rejected: " + JSON.stringify(overLimit));
   const noAudio = await request(videoOnly, "video/mp4");
   if (noAudio.status !== 415 || noAudio.reason !== "no_audio_track") throw new Error("Video-only media was not rejected: " + JSON.stringify(noAudio));
+  const mixed = await request(mixedAudioVideo, "audio/mp4");
+  if (mixed.status !== 415 || mixed.reason !== "video_track_present") throw new Error("Audio-plus-video media was not rejected: " + JSON.stringify(mixed));
   const corruptPath = resolve(fixtureDir, "corrupt.webm");
   await writeFile(corruptPath, Buffer.from("not a media container"));
   const corrupt = await request(corruptPath, "audio/webm");
@@ -122,7 +133,7 @@ const mainWorker :Workerd.Worker = (
     runtime: "Cloudflare workerd",
     parser: "mediabunny core package",
     checks: results,
-    rejected: { over120Seconds: overLimit, noAudioTrack: noAudio, corruptContainer: corrupt },
+    rejected: { over120Seconds: overLimit, noAudioTrack: noAudio, videoTrackPresent: mixed, corruptContainer: corrupt },
     note: "Compatibility investigation only; production upload endpoint remains fail-closed.",
   };
   const artifactDir = resolve(root, "artifacts");
