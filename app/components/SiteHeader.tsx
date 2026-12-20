@@ -71,7 +71,21 @@ export default function SiteHeader() {
         .on("postgres_changes", {
           event: "*", schema: "public", table: "member_notifications",
           filter: "recipient_id=eq." + userId,
-        }, () => { void refresh(userId); })
+        }, (payload) => {
+          void refresh(userId);
+          if (payload.eventType === "INSERT" && document.visibilityState !== "visible" && "Notification" in window && Notification.permission === "granted") {
+            const row = payload.new as { id?: string; conversation_id?: string; title?: string };
+            if (row.id && row.conversation_id) {
+              void navigator.serviceWorker?.ready.then((registration) => registration.showNotification("JoyHeart", {
+                body: "You have a new message.",
+                icon: "/pwa-192.png",
+                badge: "/pwa-192.png",
+                tag: "joyheart-message-" + row.id,
+                data: { url: "/messages/" + row.conversation_id },
+              }));
+            }
+          }
+        })
         .subscribe();
     });
     return () => {
