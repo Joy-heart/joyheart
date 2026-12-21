@@ -22,8 +22,12 @@ begin
   where name = 'joyheart_push_dispatch_secret'
   limit 1;
 
-  -- Safe no-op until the operator has configured both Vault secrets.
-  if v_project_url is null or v_dispatch_secret is null then
+  -- Do not turn this privileged trigger into an arbitrary HTTP client if Vault
+  -- contains a malformed or accidentally replaced project URL.
+  if v_project_url is null
+    or v_project_url !~ '^https://[a-z0-9-]+[.]supabase[.]co/?$'
+    or v_dispatch_secret is null
+    or length(v_dispatch_secret) < 32 then
     return new;
   end if;
 
