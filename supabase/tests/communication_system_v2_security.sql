@@ -131,6 +131,31 @@ reset role;
 insert into public.profile_blocks(blocker_id,blocked_id)
  values('00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000001');
 
+-- After closure, senders retain access only to their own voice-note metadata
+-- so they can remove it; the other participant loses access immediately.
+set local role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',true);
+do $
+begin
+ if not exists (
+   select 1 from public.conversation_voice_notes
+   where id=current_setting('test.server_note_id')::uuid
+ ) then
+   raise exception 'sender lost access to own voice-note removal metadata after block';
+ end if;
+end $;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000002',true);
+do $
+begin
+ if exists (
+   select 1 from public.conversation_voice_notes
+   where id=current_setting('test.server_note_id')::uuid
+ ) then
+   raise exception 'blocked partner retained access to sender voice-note metadata';
+ end if;
+end $;
+reset role;
+
 -- A blocked conversation cannot grant or change call consent. The active-pair
 -- lock must reject new permission changes after access has been severed.
 set local role authenticated;
