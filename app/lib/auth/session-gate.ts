@@ -1,4 +1,4 @@
-const MEMBER_ROUTES = ["/account", "/discover", "/matches", "/messages"];
+const MEMBER_ROUTES = ["/account", "/discover", "/matches", "/messages", "/notifications"];
 
 export type ProxySessionDecision = "next" | "login" | "unauthorized";
 

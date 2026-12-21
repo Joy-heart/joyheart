@@ -1,0 +1,4 @@
+# Supabase Edge Function configuration.
+# The push sender authenticates requests with its dedicated Vault-backed dispatch secret.
+[functions.joyheart-send-push]
+verify_jwt = false

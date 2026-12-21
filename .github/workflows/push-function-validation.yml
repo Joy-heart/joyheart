@@ -1,0 +1,35 @@
+name: JoyHeart push function validation
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "supabase/functions/joyheart-send-push/**"
+      - ".github/workflows/push-function-validation.yml"
+  push:
+    branches:
+      - "feature/member-message-notifications"
+    paths:
+      - "supabase/functions/joyheart-send-push/**"
+      - ".github/workflows/push-function-validation.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  deno-check:
+    name: Check Deno Edge Function imports and types
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node dependencies
+        run: npm ci
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check the Web Push sender in Deno
+        run: deno check --node-modules-dir=auto --no-lock supabase/functions/joyheart-send-push/index.ts

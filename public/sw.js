@@ -48,3 +48,38 @@ self.addEventListener("fetch", (event) => {
     );
   }
 });
+
+
+self.addEventListener("push", (event) => {
+  let payload = {};
+  try { payload = event.data ? event.data.json() : {}; } catch { payload = {}; }
+  const title = typeof payload.title === "string" ? payload.title.slice(0, 80) : "JoyHeart";
+  const body = typeof payload.body === "string" ? payload.body.slice(0, 120) : "You have a new notification.";
+  const url = typeof payload.url === "string" && /^\/messages\/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(payload.url) ? payload.url : "/notifications";
+  event.waitUntil(self.registration.showNotification(title, {
+    body,
+    icon: "/pwa-192.png",
+    badge: "/pwa-192.png",
+    data: { url },
+    tag: typeof payload.tag === "string" ? payload.tag.slice(0, 120) : "joyheart-notification",
+  }));
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const candidate = event.notification.data && typeof event.notification.data.url === "string"
+    ? event.notification.data.url
+    : "";
+  const target = candidate === "/notifications" || /^\/messages\/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(candidate)
+    ? candidate
+    : "/notifications";
+  event.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
+    for (const client of clients) {
+      if ("focus" in client) {
+        void client.navigate(target);
+        return client.focus();
+      }
+    }
+    return self.clients.openWindow(target);
+  }));
+});
