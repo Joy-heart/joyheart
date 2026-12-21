@@ -90,6 +90,8 @@ test("communication lounge is integrated additively without replacing existing c
   assert.match(lounge, /Calls require mutual permission/);
   assert.match(lounge, /joyheart_set_call_permission/);
   assert.match(lounge, /conversation_call_permissions/);
+  assert.match(lounge, /setInterval\(\(\) => \{ void refreshCallPermissions\(\); void refreshVoiceNotes\(\); \}, 8000\)/);
+  assert.match(lounge, /clearInterval\(refreshTimer\)/);
   assert.match(lounge, /Withdraw/);
   assert.match(lounge, /Allow audio/);
   assert.match(lounge, /Allow video/);
