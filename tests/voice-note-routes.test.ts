@@ -8,7 +8,11 @@ import { voiceAdminState } from "./voice-note-admin-mock.mjs";
 const user = { id: "11111111-1111-4111-8111-111111111111", email_confirmed_at: "2026-12-20T00:00:00Z" };
 const id = "22222222-2222-4222-8222-222222222222";
 function req({ body = null, headers = {} } = {}) {
-  const h = new Headers({ origin: "https://joyheart.app", "sec-fetch-site": "same-origin", ...headers });
+  const h = new Headers({ origin: "https://joyheart.app", "sec-fetch-site": "same-origin" });
+  for (const [key, value] of Object.entries(headers)) {
+    if (value === null) h.delete(key);
+    else h.set(key, String(value));
+  }
   return { headers: h, nextUrl: { origin: "https://joyheart.app" }, body };
 }
 const ctx = { params: Promise.resolve({ id }) };
