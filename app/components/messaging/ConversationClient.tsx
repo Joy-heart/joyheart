@@ -455,7 +455,7 @@ export default function ConversationClient({ conversationId, matchId, currentUse
     <div className="conversation-toolbar">
       {!conversationClosed ? <p className="conversation-turn-indicator" role="status">{turnStatus}</p> : null}
       <button type="button" className="member-action secondary" aria-expanded={menuOpen} aria-controls="conversation-menu" onClick={() => setMenuOpen((open) => !open)}>{menuOpen ? "Close menu" : "Conversation menu"}</button>
-      {!conversationClosed ? <button type="button" className="member-action secondary" aria-expanded={communicationOpen} onClick={() => setCommunicationOpen((open) => !open)}>{communicationOpen ? "Close connection lounge" : "Connection lounge"}</button> : null}
+      <button type="button" className="member-action secondary" aria-expanded={communicationOpen} onClick={() => setCommunicationOpen((open) => !open)}>{communicationOpen ? "Close connection lounge" : conversationClosed ? "Manage voice notes" : "Connection lounge"}</button>
       {!conversationClosed ? <button type="button" className="member-action secondary" onClick={() => void passWithKindness()} disabled={busy}>Pass with Kindness</button> : null}
       {prefs.milestoneVisible && matchedAt ? <p className="conversation-milestone">Matched {new Date(matchedAt).toLocaleDateString()}</p> : null}
     </div>
