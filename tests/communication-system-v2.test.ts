@@ -22,10 +22,6 @@ test("calls stay disabled unless the server has the explicit flag and every sign
 test("V2 migration preserves the two-step reveal, restricted grants, and server-only storage model", () => {
   assert.match(migration, /private\.joyheart_member_in_active_conversation/);
   assert.match(migration, /private\.joyheart_active_conversation_pair/);
-  assert.match(migration, /prompt_responses_two_step_read/);
-  assert.match(migration, /prompt_responses\.sender_id = \(select auth\.uid\(\)\)/);
-  assert.match(migration, /private\.joyheart_prompt_round_both_submitted/);
-  assert.match(migration, /revoke all on table public\.prompt_rounds[\s\S]*from public, anon, authenticated/i);
   assert.match(migration, /joyheart-private-voice-notes/);
   assert.match(migration, /joyheart_prepare_voice_note_upload/);
   assert.match(migration, /joyheart_authorize_voice_note/);
@@ -35,12 +31,6 @@ test("V2 migration preserves the two-step reveal, restricted grants, and server-
   assert.match(migration, /public\.joyheart_authorize_voice_note[\s\S]*to authenticated/i);
   assert.doesNotMatch(migration, /create policy .*storage\.objects/i);
   assert.match(migration, /joyheart_lock_v2_conversation/);
-  const beginStart = migration.indexOf("create or replace function private.joyheart_begin_prompt_round");
-  const beginEnd = migration.indexOf("$;", beginStart) + 3;
-  const beginRound = migration.slice(beginStart, beginEnd);
-  assert.match(beginRound, /where match_id = v_pair\.match_id and status = 'answering'[\s\S]*?for update/);
-  assert.match(beginRound, /if v_id is not null then\s+return v_id;/);
-  assert.doesNotMatch(beginRound, /update public\.prompt_rounds set status = 'skipped'/);
   assert.match(migration, /revoke execute on function public\.joyheart_create_call_session[\s\S]*public\.joyheart_transition_call_session/);
   assert.match(migration, /bucket_id = 'joyheart-private-voice-notes' and name = v_note\.object_path/);
   assert.match(migration, /hashtextextended\(v_pair\.member_low::text \|\| ':' \|\| v_pair\.member_high::text, 481516\)/);
@@ -92,15 +82,7 @@ test("communication lounge is integrated additively without replacing existing c
   const voicePlayback = readFileSync(new URL("../app/api/conversation-media/voice-notes/[id]/route.ts", import.meta.url), "utf8");
   assert.match(lounge, /Quick Spark/);
   assert.match(lounge, /Deep Dive/);
-  assert.match(lounge, /joyheart_begin_prompt_round/);
-  assert.match(lounge, /from\("opening_prompts"\)/);
-  assert.match(lounge, /p_prompt_id: chosenPrompt.id/);
-  assert.match(lounge, /prompt\?\.question/);
-  assert.match(lounge, /filter: "round_id=eq." \+ round\.id/);
-  assert.match(lounge, /joyheart_submit_prompt_response/);
-  assert.match(lounge, /joyheart_get_prompt_round_state/);
-  assert.match(lounge, /partner_response/);
-  assert.match(lounge, /Waiting for the other person to submit/);
+  assert.match(lounge, /<OpeningActs/);
   assert.match(lounge, /Private voice notes/);
   assert.match(lounge, /uploadVoiceNote/);
   assert.match(voicePlayback, /joyheart_authorize_voice_note/);
@@ -116,8 +98,9 @@ test("communication lounge is integrated additively without replacing existing c
   assert.match(lounge, /Calls are still not enabled/);
   assert.match(page, /@\/app\/components\/messaging\/ConversationClient/);
   assert.match(client, /import CommunicationLounge from "@\/components\/messaging\/CommunicationLounge"/);
-  assert.match(client, /<OpeningActs /);
-  assert.match(client, /<CommunicationLounge conversationId=\{conversationId\} closed=\{conversationClosed\}/);
+  assert.doesNotMatch(client, /<OpeningActs /);
+  assert.match(client, /<CommunicationLounge conversationId=\{conversationId\} closed=\{conversationClosed\} otherName=\{otherDisplayName\}/);
+  assert.doesNotMatch(migration, /prompt_rounds|prompt_responses|joyheart_begin_prompt_round|joyheart_submit_prompt_response/);
   assert.match(client, /joyheart_send_message/);
   assert.match(client, /toggleReaction/);
   assert.match(client, /noteTyping/);

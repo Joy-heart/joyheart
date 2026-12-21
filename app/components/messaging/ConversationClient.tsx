@@ -11,7 +11,6 @@ import { canSendTyping, otherIsTyping, shouldRefreshTyping, typingPayload, typin
 import { imageCommitCaption, imageDraftsSendable, MAX_IMAGES_PER_MESSAGE, messageText } from "@/app/lib/messaging/conversation-images";
 import { isSupportedPhotoFile } from "@/app/lib/photos/photo-mime";
 import ConversationMenu from "@/app/components/messaging/ConversationMenu";
-import OpeningActs from "@/app/components/messaging/OpeningActs";
 import CommunicationLounge from "@/components/messaging/CommunicationLounge";
 
 type ChatImage = { id: string; messageId: string; position: number | null; width: number | null; height: number | null; caption: string };
@@ -45,7 +44,6 @@ export default function ConversationClient({ conversationId, matchId, currentUse
   const [photoFailed, setPhotoFailed] = useState<Record<string, boolean>>({});
   const [prefs, setPrefs] = useState(initialPrefs);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [openingOpen, setOpeningOpen] = useState(false);
   const [communicationOpen, setCommunicationOpen] = useState(false);
   const [undoPrefs, setUndoPrefs] = useState<ConversationPrefs | null>(null);
   const [reactions, setReactions] = useState<MessageReaction[]>([]);
@@ -457,13 +455,11 @@ export default function ConversationClient({ conversationId, matchId, currentUse
     <div className="conversation-toolbar">
       {!conversationClosed ? <p className="conversation-turn-indicator" role="status">{turnStatus}</p> : null}
       <button type="button" className="member-action secondary" aria-expanded={menuOpen} aria-controls="conversation-menu" onClick={() => setMenuOpen((open) => !open)}>{menuOpen ? "Close menu" : "Conversation menu"}</button>
-      {!conversationClosed ? <button type="button" className="member-action secondary" aria-expanded={openingOpen} onClick={() => { setOpeningOpen((open) => !open); setCommunicationOpen(false); }}>{openingOpen ? "Close Opening Acts" : "Opening Acts"}</button> : null}
-      {!conversationClosed ? <button type="button" className="member-action secondary" aria-expanded={communicationOpen} onClick={() => { setCommunicationOpen((open) => !open); setOpeningOpen(false); }}>{communicationOpen ? "Close connection lounge" : "Connection lounge"}</button> : null}
+      {!conversationClosed ? <button type="button" className="member-action secondary" aria-expanded={communicationOpen} onClick={() => setCommunicationOpen((open) => !open)}>{communicationOpen ? "Close connection lounge" : "Connection lounge"}</button> : null}
       {!conversationClosed ? <button type="button" className="member-action secondary" onClick={() => void passWithKindness()} disabled={busy}>Pass with Kindness</button> : null}
       {prefs.milestoneVisible && matchedAt ? <p className="conversation-milestone">Matched {new Date(matchedAt).toLocaleDateString()}</p> : null}
     </div>
-    {openingOpen && !conversationClosed ? <OpeningActs conversationId={conversationId} otherName={otherDisplayName} onDraft={(text) => { setEditing(null); setReplyTo(null); setBody(text); }} onClose={() => setOpeningOpen(false)} /> : null}
-    {communicationOpen ? <CommunicationLounge conversationId={conversationId} closed={conversationClosed} /> : null}
+    {communicationOpen ? <CommunicationLounge conversationId={conversationId} closed={conversationClosed} otherName={otherDisplayName} onDraft={(text) => { setEditing(null); setReplyTo(null); setBody(text); }} onClose={() => setCommunicationOpen(false)} /> : null}
     {!prefs.safetyReminderDismissedAt ? <p className="conversation-safety"><span aria-hidden="true">♡</span> Keep personal details and meeting plans private. <button type="button" onClick={() => void updatePrefs({ safetyReminderDismissedAt: new Date().toISOString() })} aria-label="Dismiss safety reminder">×</button></p> : null}
     <div className="chat-messages" ref={scrollerRef} onScroll={() => {
       const scroller = scrollerRef.current;

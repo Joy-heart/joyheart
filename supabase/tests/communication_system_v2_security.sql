@@ -6,7 +6,7 @@ insert into public.conversations values ('00000000-0000-4000-8000-000000000020',
 do $$
 declare t text;
 begin
- foreach t in array array['prompt_rounds','prompt_responses','conversation_call_permissions','call_sessions','conversation_voice_notes'] loop
+ foreach t in array array['conversation_call_permissions','call_sessions','conversation_voice_notes'] loop
   if not (select relrowsecurity and relforcerowsecurity from pg_class where oid=format('public.%I',t)::regclass) then raise exception 'RLS/FORCE RLS missing on %',t; end if;
   if has_table_privilege('anon',format('public.%I',t),'SELECT') then raise exception 'anon can SELECT %',t; end if;
   if not has_table_privilege('authenticated',format('public.%I',t),'SELECT') then raise exception 'authenticated cannot SELECT %',t; end if;
@@ -64,38 +64,6 @@ begin
  end;
 end $$;
 reset role;
-
-set local role authenticated;
-select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',true);
-select public.joyheart_begin_prompt_round('00000000-0000-4000-8000-000000000020','quick_spark',null) as round_id \gset
-select set_config('test.round_id', :'round_id', true);
--- A second start request must reuse the unanswered round, not skip it.
-do $test$
-declare existing_id uuid := current_setting('test.round_id')::uuid; reused_id uuid;
-begin
- reused_id := public.joyheart_begin_prompt_round(
-  '00000000-0000-4000-8000-000000000020','deep_dive',null
- );
- if reused_id <> existing_id then raise exception 'concurrent prompt start replaced the open round'; end if;
-end;
-$test$;
-select public.joyheart_submit_prompt_response(current_setting('test.round_id')::uuid,'First answer',true);
-do $$
-declare state record; rid uuid := current_setting('test.round_id')::uuid;
-begin
- select * into state from public.joyheart_get_prompt_round_state(rid);
- if state.own_response <> 'First answer' or state.partner_response is not null then raise exception 'first response should remain private'; end if;
-end
-$$;
-select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000002',true);
-select public.joyheart_submit_prompt_response(current_setting('test.round_id')::uuid,'Second answer',true);
-do $$
-declare state record; rid uuid := current_setting('test.round_id')::uuid;
-begin
- select * into state from public.joyheart_get_prompt_round_state(rid);
- if state.partner_response <> 'First answer' or state.own_response <> 'Second answer' or state.status <> 'revealed' then raise exception 'both responses should reveal only after both submissions'; end if;
-end
-$$;
 
 -- Call consent is independently mutual, audio-first, and immediately withdrawable.
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',true);

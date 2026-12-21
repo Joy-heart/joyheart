@@ -18,43 +18,6 @@
 
 begin;
 
-create table if not exists public.prompt_rounds (
-  id uuid primary key default gen_random_uuid(),
-  match_id uuid not null references public.profile_matches(id) on delete cascade,
-  conversation_id uuid not null references public.conversations(id) on delete cascade,
-  mode text not null check (mode in ('quick_spark', 'deep_dive')),
-  prompt_id uuid references public.opening_prompts(id),
-  status text not null default 'answering'
-    check (status in ('answering', 'revealed', 'skipped', 'exited')),
-  created_by uuid not null references auth.users(id),
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now(),
-  revealed_at timestamptz,
-  completed_at timestamptz,
-  constraint prompt_round_reveal_state check (
-    (status = 'revealed' and revealed_at is not null)
-    or (status <> 'revealed' and revealed_at is null)
-  )
-);
-
-create unique index if not exists prompt_rounds_one_open_per_match
-  on public.prompt_rounds(match_id) where status = 'answering';
-create index if not exists prompt_rounds_conversation_created
-  on public.prompt_rounds(conversation_id, created_at desc);
-
-create table if not exists public.prompt_responses (
-  id uuid primary key default gen_random_uuid(),
-  round_id uuid not null references public.prompt_rounds(id) on delete cascade,
-  sender_id uuid not null references auth.users(id) on delete cascade,
-  response_body text not null check (char_length(btrim(response_body)) between 1 and 2000),
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now(),
-  submitted_at timestamptz,
-  unique(round_id, sender_id)
-);
-create index if not exists prompt_responses_round_submitted
-  on public.prompt_responses(round_id, submitted_at);
-
 create table if not exists public.conversation_call_permissions (
   conversation_id uuid not null references public.conversations(id) on delete cascade,
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -108,10 +71,6 @@ values ('joyheart-private-voice-notes', 'joyheart-private-voice-notes', false, 1
 on conflict (id) do update set public = false, file_size_limit = 10485760,
   allowed_mime_types = excluded.allowed_mime_types;
 
-alter table public.prompt_rounds enable row level security;
-alter table public.prompt_rounds force row level security;
-alter table public.prompt_responses enable row level security;
-alter table public.prompt_responses force row level security;
 alter table public.conversation_call_permissions enable row level security;
 alter table public.conversation_call_permissions force row level security;
 alter table public.call_sessions enable row level security;
@@ -119,12 +78,8 @@ alter table public.call_sessions force row level security;
 alter table public.conversation_voice_notes enable row level security;
 alter table public.conversation_voice_notes force row level security;
 
-revoke all on table public.prompt_rounds, public.prompt_responses,
-  public.conversation_call_permissions, public.call_sessions,
-  public.conversation_voice_notes from public, anon, authenticated;
-grant select on table public.prompt_rounds, public.prompt_responses,
-  public.conversation_call_permissions, public.call_sessions,
-  public.conversation_voice_notes to authenticated;
+revoke all on table public.conversation_call_permissions, public.call_sessions, public.conversation_voice_notes from public, anon, authenticated;
+grant select on table public.conversation_call_permissions, public.call_sessions, public.conversation_voice_notes to authenticated;
 
 -- Shared authorization primitive: require both the existing participant helper
 -- and the existing active-pair helper, which also excludes blocks/status=blocked.
@@ -196,62 +151,6 @@ $$;
 alter function private.joyheart_lock_v2_conversation(uuid) owner to postgres;
 revoke all on function private.joyheart_lock_v2_conversation(uuid) from public, anon, authenticated;
 
-drop policy if exists prompt_rounds_participant_read on public.prompt_rounds;
-create policy prompt_rounds_participant_read on public.prompt_rounds
-for select to authenticated using (
-  private.joyheart_v2_can_access_conversation(conversation_id)
-  and exists (
-    select 1 from public.profile_matches match_row
-    where match_row.id = prompt_rounds.match_id
-      and match_row.status = 'active'
-  )
-);
-
-create or replace function private.joyheart_prompt_round_both_submitted(p_round_id uuid)
-returns boolean
-language sql stable security definer set search_path = ''
-as $$
-  select coalesce((
-    select private.joyheart_v2_can_access_conversation(round.conversation_id)
-      and exists (
-        select 1 from public.profile_matches match_row
-        where match_row.id = round.match_id and match_row.status = 'active'
-      )
-      and (
-        select count(*) = 2
-        from public.prompt_responses response
-        join public.profile_matches match_row on match_row.id = round.match_id
-        where response.round_id = round.id
-          and response.submitted_at is not null
-          and response.sender_id in (match_row.member_low, match_row.member_high)
-      )
-    from public.prompt_rounds round
-    where round.id = p_round_id
-  ), false);
-$$;
-alter function private.joyheart_prompt_round_both_submitted(uuid) owner to postgres;
-revoke all on function private.joyheart_prompt_round_both_submitted(uuid) from public, anon;
-grant execute on function private.joyheart_prompt_round_both_submitted(uuid) to authenticated;
-
-drop policy if exists prompt_responses_two_step_read on public.prompt_responses;
-create policy prompt_responses_two_step_read on public.prompt_responses
-for select to authenticated using (
-  exists (
-    select 1
-    from public.prompt_rounds round
-    where round.id = prompt_responses.round_id
-      and private.joyheart_v2_can_access_conversation(round.conversation_id)
-      and exists (
-        select 1 from public.profile_matches match_row
-        where match_row.id = round.match_id and match_row.status = 'active'
-      )
-      and (
-        prompt_responses.sender_id = (select auth.uid())
-        or private.joyheart_prompt_round_both_submitted(round.id)
-      )
-  )
-);
-
 drop policy if exists conversation_call_permissions_participant_read on public.conversation_call_permissions;
 create policy conversation_call_permissions_participant_read on public.conversation_call_permissions
 for select to authenticated using (
@@ -280,15 +179,7 @@ begin
   if current_setting('joyheart.v2_rpc_write', true) is distinct from 'on' then
     raise exception 'Use the approved conversation action' using errcode = '42501';
   end if;
-  if tg_table_name = 'prompt_rounds' then
-    if tg_op = 'UPDATE' then
-      if new.revealed_at is distinct from old.revealed_at or new.status = 'revealed' then
-        if current_setting('joyheart.v2_reveal_write', true) is distinct from 'on' then
-          raise exception 'Reveal state is controlled by the submit action' using errcode = '42501';
-        end if;
-      end if;
-    end if;
-  elsif tg_table_name = 'call_sessions' then
+  if tg_table_name = 'call_sessions' then
     if tg_op = 'UPDATE' then
       if not (
         (old.status = 'ringing' and new.status in ('active', 'rejected', 'missed'))
@@ -311,12 +202,6 @@ $$;
 alter function private.joyheart_v2_write_guard() owner to postgres;
 revoke all on function private.joyheart_v2_write_guard() from public, anon, authenticated;
 
-drop trigger if exists prompt_rounds_v2_write_guard on public.prompt_rounds;
-create trigger prompt_rounds_v2_write_guard before insert or update or delete on public.prompt_rounds
-for each row execute function private.joyheart_v2_write_guard();
-drop trigger if exists prompt_responses_v2_write_guard on public.prompt_responses;
-create trigger prompt_responses_v2_write_guard before insert or update or delete on public.prompt_responses
-for each row execute function private.joyheart_v2_write_guard();
 drop trigger if exists call_permissions_v2_write_guard on public.conversation_call_permissions;
 create trigger call_permissions_v2_write_guard before insert or update or delete on public.conversation_call_permissions
 for each row execute function private.joyheart_v2_write_guard();
@@ -326,131 +211,6 @@ for each row execute function private.joyheart_v2_write_guard();
 drop trigger if exists voice_notes_v2_write_guard on public.conversation_voice_notes;
 create trigger voice_notes_v2_write_guard before insert or update or delete on public.conversation_voice_notes
 for each row execute function private.joyheart_v2_write_guard();
-
-create or replace function private.joyheart_submit_prompt_response(
-  p_round_id uuid, p_response text, p_submit boolean
-) returns boolean
-language plpgsql security definer set search_path = ''
-as $$
-declare
-  v_actor uuid := (select auth.uid());
-  v_round public.prompt_rounds%rowtype;
-  v_pair record;
-  v_clean text := btrim(coalesce(p_response, ''));
-  v_count integer;
-begin
-  select * into v_round from public.prompt_rounds where id = p_round_id;
-  if v_round.id is null then raise exception 'Prompt round unavailable' using errcode = '42501'; end if;
-  select * into v_pair from private.joyheart_lock_v2_conversation(v_round.conversation_id);
-  select * into v_round from public.prompt_rounds where id = p_round_id for update;
-  if v_pair.match_id <> v_round.match_id or v_round.status <> 'answering' then
-    raise exception 'Prompt round unavailable' using errcode = '42501';
-  end if;
-  if char_length(v_clean) not between 1 and 2000 then
-    raise exception 'Response must be between 1 and 2000 characters' using errcode = '22023';
-  end if;
-  if exists (
-    select 1 from public.prompt_responses existing
-    where existing.round_id = p_round_id
-      and existing.sender_id = v_actor
-      and existing.submitted_at is not null
-  ) then
-    raise exception 'Your response has already been submitted' using errcode = '42501';
-  end if;
-  perform set_config('joyheart.v2_rpc_write', 'on', true);
-  insert into public.prompt_responses(round_id, sender_id, response_body, submitted_at)
-  values (p_round_id, v_actor, v_clean, case when p_submit then now() else null end)
-  on conflict (round_id, sender_id) do update
-    set response_body = excluded.response_body,
-        updated_at = now(),
-        submitted_at = coalesce(public.prompt_responses.submitted_at, excluded.submitted_at);
-  select count(*) into v_count from public.prompt_responses
-    where round_id = p_round_id and submitted_at is not null
-      and sender_id in (v_pair.member_low, v_pair.member_high);
-  if v_count = 2 then
-    perform set_config('joyheart.v2_reveal_write', 'on', true);
-    update public.prompt_rounds set status = 'revealed', revealed_at = now(),
-      completed_at = now(), updated_at = now() where id = p_round_id and status = 'answering';
-  end if;
-  return v_count = 2;
-end;
-$$;
-
--- Read state for the prompt UI. The partner response is returned only
--- after both participants have submitted; the underlying table RLS applies too.
-create or replace function private.joyheart_get_prompt_round_state(p_round_id uuid)
-returns table(
-  round_id uuid, mode text, prompt_id uuid, status text, revealed_at timestamptz,
-  own_response text, own_submitted_at timestamptz,
-  partner_response text, partner_submitted_at timestamptz
-)
-language plpgsql stable security definer set search_path = ''
-as $$
-declare v_round public.prompt_rounds%rowtype; v_pair record; v_actor uuid := (select auth.uid());
-begin
-  select * into v_round from public.prompt_rounds where id = p_round_id;
-  if v_round.id is null then raise exception 'Prompt round unavailable' using errcode = '42501'; end if;
-  select * into v_pair from private.joyheart_require_v2_conversation(v_round.conversation_id);
-  if v_pair.match_id <> v_round.match_id then
-    raise exception 'Prompt round unavailable' using errcode = '42501';
-  end if;
-  return query
-    select v_round.id, v_round.mode, v_round.prompt_id, v_round.status, v_round.revealed_at,
-      own.response_body, own.submitted_at,
-      case when reveal.both_submitted then partner.response_body else null end,
-      case when reveal.both_submitted then partner.submitted_at else null end
-    from (select 1) seed
-    left join public.prompt_responses own
-      on own.round_id = v_round.id and own.sender_id = v_actor
-    left join public.prompt_responses partner
-      on partner.round_id = v_round.id and partner.sender_id =
-        case when v_actor = v_pair.member_low then v_pair.member_high else v_pair.member_low end
-    cross join lateral (
-      select count(*) = 2 as both_submitted
-      from public.prompt_responses submitted
-      where submitted.round_id = v_round.id
-        and submitted.submitted_at is not null
-        and submitted.sender_id in (v_pair.member_low, v_pair.member_high)
-    ) reveal;
-end;
-$$;
-alter function private.joyheart_get_prompt_round_state(uuid) owner to postgres;
-revoke all on function private.joyheart_get_prompt_round_state(uuid) from public, anon, authenticated;
-grant execute on function private.joyheart_get_prompt_round_state(uuid) to authenticated;
-
-create or replace function private.joyheart_begin_prompt_round(
-  p_conversation_id uuid, p_mode text, p_prompt_id uuid default null
-) returns uuid
-language plpgsql security definer set search_path = ''
-as $$
-declare v_pair record; v_id uuid;
-begin
-  select * into v_pair from private.joyheart_lock_v2_conversation(p_conversation_id);
-  if p_mode not in ('quick_spark', 'deep_dive') then
-    raise exception 'Invalid prompt mode' using errcode = '22023';
-  end if;
-  if p_prompt_id is not null and not exists (
-    select 1 from public.opening_prompts prompt
-    where prompt.id = p_prompt_id and prompt.is_active is true and prompt.mode = p_mode
-  ) then
-    raise exception 'Prompt is not available for this mode' using errcode = '22023';
-  end if;
-  -- A second participant or another tab may race to start the same match.
-  -- Reuse the existing open round instead of silently skipping the first
-  -- participant's unanswered prompt.
-  select id into v_id from public.prompt_rounds
-    where match_id = v_pair.match_id and status = 'answering'
-    order by created_at desc limit 1 for update;
-  if v_id is not null then
-    return v_id;
-  end if;
-  perform set_config('joyheart.v2_rpc_write', 'on', true);
-  insert into public.prompt_rounds(match_id, conversation_id, mode, prompt_id, created_by)
-    values (v_pair.match_id, p_conversation_id, p_mode, p_prompt_id, (select auth.uid()))
-    returning id into v_id;
-  return v_id;
-end;
-$$;
 
 create or replace function private.joyheart_set_call_permission(
   p_conversation_id uuid, p_permission text
@@ -548,21 +308,6 @@ begin
 end;
 $$;
 
--- Public invoker wrappers. Private SECURITY DEFINER functions re-check auth.uid().
-create or replace function public.joyheart_get_prompt_round_state(uuid)
-returns table(
-  round_id uuid, mode text, prompt_id uuid, status text, revealed_at timestamptz,
-  own_response text, own_submitted_at timestamptz,
-  partner_response text, partner_submitted_at timestamptz
-)
-language sql security invoker set search_path = ''
-as $$ select * from private.joyheart_get_prompt_round_state($1); $$;
-create or replace function public.joyheart_begin_prompt_round(uuid, text, uuid default null)
-returns uuid language sql security invoker set search_path = ''
-as $$ select private.joyheart_begin_prompt_round($1, $2, $3); $$;
-create or replace function public.joyheart_submit_prompt_response(uuid, text, boolean)
-returns boolean language sql security invoker set search_path = ''
-as $$ select private.joyheart_submit_prompt_response($1, $2, $3); $$;
 create or replace function public.joyheart_set_call_permission(uuid, text)
 returns text language sql security invoker set search_path = ''
 as $$ select private.joyheart_set_call_permission($1, $2); $$;
@@ -573,34 +318,8 @@ create or replace function public.joyheart_transition_call_session(uuid, text)
 returns void language sql security invoker set search_path = ''
 as $$ select private.joyheart_transition_call_session($1, $2); $$;
 
-revoke all on function private.joyheart_get_prompt_round_state(uuid) from public, anon, authenticated;
-grant execute on function private.joyheart_get_prompt_round_state(uuid) to authenticated;
-revoke all on function public.joyheart_get_prompt_round_state(uuid) from public, anon, authenticated;
-grant execute on function public.joyheart_get_prompt_round_state(uuid) to authenticated;
 
-revoke all on function private.joyheart_begin_prompt_round(uuid, text, uuid),
-  private.joyheart_submit_prompt_response(uuid, text, boolean),
-  private.joyheart_set_call_permission(uuid, text),
-  private.joyheart_create_call_session(uuid, text),
-  private.joyheart_transition_call_session(uuid, text)
-  from public, anon, authenticated;
-grant execute on function private.joyheart_begin_prompt_round(uuid, text, uuid),
-  private.joyheart_submit_prompt_response(uuid, text, boolean),
-  private.joyheart_set_call_permission(uuid, text),
-  private.joyheart_create_call_session(uuid, text),
-  private.joyheart_transition_call_session(uuid, text) to authenticated;
 
-revoke all on function public.joyheart_begin_prompt_round(uuid, text, uuid),
-  public.joyheart_submit_prompt_response(uuid, text, boolean),
-  public.joyheart_set_call_permission(uuid, text),
-  public.joyheart_create_call_session(uuid, text),
-  public.joyheart_transition_call_session(uuid, text)
-  from public, anon, authenticated;
-grant execute on function public.joyheart_begin_prompt_round(uuid, text, uuid),
-  public.joyheart_submit_prompt_response(uuid, text, boolean),
-  public.joyheart_set_call_permission(uuid, text),
-  public.joyheart_create_call_session(uuid, text),
-  public.joyheart_transition_call_session(uuid, text) to authenticated;
 
 -- Call sessions remain disabled until server routes enforce the Realtime/TURN
 -- environment gate. Permission preference writes are harmless; session creation
