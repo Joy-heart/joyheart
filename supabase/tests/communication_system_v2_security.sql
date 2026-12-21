@@ -14,6 +14,16 @@ begin
  end loop;
  if (select public from storage.buckets where id='joyheart-private-voice-notes') then raise exception 'voice bucket must be private'; end if;
  if has_function_privilege('authenticated','public.joyheart_create_call_session(uuid,text)','EXECUTE') or has_function_privilege('authenticated','public.joyheart_transition_call_session(uuid,text)','EXECUTE') then raise exception 'call session control must remain disabled'; end if;
+ if has_function_privilege('anon','public.joyheart_set_call_permission(uuid,text)','EXECUTE')
+    or has_function_privilege('public','public.joyheart_set_call_permission(uuid,text)','EXECUTE')
+    or not has_function_privilege('authenticated','public.joyheart_set_call_permission(uuid,text)','EXECUTE') then
+   raise exception 'call preference RPC grants are incorrect';
+ end if;
+ if has_function_privilege('anon','private.joyheart_set_call_permission(uuid,text)','EXECUTE')
+    or has_function_privilege('public','private.joyheart_set_call_permission(uuid,text)','EXECUTE')
+    or not has_function_privilege('authenticated','private.joyheart_set_call_permission(uuid,text)','EXECUTE') then
+   raise exception 'private call preference RPC grants are incorrect';
+ end if;
  if has_function_privilege('authenticated','public.joyheart_prepare_voice_note_upload(uuid,text,bigint,integer)','EXECUTE') or has_function_privilege('service_role','public.joyheart_prepare_voice_note_upload(uuid,text,bigint,integer)','EXECUTE') then raise exception 'voice upload preparation must remain disabled'; end if;
 end
 $$;
