@@ -97,6 +97,28 @@ export default function SiteHeader() {
   async function logout() {
     if (!supabase) return;
     setLogoutError("");
+    // Remove this account's server-side push endpoint before invalidating its
+    // session, otherwise this browser could keep receiving private alerts.
+    if ("serviceWorker" in navigator && "PushManager" in window) {
+      try {
+        const registration = await navigator.serviceWorker.ready;
+        const pushSubscription = await registration.pushManager.getSubscription();
+        if (pushSubscription) {
+          const { error: deleteError } = await supabase
+            .from("member_push_subscriptions")
+            .delete()
+            .eq("endpoint", pushSubscription.endpoint);
+          if (deleteError) {
+            setLogoutError("We could not safely disable this device's message alerts. Please try again.");
+            return;
+          }
+          await pushSubscription.unsubscribe();
+        }
+      } catch {
+        setLogoutError("We could not safely disable this device's message alerts. Please try again.");
+        return;
+      }
+    }
     const result = await signOutCurrentAccount(supabase, "account");
     if (!result.ok) { setLogoutError(result.message); return; }
     window.location.assign("/");
