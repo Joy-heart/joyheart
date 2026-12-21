@@ -55,13 +55,19 @@ self.addEventListener("push", (event) => {
   try { payload = event.data ? event.data.json() : {}; } catch { payload = {}; }
   const title = typeof payload.title === "string" ? payload.title.slice(0, 80) : "JoyHeart";
   const body = typeof payload.body === "string" ? payload.body.slice(0, 120) : "You have a new notification.";
-  const url = typeof payload.url === "string" && /^\/messages\/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(payload.url) ? payload.url : "/notifications";
+  const url = typeof payload.url === "string" && /^\\/messages\\/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(payload.url) ? payload.url : "/notifications";
+
+  // Ask the browser/OS to present a normal, audible notification and vibrate.
+  // Android still controls heads-up display and sound through notification settings.
   event.waitUntil(self.registration.showNotification(title, {
     body,
     icon: "/pwa-192.png",
     badge: "/pwa-192.png",
     data: { url },
     tag: typeof payload.tag === "string" ? payload.tag.slice(0, 120) : "joyheart-notification",
+    silent: false,
+    vibrate: [200, 100, 200],
+    requireInteraction: true,
   }));
 });
 
@@ -70,7 +76,7 @@ self.addEventListener("notificationclick", (event) => {
   const candidate = event.notification.data && typeof event.notification.data.url === "string"
     ? event.notification.data.url
     : "";
-  const target = candidate === "/notifications" || /^\/messages\/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(candidate)
+  const target = candidate === "/notifications" || /^\\/messages\\/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(candidate)
     ? candidate
     : "/notifications";
   event.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
