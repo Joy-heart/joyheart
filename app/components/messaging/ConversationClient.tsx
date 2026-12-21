@@ -51,6 +51,7 @@ export default function ConversationClient({ conversationId, matchId, currentUse
   const [reactions, setReactions] = useState<MessageReaction[]>([]);
   const [reactionsReady, setReactionsReady] = useState(false);
   const [pickerFor, setPickerFor] = useState<string | null>(null);
+  const [actionsFor, setActionsFor] = useState<string | null>(null);
   const [images, setImages] = useState<ChatImage[]>([]);
   const [drafts, setDrafts] = useState<ImageDraft[]>([]);
   const [viewer, setViewer] = useState<{ items: ChatImage[]; index: number } | null>(null);
@@ -485,12 +486,15 @@ export default function ConversationClient({ conversationId, matchId, currentUse
           <div>{message.deleted_at ? "This message was deleted" : messageText(message.body)}</div>
           {!message.deleted_at && images.some((image) => image.messageId === message.id) ? <div className="chat-image-grid">{images.filter((image) => image.messageId === message.id).map((image) => <button type="button" key={image.id} onClick={() => setViewer({ items: images.filter((item) => item.messageId === message.id), index: images.filter((item) => item.messageId === message.id).findIndex((item) => item.id === image.id) })}><img src={"/api/conversation-media/images/" + image.id + "/thumb"} alt="" referrerPolicy="no-referrer" /></button>)}</div> : null}
           <small style={{display:"block",opacity:.7,marginTop:6}}>{new Date(message.created_at).toLocaleString()}{message.edited_at && !message.deleted_at ? " · edited" : ""}{own && message.read_at ? " · Seen" : ""}</small>
-          {!message.deleted_at && <div className="chat-message-actions">
-            <button type="button" onClick={() => void copyMessage(message)}>Copy</button>
-            {!conversationClosed && <button type="button" onClick={() => { setReplyTo(message); setEditing(null); }}>Reply</button>}
-            {own && !conversationClosed && <button type="button" onClick={() => { setEditing(message); setDrafts([]); setBody(messageText(message.body)); setReplyTo(null); }}>Edit</button>}
-            {own && !conversationClosed && <button type="button" onClick={() => void deleteMessage(message)} disabled={busy}>Delete</button>}
-            {!own && !conversationClosed && <button type="button" onClick={() => router.push(`/report?member=${encodeURIComponent(otherMemberId)}&conversation=${encodeURIComponent(conversationId)}&message=${encodeURIComponent(message.id)}`)}>Report message</button>}
+          {!message.deleted_at && <div className="chat-message-tools">
+            <button type="button" className="chat-message-more" aria-label="Message actions" aria-expanded={actionsFor === message.id} onClick={() => setActionsFor((current) => current === message.id ? null : message.id)}>⋯</button>
+            {actionsFor === message.id && <div className="chat-message-actions" role="menu" aria-label="Message actions">
+              <button type="button" role="menuitem" onClick={() => { void copyMessage(message); setActionsFor(null); }}>Copy</button>
+              {!conversationClosed && <button type="button" role="menuitem" onClick={() => { setReplyTo(message); setEditing(null); setActionsFor(null); }}>Reply</button>}
+              {own && !conversationClosed && <button type="button" role="menuitem" onClick={() => { setEditing(message); setDrafts([]); setBody(messageText(message.body)); setReplyTo(null); setActionsFor(null); }}>Edit</button>}
+              {own && !conversationClosed && <button type="button" role="menuitem" onClick={() => { setActionsFor(null); void deleteMessage(message); }} disabled={busy}>Delete</button>}
+              {!own && !conversationClosed && <button type="button" role="menuitem" onClick={() => router.push(`/report?member=${encodeURIComponent(otherMemberId)}&conversation=${encodeURIComponent(conversationId)}&message=${encodeURIComponent(message.id)}`)}>Report</button>}
+            </div>}
           </div>}
           </article>
           {reactionsReady && !message.deleted_at && !conversationClosed ? <div className="chat-reactions" role="group" aria-label={"Reactions on " + name + "'s message"}>
@@ -505,14 +509,20 @@ export default function ConversationClient({ conversationId, matchId, currentUse
     {notice && <p className="member-alert" role="status">{notice} {undoPrefs ? <button type="button" onClick={() => { const previous = undoPrefs; setUndoPrefs(null); void updatePrefs(previous); }}>Undo</button> : null}</p>}
     <p className="chat-typing" role="status" aria-live="polite">{otherTyping ? "Typing…" : ""}</p>
     {!conversationClosed && <form className="chat-compose" onSubmit={editing ? saveEdit : sendMessage}>
-      {(replyTo || editing) && <div className="chat-compose-context">{editing ? "Editing your message" : "Replying to " + (replyTo ? (replyTo.sender_id === currentUserId ? "you" : otherDisplayName) : "") + ": " + replyExcerpt(messageText(replyTo?.body))} <button type="button" onClick={() => { setReplyTo(null); setEditing(null); setBody(""); }}>Cancel</button></div>}
+      {(replyTo || editing) && <div className="chat-compose-context">
+        <div className="chat-compose-context-copy">
+          <strong>{editing ? "Editing message" : "Replying to " + (replyTo?.sender_id === currentUserId ? "you" : otherDisplayName)}</strong>
+          {!editing && <span>{replyExcerpt(messageText(replyTo?.body))}</span>}
+        </div>
+        <button type="button" className="chat-compose-context-close" aria-label={editing ? "Cancel editing" : "Cancel reply"} onClick={() => { setReplyTo(null); setEditing(null); }}>×</button>
+      </div>}
       {drafts.length > 0 && <div className="chat-drafts">{drafts.map((draft) => <div key={draft.key} className="chat-draft">
         <img src={draft.previewUrl} alt="" />
         <button type="button" onClick={() => void removeDraft(draft)}>Remove</button>
         {draft.status === "uploading" ? <span>Uploading…</span> : null}
         {draft.status === "error" && draft.file ? <button type="button" onClick={() => void uploadDraft(draft.key, draft.file as File)}>Retry</button> : null}
       </div>)}</div>}
-      <textarea aria-label={editing ? "Edit message" : "Your message"} maxLength={4000} placeholder={editing ? "Write a thoughtful message…" : "Write a message, or add up to four images…"} value={body} onBlur={() => stopTyping()} onChange={(event) => { setBody(event.target.value); noteTyping(); }} />
+      <textarea aria-label={editing ? "Edit message" : "Your message"} maxLength={4000} placeholder={editing ? "Edit your message…" : "Write a message…"} value={body} onBlur={() => stopTyping()} onChange={(event) => { setBody(event.target.value); noteTyping(); }} />
       {!editing ? <label className="member-action secondary chat-image-picker" aria-label="Add photos" title="Add photos">+<input ref={fileRef} type="file" accept="image/*" multiple onChange={(event) => addImages(event.target.files)} /></label> : null}
       {!editing && images.length > 0 ? <button className="member-action secondary chat-gallery-button" type="button" aria-label="Open conversation photos" title="Open conversation photos" onClick={() => setGalleryOpen(true)}>▧</button> : null}
       <button className="member-action chat-send-button" type="submit" aria-label={editing ? "Save edit" : "Send message"} title={editing ? "Save edit" : "Send message"} disabled={busy || (editing ? !body.trim() : !imageDraftsSendable(body, drafts))}>{busy ? "…" : editing ? "✓" : "➤"}</button>
