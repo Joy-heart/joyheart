@@ -82,6 +82,14 @@ test("communication lounge is integrated additively without replacing existing c
   assert.match(lounge, /<OpeningActs/);
   assert.match(lounge, /<OpeningActs/);
   assert.match(lounge, /Private voice notes/);
+  assert.match(lounge, /startRecording/);
+  assert.match(lounge, /navigator\.mediaDevices\?\.getUserMedia/);
+  assert.match(lounge, /MediaRecorder\.isTypeSupported/);
+  assert.match(lounge, /MAX_RECORDING_MS = 120_000/);
+  assert.match(lounge, /Stop and send/);
+  assert.match(lounge, /Discard/);
+  assert.match(lounge, /Recording is active/);
+  assert.match(lounge, /stream\.getTracks\(\)\.forEach\(track=>track\.stop\(\)\)/);
   assert.match(lounge, /uploadVoiceNote/);
   assert.match(voicePlayback, /joyheart_authorize_voice_note/);
   assert.match(lounge, /conversation-media\/voice-notes/);
