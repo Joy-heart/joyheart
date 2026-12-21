@@ -20,7 +20,8 @@ create index if not exists member_notifications_recipient_unread_idx
 alter table public.member_notifications enable row level security;
 alter table public.member_notifications force row level security;
 revoke all on public.member_notifications from public, anon, authenticated;
-grant select, update on public.member_notifications to authenticated;
+grant select on public.member_notifications to authenticated;
+grant update (read_at) on public.member_notifications to authenticated;
 
 drop policy if exists member_notifications_read_own on public.member_notifications;
 create policy member_notifications_read_own
