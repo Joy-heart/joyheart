@@ -6,8 +6,10 @@ on:
     paths:
       - "supabase/migrations/20261221120000_joyheart_member_message_notifications.sql"
       - "supabase/migrations/20261221130000_joyheart_member_push_subscriptions.sql"
+      - "supabase/migrations/20261221140000_joyheart_member_push_dispatch.sql"
       - "supabase/tests/member_notifications_fixture.sql"
       - "supabase/tests/member_notifications.sql"
+      - "supabase/tests/member_push_dispatch.sql"
       - ".github/workflows/member-notifications-migration-validation.yml"
 
 permissions:
@@ -45,7 +47,15 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261221130000_joyheart_member_push_subscriptions.sql
+      - name: Apply dispatch migration with isolated pg_net test double
+        env:
+          PGPASSWORD: postgres
+        run: sed '/^create extension if not exists pg_net;$/d' supabase/migrations/20261221140000_joyheart_member_push_dispatch.sql | psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1
       - name: Test notification ownership, immutable fields and mute behavior
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/tests/member_notifications.sql
+      - name: Test secure push dispatch and Vault configuration
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/tests/member_push_dispatch.sql
