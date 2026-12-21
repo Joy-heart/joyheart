@@ -7,13 +7,15 @@ import {
 export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest, context: { params: Promise<{ id: string }> }) {
-  // Audio elements may omit Origin on a same-origin GET, so allow an absent
-  // Origin header. If supplied, it must match exactly; Fetch Metadata must not
-  // identify a cross-origin request. Authorization below remains mandatory.
+  // Audio elements may omit Origin on a same-origin GET. In that case require
+  // Fetch Metadata to explicitly identify a same-origin request. If Origin is
+  // present it must match exactly, and any cross-site Fetch Metadata is denied.
   const origin = request.headers.get("origin");
   const fetchSite = request.headers.get("sec-fetch-site");
+  const hasSameOriginSignal = origin === request.nextUrl.origin || fetchSite === "same-origin";
   if ((origin !== null && origin !== request.nextUrl.origin)
-      || (fetchSite !== null && fetchSite !== "same-origin")) {
+      || (fetchSite !== null && fetchSite !== "same-origin")
+      || !hasSameOriginSignal) {
     return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
   }
   const { id } = await context.params;

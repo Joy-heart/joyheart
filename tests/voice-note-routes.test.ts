@@ -42,6 +42,29 @@ test("cross-origin playback is rejected before authentication or storage access"
   assert.equal(voiceAdminState.calls, 0);
 });
 
+test("playback without Origin is allowed only with same-origin Fetch Metadata", async () => {
+  voiceAuth.user = user;
+  voiceAuth.rpcData = { object_path: id + "/" + id, mime_type: "audio/webm" };
+  voiceAdminState.downloadData = new Blob([new Uint8Array([1, 2, 3])], { type: "audio/webm" });
+  const response = await GET(req({ headers: { origin: null, "sec-fetch-site": "same-origin" } }) as never, ctx);
+  assert.equal(response.status, 200);
+  assert.equal(voiceAuth.rpcCalls[0].name, "joyheart_authorize_voice_note");
+});
+
+test("playback without Origin or Fetch Metadata is rejected before authentication", async () => {
+  const response = await GET(req({ headers: { origin: null, "sec-fetch-site": null } }) as never, ctx);
+  assert.equal(response.status, 404);
+  assert.equal(voiceAuth.rpcCalls.length, 0);
+  assert.equal(voiceAdminState.calls, 0);
+});
+
+test("playback with mismatched Origin is rejected even when Fetch Metadata says same-origin", async () => {
+  const response = await GET(req({ headers: { origin: "https://attacker.example", "sec-fetch-site": "same-origin" } }) as never, ctx);
+  assert.equal(response.status, 404);
+  assert.equal(voiceAuth.rpcCalls.length, 0);
+  assert.equal(voiceAdminState.calls, 0);
+});
+
 test("anonymous playback never reaches the authorization RPC or private bucket", async () => {
   const response = await GET(req() as never, ctx);
   assert.equal(response.status, 404);
