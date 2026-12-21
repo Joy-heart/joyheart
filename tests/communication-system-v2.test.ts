@@ -92,6 +92,9 @@ test("communication lounge is integrated additively without replacing existing c
   assert.match(lounge, /conversation_call_permissions/);
   assert.match(lounge, /setInterval\(\(\) => \{ void refreshCallPermissions\(\); void refreshVoiceNotes\(\); \}, 8000\)/);
   assert.match(lounge, /clearInterval\(refreshTimer\)/);
+  assert.match(lounge, /if\(voiceBusy\)return/);
+  assert.match(lounge, /You can still remove voice notes you sent/);
+  assert.match(migration, /sender_id = \(select auth\.uid\(\)\)[\s\S]*joyheart_v2_can_access_conversation/);
   assert.match(lounge, /Withdraw/);
   assert.match(lounge, /Allow audio/);
   assert.match(lounge, /Allow video/);
