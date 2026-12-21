@@ -108,11 +108,14 @@ export default function SiteHeader() {
             .from("member_push_subscriptions")
             .delete()
             .eq("endpoint", pushSubscription.endpoint);
-          if (deleteError) {
+          let browserUnsubscribed = false;
+          try { browserUnsubscribed = await pushSubscription.unsubscribe(); } catch { /* handled below */ }
+          // Either removing the server row or invalidating the browser endpoint
+          // is sufficient to stop future delivery. Require at least one.
+          if (deleteError && !browserUnsubscribed) {
             setLogoutError("We could not safely disable this device's message alerts. Please try again.");
             return;
           }
-          await pushSubscription.unsubscribe();
         }
       } catch {
         setLogoutError("We could not safely disable this device's message alerts. Please try again.");
