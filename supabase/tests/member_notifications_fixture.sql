@@ -26,3 +26,26 @@ create table public.profile_blocks (blocker_id uuid not null, blocked_id uuid no
 create table public.conversation_member_prefs (
   user_id uuid not null, conversation_id uuid not null, notifications text not null
 );
+
+-- Test doubles for Supabase Vault and pg_net. The workflow strips only the
+-- CREATE EXTENSION statement; the dispatch function and trigger remain real.
+create schema vault;
+create table vault.test_secrets(name text primary key, decrypted_secret text not null);
+create view vault.decrypted_secrets as select name, decrypted_secret from vault.test_secrets;
+create schema net;
+create table net.test_http_requests (
+  id bigint generated always as identity primary key,
+  url text not null,
+  headers jsonb not null,
+  body jsonb not null,
+  timeout_milliseconds integer not null
+);
+create function net.http_post(url text, headers jsonb, body jsonb, timeout_milliseconds integer)
+returns bigint language plpgsql as $$
+declare v_id bigint;
+begin
+  insert into net.test_http_requests(url, headers, body, timeout_milliseconds)
+  values (url, headers, body, timeout_milliseconds) returning id into v_id;
+  return v_id;
+end;
+$$;
