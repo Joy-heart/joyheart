@@ -167,7 +167,10 @@ drop policy if exists conversation_voice_notes_participant_read on public.conver
 create policy conversation_voice_notes_participant_read on public.conversation_voice_notes
 for select to authenticated using (
   deleted_at is null and upload_complete is true
-  and private.joyheart_v2_can_access_conversation(conversation_id)
+  and (
+    sender_id = (select auth.uid())
+    or private.joyheart_v2_can_access_conversation(conversation_id)
+  )
 );
 
 -- A transaction-local capability prevents direct client writes and direct
