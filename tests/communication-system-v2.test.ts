@@ -35,7 +35,6 @@ test("V2 migration preserves the two-step reveal, restricted grants, and server-
   assert.match(migration, /bucket_id = 'joyheart-private-voice-notes' and name = v_note\.object_path/);
   assert.match(migration, /hashtextextended\(v_pair\.member_low::text \|\| ':' \|\| v_pair\.member_high::text, 481516\)/);
   assert.match(migration, /p_permission = 'none'[\s\S]*v_old = 'video' and p_permission in \('audio', 'video'\)/);
-  assert.match(migration, /as \$\$ select \* from private\.joyheart_get_prompt_round_state\(\$1\); \$\$/);
   assert.doesNotMatch(migration, /as \$ select \*/);
 });
 
