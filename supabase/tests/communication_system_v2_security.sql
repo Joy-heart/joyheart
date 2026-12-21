@@ -135,7 +135,7 @@ insert into public.profile_blocks(blocker_id,blocked_id)
 -- so they can remove it; the other participant loses access immediately.
 set local role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',true);
-do $
+do $$
 begin
  if not exists (
    select 1 from public.conversation_voice_notes
@@ -143,9 +143,9 @@ begin
  ) then
    raise exception 'sender lost access to own voice-note removal metadata after block';
  end if;
-end $;
+end $$;
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000002',true);
-do $
+do $$
 begin
  if exists (
    select 1 from public.conversation_voice_notes
@@ -153,7 +153,7 @@ begin
  ) then
    raise exception 'blocked partner retained access to sender voice-note metadata';
  end if;
-end $;
+end $$;
 reset role;
 
 -- A blocked conversation cannot grant or change call consent. The active-pair
