@@ -316,7 +316,7 @@ returns uuid language sql security invoker set search_path = ''
 as $$ select private.joyheart_create_call_session($1, $2); $$;
 create or replace function public.joyheart_transition_call_session(uuid, text)
 returns void language sql security invoker set search_path = ''
-as $ select private.joyheart_transition_call_session($1, $2); $;
+as $$ select private.joyheart_transition_call_session($1, $2); $$;
 
 -- Explicitly close PostgreSQL's default PUBLIC EXECUTE grant on the member
 -- preference RPC and its private implementation. Only authenticated members
