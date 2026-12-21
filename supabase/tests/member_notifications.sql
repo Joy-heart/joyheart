@@ -34,7 +34,7 @@ set role authenticated;
 update public.member_notifications set read_at=pg_catalog.now()
  where recipient_id='00000000-0000-4000-8000-000000000002';
 reset role;
-do $
+do $$
 begin
  if (select count(*) from public.member_notifications where read_at is not null) <> 1 then
    raise exception 'recipient could not mark notification read';
