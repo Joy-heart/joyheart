@@ -1,14 +1,17 @@
 \set ON_ERROR_STOP on
+-- Use a non-participant sender for these fixture messages so the message
+-- notification trigger does not create rows that this dispatch test inserts
+-- explicitly. This keeps the test independent of notification mute state.
 insert into public.messages(id, conversation_id, sender_id) values
   ('30000000-0000-4000-8000-000000000003',
    '20000000-0000-4000-8000-000000000001',
-   '00000000-0000-4000-8000-000000000001'),
+   '00000000-0000-4000-8000-000000000099'),
   ('30000000-0000-4000-8000-000000000004',
    '20000000-0000-4000-8000-000000000001',
-   '00000000-0000-4000-8000-000000000001'),
+   '00000000-0000-4000-8000-000000000099'),
   ('30000000-0000-4000-8000-000000000005',
    '20000000-0000-4000-8000-000000000001',
-   '00000000-0000-4000-8000-000000000001');
+   '00000000-0000-4000-8000-000000000099');
 
 -- Missing Vault values must never cause an outbound request.
 insert into public.member_notifications
