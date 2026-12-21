@@ -45,7 +45,7 @@ returns bigint language plpgsql as $$
 declare v_id bigint;
 begin
   insert into net.test_http_requests(url, headers, body, timeout_milliseconds)
-  values (url, headers, body, timeout_milliseconds) returning id into v_id;
+  values ($1, $2, $3, $4) returning id into v_id;
   return v_id;
 end;
 $$;
