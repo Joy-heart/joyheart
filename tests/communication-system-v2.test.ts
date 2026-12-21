@@ -91,6 +91,10 @@ test("communication lounge is integrated additively without replacing existing c
   assert.match(lounge, /Recording is active/);
   assert.match(lounge, /stream\.getTracks\(\)\.forEach\(track=>track\.stop\(\)\)/);
   assert.match(lounge, /uploadVoiceNote/);
+  assert.match(lounge, /voiceNotesAvailable/);
+  assert.match(lounge, /disabled=\{closed\|\|voiceBusy\|\|!voiceNotesAvailable\}/);
+  assert.match(lounge, /database update is not installed/);
+  assert.match(lounge, /Voice-note service is unavailable until the database update is installed/);
   assert.match(voicePlayback, /joyheart_authorize_voice_note/);
   assert.match(lounge, /conversation-media\/voice-notes/);
   assert.match(lounge, /deleteVoiceNote/);
