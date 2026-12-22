@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 type CallPermission = "none" | "audio" | "video";
 type LiveCall = { id:string; conversation_id:string; caller_id:string; callee_id:string; call_type:"audio"|"video"; status:"ringing"|"active"|"ended"|"rejected"|"missed"; created_at:string };
 
-export default function LiveCallControls({conversationId,otherName,closed,myPermission,partnerPermission,currentUserId}:{conversationId:string;otherName:string;closed:boolean;myPermission:CallPermission;partnerPermission:CallPermission;currentUserId:string|null}) {
+export default function LiveCallControls({conversationId,otherName,closed,myPermission,partnerPermission,currentUserId,permissionsLoaded,callRequest}:{conversationId:string;otherName:string;closed:boolean;myPermission:CallPermission;partnerPermission:CallPermission;currentUserId:string|null;permissionsLoaded:boolean;callRequest:{type:"audio"|"video";id:number}|null}) {
  const [call,setCall]=useState<LiveCall|null>(null);
  const [busy,setBusy]=useState(false);
  const [status,setStatus]=useState("");
@@ -23,6 +23,7 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
  const alive=useRef(true);
  const connectionGeneration=useRef(0);
  const refreshGeneration=useRef(0);
+ const handledCallRequest=useRef<number|null>(null);
 
  const api=useCallback(async(url:string,method="GET",body?:unknown)=>{
   const response=await fetch(url,{method,credentials:"same-origin",headers:{"Content-Type":"application/json"},...(body===undefined?{}:{body:JSON.stringify(body)})});
@@ -111,6 +112,7 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
   try{const data=await api("/api/conversations/"+encodeURIComponent(conversationId)+"/calls","POST",{callType:type});setCall(data.call);}
   catch(e){setStatus(e instanceof Error?e.message:"Could not start the call.");}finally{setBusy(false);}
  }
+ useEffect(()=>{if(!callRequest||!permissionsLoaded||!currentUserId||handledCallRequest.current===callRequest.id)return;handledCallRequest.current=callRequest.id;void start(callRequest.type);},[callRequest,permissionsLoaded,currentUserId,myPermission,partnerPermission]);
  async function transition(next:"active"|"rejected"|"ended"){
   if(!call||busy)return;setBusy(true);
   try{
