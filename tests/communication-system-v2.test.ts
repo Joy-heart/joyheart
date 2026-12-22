@@ -355,3 +355,10 @@ test("live call setup is invalidated when the call ends during asynchronous medi
   assert.match(controls, /if\(isCurrent\(\)\)\{stopMedia\(\)/);
   assert.match(controls, /else\{if\(busyNegotiating\.current\|\|peer\.current\|\|localStreamRef\.current\)stopMedia\(\);\}/);
 });
+
+
+test("call API does not allow clients to mark invitations missed", () => {
+  const route = readFileSync(new URL("../app/api/calls/[sessionId]/route.ts", import.meta.url), "utf8");
+  assert.match(route, /!\["active", "rejected", "ended"\]\.includes\(String\(body\.status\)\)/);
+  assert.doesNotMatch(route, /!\["active", "rejected", "ended", "missed"\]/);
+});
