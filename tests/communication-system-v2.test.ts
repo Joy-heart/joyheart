@@ -280,7 +280,7 @@ test("SFU session creation does not expose peer locators or share a connection a
   assert.match(route, /sessionId: registered\.own_provider_session_id/);
   assert.doesNotMatch(route, /peerSessionId:\s*registered\.peer_provider_session_id/);
   assert.match(route, /claim_state === "ready"[\s\S]*?another tab or device/);
-  assert.match(controls, /alreadyConnectedElsewhere[\s\S]*?tab or device/);
+  assert.match(controls, /alreadyConnectedElsewhere[\s\S]*?includes\("tab"\)/);
 });
 
 
