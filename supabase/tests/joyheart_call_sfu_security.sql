@@ -40,6 +40,10 @@ begin
   or not has_function_privilege('service_role','public.joyheart_server_get_own_sfu_session(uuid,uuid)','EXECUTE') then
   raise exception 'own SFU lookup grants are incorrect';
  end if;
+ if has_function_privilege('authenticated','public.joyheart_server_heartbeat_call_session(uuid,uuid)','EXECUTE')
+  or not has_function_privilege('service_role','public.joyheart_server_heartbeat_call_session(uuid,uuid)','EXECUTE') then
+  raise exception 'call heartbeat grants are incorrect';
+ end if;
 end $$;
 
 set local role service_role;
@@ -51,6 +55,10 @@ select set_config('test.call_id', :'call_id', true);
 select id from public.joyheart_server_transition_call_session(
  current_setting('test.call_id')::uuid,
  '00000000-0000-4000-8000-000000000002','active'
+);
+select public.joyheart_server_heartbeat_call_session(
+ current_setting('test.call_id')::uuid,
+ '00000000-0000-4000-8000-000000000001'
 );
 select * from public.joyheart_server_register_sfu_session(
  current_setting('test.call_id')::uuid,
