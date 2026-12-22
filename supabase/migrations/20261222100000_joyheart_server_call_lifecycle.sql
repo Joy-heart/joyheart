@@ -116,9 +116,9 @@ begin
   if v_session.status = 'ringing'
      and v_session.created_at < now() - interval '60 seconds' then
     perform set_config('joyheart.v2_rpc_write', 'on', true);
-    update public.call_sessions
+    update public.call_sessions s
       set status = 'missed', updated_at = now(), ended_at = now()
-      where id = p_session_id and status = 'ringing';
+      where s.id = p_session_id and s.status = 'ringing';
     return query
       select s.id, s.conversation_id, s.caller_id, s.callee_id, s.call_type, s.status
       from public.call_sessions s where s.id = p_session_id;
@@ -177,8 +177,8 @@ begin
   if p_actor_id is null then
     raise exception 'Call unavailable' using errcode = '42501';
   end if;
-  select conversation_id into v_conversation_id
-    from public.call_sessions where id = p_session_id;
+  select s.conversation_id into v_conversation_id
+    from public.call_sessions s where s.id = p_session_id;
   if v_conversation_id is null then
     raise exception 'Call unavailable' using errcode = '42501';
   end if;
