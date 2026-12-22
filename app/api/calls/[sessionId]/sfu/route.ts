@@ -30,6 +30,16 @@ export async function POST(request: NextRequest, context: { params: Promise<{ se
     const authorized = await authorizedSession(sessionId, auth.user.id);
     if (!authorized) return voiceJsonError("This call is not available.", 404);
 
+    const { data: existingData, error: existingError } = await authorized.admin.rpc("joyheart_server_get_own_sfu_session", {
+      p_call_session_id: sessionId,
+      p_actor_id: auth.user.id,
+    });
+    if (existingError) return voiceJsonError("The call media session could not be checked.", 409);
+    const existing = Array.isArray(existingData) ? existingData[0] : existingData;
+    if (existing?.own_provider_session_id) {
+      return Response.json({ ok: true, sessionId: existing.own_provider_session_id }, { headers: HEADERS });
+    }
+
     const created = await cloudflareSfuRequest<{ sessionId?: string }>("/sessions/new", {
       method: "POST",
     });
