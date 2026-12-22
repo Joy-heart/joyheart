@@ -330,7 +330,8 @@ test("SFU subscription holds the participant mutation lease through SDP renegoti
   const subscribeEnd = tracks.indexOf('return voiceJsonError("Unknown media operation."', subscribeStart);
   const subscribe = tracks.slice(subscribeStart, subscribeEnd);
   assert.match(subscribe, /return Response\.json\(\{ ok: true, \.\.\.result, mutationToken \}/);
-  assert.match(subscribe, /if \(!validDescription\([\s\S]*?await releaseMutation\(\)/);\n  assert.match(subscribe, /\/\/ Keep the lease across the follow-up SDP renegotiation request\.[\s\S]*?return Response\.json\(\{ ok: true, \.\.\.result, mutationToken \}/);
+  assert.match(subscribe, /if \(!validDescription\([\s\S]*?await releaseMutation\\(\\)/);
+  assert.match(subscribe, /\/\/ Keep the lease across the follow-up SDP renegotiation request\.[\s\S]*?return Response\.json\(\{ ok: true, \.\.\.result, mutationToken \}/);
   assert.match(renegotiate, /p_existing_token: mutationToken/);
   assert.match(renegotiate, /joyheart_server_release_sfu_mutation/);
   assert.match(controls, /mutationToken:received\.mutationToken/);
