@@ -70,7 +70,7 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
      const names=session.call_type==="video"?["microphone","camera"]:["microphone"];
      const received=await api("/api/calls/"+encodeURIComponent(session.id)+"/sfu/tracks","POST",{action:"subscribe",trackNames:names});
      if(!received.sessionDescription)throw new Error("The other member has not published media yet.");
-     if(received.requiresImmediateRenegotiation!==false){
+     {
       await pc.setRemoteDescription(received.sessionDescription);
       const answer=await pc.createAnswer();await pc.setLocalDescription(answer);await waitIce(pc);
       await api("/api/calls/"+encodeURIComponent(session.id)+"/sfu/renegotiate","PUT",{sessionDescription:pc.localDescription});
