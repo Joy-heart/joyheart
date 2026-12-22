@@ -54,6 +54,28 @@ end;
 $sfu$;
 alter function private.joyheart_server_register_sfu_session(uuid,uuid,text) owner to postgres;
 
+create function private.joyheart_server_get_own_sfu_session(
+  p_call_session_id uuid, p_actor_id uuid
+) returns table(own_provider_session_id text)
+language plpgsql volatile security definer set search_path = ''
+as $sfu$
+declare v_call public.call_sessions%rowtype; v_pair record;
+begin
+  if p_actor_id is null then raise exception 'Call unavailable' using errcode = '42501'; end if;
+  select * into v_call from public.call_sessions where id=p_call_session_id;
+  if not found or v_call.status <> 'active'
+     or p_actor_id not in (v_call.caller_id,v_call.callee_id) then
+    raise exception 'Call unavailable' using errcode = '42501';
+  end if;
+  select * into v_pair
+    from private.joyheart_server_voice_pair(v_call.conversation_id,p_actor_id);
+  return query select s.provider_session_id
+    from public.call_sfu_participant_sessions s
+    where s.call_session_id=p_call_session_id and s.user_id=p_actor_id;
+end;
+$sfu$;
+alter function private.joyheart_server_get_own_sfu_session(uuid,uuid) owner to postgres;
+
 create or replace function private.joyheart_server_get_sfu_peer_session(
   p_call_session_id uuid, p_actor_id uuid
 ) returns table(peer_provider_session_id text)
