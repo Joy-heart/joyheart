@@ -31,7 +31,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ se
     if (!authorized) return voiceJsonError("This call is not available.", 404);
 
     const created = await cloudflareSfuRequest<{ sessionId?: string }>("/sessions/new", {
-      method: "POST", body: JSON.stringify({}),
+      method: "POST",
     });
     if (!created.sessionId || typeof created.sessionId !== "string" || created.sessionId.length > 256) {
       return voiceJsonError("The call media session could not be created.", 502);
