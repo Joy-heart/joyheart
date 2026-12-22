@@ -23,6 +23,7 @@ export type CloudflareTurnCredentials = {
 
 const REALTIME_API = "https://rtc.live.cloudflare.com/v1";
 const TURN_CREDENTIAL_TTL_SECONDS = 60 * 60 * 3;
+const PROVIDER_REQUEST_TIMEOUT_MS = 25_000;
 
 function required(value: string | undefined, name: string): string {
   if (!value || !value.trim()) throw new Error(`Missing server configuration: ${name}`);
@@ -44,6 +45,7 @@ async function cloudflareJson<T>(
       ...init.headers,
     },
     cache: "no-store",
+    signal: init.signal ?? AbortSignal.timeout(PROVIDER_REQUEST_TIMEOUT_MS),
   });
   if (!response.ok) {
     // Do not forward Cloudflare response bodies: they may contain provider
