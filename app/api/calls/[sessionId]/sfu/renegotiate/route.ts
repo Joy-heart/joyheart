@@ -53,7 +53,7 @@ export async function PUT(request: NextRequest, context: { params: Promise<{ ses
     }
     const mutationToken = claim.mutation_token;
     const result = await cloudflareSfuRequest<Record<string, unknown>>(
-      "/sessions/" + encodeURIComponent(String(own.provider_session_id)) + "/renegotiate",
+      "/sessions/" + encodeURIComponent(String(own.own_provider_session_id)) + "/renegotiate",
       { method: "PUT", body: JSON.stringify({ sessionDescription: description }) },
     );
     await admin.rpc("joyheart_server_release_sfu_mutation", {
