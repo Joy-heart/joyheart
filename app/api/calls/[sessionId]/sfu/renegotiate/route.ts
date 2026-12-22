@@ -1,0 +1,51 @@
+import { NextRequest } from "next/server";
+import { areCommunicationCallsAvailable } from "@/app/lib/messaging/communication-call-availability";
+import { cloudflareSfuRequest } from "@/app/lib/messaging/cloudflare-realtime-server";
+import { requireVoiceUser, voiceAdmin, voiceJsonError, voiceSameOrigin } from "@/app/lib/messaging/voice-note-server";
+
+export const dynamic = "force-dynamic";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{12}$/i;
+const HEADERS = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff" };
+
+export async function PUT(request: NextRequest, context: { params: Promise<{ sessionId: string }> }) {
+  if (!voiceSameOrigin(request)) return voiceJsonError("Cross-origin requests are not allowed.", 403);
+  if (!areCommunicationCallsAvailable()) return voiceJsonError("Live calls are not available yet.", 503);
+  let auth: Awaited<ReturnType<typeof requireVoiceUser>>;
+  try { auth = await requireVoiceUser(); } catch { return voiceJsonError("Please sign in again.", 401); }
+  if (!auth.user) return voiceJsonError("Please sign in with your verified account.", 401);
+  const { sessionId } = await context.params;
+  if (!UUID.test(sessionId)) return voiceJsonError("Call not found.", 404);
+
+  let body: unknown;
+  try { body = await request.json(); } catch { return voiceJsonError("Invalid request body.", 400); }
+  if (!body || typeof body !== "object" || !("sessionDescription" in body)) {
+    return voiceJsonError("A session answer is required.", 400);
+  }
+  const description = body.sessionDescription;
+  if (!description || typeof description !== "object"
+      || !("type" in description) || description.type !== "answer"
+      || !("sdp" in description) || typeof description.sdp !== "string"
+      || description.sdp.length < 1 || description.sdp.length > 100_000) {
+    return voiceJsonError("The session answer is invalid.", 400);
+  }
+
+  try {
+    const admin = voiceAdmin();
+    const { data, error } = await admin.rpc("joyheart_server_authorize_call_session", {
+      p_session_id: sessionId, p_actor_id: auth.user.id,
+    });
+    const call = Array.isArray(data) ? data[0] : data;
+    if (error || !call) return voiceJsonError("This call is not available.", 404);
+    const { data: own, error: ownError } = await admin.from("call_sfu_participant_sessions")
+      .select("provider_session_id").eq("call_session_id", sessionId).eq("user_id", auth.user.id).maybeSingle();
+    if (ownError || !own?.provider_session_id) return voiceJsonError("Your media session is unavailable.", 404);
+
+    const result = await cloudflareSfuRequest<Record<string, unknown>>(
+      "/sessions/" + encodeURIComponent(String(own.provider_session_id)) + "/renegotiate",
+      { method: "PUT", body: JSON.stringify({ sessionDescription: description }) },
+    );
+    return Response.json({ ok: true, ...result }, { headers: HEADERS });
+  } catch {
+    return voiceJsonError("The media answer could not be submitted.", 502);
+  }
+}
