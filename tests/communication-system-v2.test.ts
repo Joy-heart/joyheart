@@ -198,6 +198,18 @@ test("SFU readiness inspects active peer publications before making one subscrip
 });
 
 
+test("SFU session creation reuses an existing participant session before allocating another", () => {
+  const route = readFileSync(new URL("../app/api/calls/[sessionId]/sfu/route.ts", import.meta.url), "utf8");
+  const lookup = route.indexOf('rpc("joyheart_server_get_own_sfu_session"');
+  const create = route.indexOf('"/sessions/new"');
+  assert.ok(lookup >= 0 && create > lookup);
+  assert.match(route, /existing\?\.own_provider_session_id/);
+  const migration = readFileSync(new URL("../supabase/migrations/20261222103000_joyheart_call_sfu_sessions.sql", import.meta.url), "utf8");
+  assert.match(migration, /create function private\.joyheart_server_get_own_sfu_session/);
+  assert.match(migration, /grant execute on function private\.joyheart_server_get_own_sfu_session\(uuid,uuid\) to service_role/);
+});
+
+
 test("Cloudflare SFU session creation sends POST without a request body", () => {
   const route = readFileSync(new URL("../app/api/calls/[sessionId]/sfu/route.ts", import.meta.url), "utf8");
   assert.match(route, /cloudflareSfuRequest<\{ sessionId\?: string \}>\("\/sessions\/new", \{\s*method: "POST",\s*\}\)/);
