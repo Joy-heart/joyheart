@@ -452,6 +452,7 @@ test("leaving a conversation ends the call and remote audio-track loss ends the 
   const controls = readFileSync(new URL("../components/messaging/LiveCallControls.tsx", import.meta.url), "utf8");
   assert.match(controls, /keepalive:true/);
   assert.match(controls, /current\.status==="ringing"&&current\.caller_id!==actorId\?"rejected":"ended"/);
-  assert.match(controls, /e\.track\.kind==="audio"[\s\S]*?e\.track\.onended/);
+  assert.match(controls, /incoming\.addTrack\(e\.track\)[\s\S]*?e\.track\.onended/);
+  assert.match(controls, /remaining\.length===0&&isCurrent\(\)/);
   assert.match(controls, /The other member left the call/);
 });
