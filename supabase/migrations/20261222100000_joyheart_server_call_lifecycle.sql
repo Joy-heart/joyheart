@@ -95,8 +95,8 @@ begin
     raise exception 'Call unavailable' using errcode = '42501';
   end if;
 
-  select conversation_id into v_conversation_id
-    from public.call_sessions where id = p_session_id;
+  select s.conversation_id into v_conversation_id
+    from public.call_sessions s where s.id = p_session_id;
   if v_conversation_id is null then
     raise exception 'Call unavailable' using errcode = '42501';
   end if;
@@ -104,9 +104,9 @@ begin
   select * into v_pair
     from private.joyheart_server_voice_pair(v_conversation_id, p_actor_id);
 
-  select * into v_session
-    from public.call_sessions
-    where id = p_session_id and conversation_id = v_conversation_id
+  select s.* into v_session
+    from public.call_sessions s
+    where s.id = p_session_id and s.conversation_id = v_conversation_id
     for update;
   if v_session.id is null
      or p_actor_id not in (v_session.caller_id, v_session.callee_id) then
@@ -135,11 +135,11 @@ begin
     end if;
     if p_status = 'active' then
       select case when v_session.call_type = 'video' then
-        (select count(*) = 2 from public.conversation_call_permissions
-          where conversation_id = v_conversation_id and permission = 'video')
+        (select count(*) = 2 from public.conversation_call_permissions p
+          where p.conversation_id = v_conversation_id and p.permission = 'video')
       else
-        (select count(*) = 2 from public.conversation_call_permissions
-          where conversation_id = v_conversation_id and permission in ('audio', 'video'))
+        (select count(*) = 2 from public.conversation_call_permissions p
+          where p.conversation_id = v_conversation_id and p.permission in ('audio', 'video'))
       end into v_allowed;
       if not coalesce(v_allowed, false) then
         raise exception 'Call consent is no longer active' using errcode = '42501';
