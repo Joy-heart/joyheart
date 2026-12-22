@@ -43,8 +43,6 @@ export async function POST(request: NextRequest, context: { params: Promise<{ se
       p_provider_session_id: created.sessionId,
     });
     if (error) {
-      // Best-effort provider cleanup. Never return a provider locator after app authorization fails.
-      try { await cloudflareSfuRequest("/sessions/" + encodeURIComponent(created.sessionId) + "/close", { method: "PUT", body: JSON.stringify({}) }); } catch { /* provider cleanup is best effort */ }
       return voiceJsonError("The call media session could not be registered.", 409);
     }
     const peer = Array.isArray(data) ? data[0] : data;
