@@ -76,7 +76,19 @@ export async function GET(request: NextRequest, context: { params: Promise<{ ses
     });
     if (error) return voiceJsonError("The other member's media session is unavailable.", 409);
     const peer = Array.isArray(data) ? data[0] : data;
-    return Response.json({ ok: true, peerSessionId: peer?.peer_provider_session_id ?? null }, { headers: HEADERS });
+    const peerSessionId = peer?.peer_provider_session_id ? String(peer.peer_provider_session_id) : null;
+    if (!peerSessionId) return Response.json({ ok: true, availableTracks: [] }, { headers: HEADERS });
+    const snapshot = await cloudflareSfuRequest<{ tracks?: Array<{ location?: unknown; status?: unknown; trackName?: unknown }> }>(
+      "/sessions/" + encodeURIComponent(peerSessionId),
+      { method: "GET" },
+    );
+    const availableTracks = Array.isArray(snapshot.tracks)
+      ? snapshot.tracks
+          .filter((track) => track && track.location === "local" && track.status === "active"
+            && (track.trackName === "microphone" || track.trackName === "camera"))
+          .map((track) => track.trackName as "microphone" | "camera")
+      : [];
+    return Response.json({ ok: true, availableTracks: [...new Set(availableTracks)] }, { headers: HEADERS });
   } catch {
     return voiceJsonError("Call media is temporarily unavailable.", 503);
   }
