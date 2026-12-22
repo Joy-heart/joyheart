@@ -69,7 +69,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ se
         "/sessions/" + encodeURIComponent(access.ownSessionId) + "/tracks/new",
         { method: "POST", body: JSON.stringify({ sessionDescription: body.sessionDescription, tracks }) },
       );
-      return Response.json({ ok: true, ...result }, { headers: HEADERS });
+      return Response.json({ ok: true, peerSessionId: access.peerSessionId, ...result }, { headers: HEADERS });
     }
 
     if (body.action === "subscribe") {
