@@ -37,7 +37,9 @@ export async function POST(request: NextRequest, context: { params: Promise<{ se
     if (claimError) return voiceJsonError("The call media session could not be reserved.", 409);
     const claim = Array.isArray(claimData) ? claimData[0] : claimData;
     if (claim?.claim_state === "ready" && claim.own_provider_session_id) {
-      return Response.json({ ok: true, sessionId: claim.own_provider_session_id }, { headers: HEADERS });
+      // A Cloudflare SFU session belongs to one PeerConnection. Never hand the
+      // same provider session to a second browser tab or device.
+      return voiceJsonError("This call already has a media connection in another tab or device.", 409);
     }
     if (claim?.claim_state !== "claimed" || !claim.claim_token) {
       return voiceJsonError("Another tab is preparing your call media. Please retry shortly.", 409);
