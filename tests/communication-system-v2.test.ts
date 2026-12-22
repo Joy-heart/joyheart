@@ -274,10 +274,13 @@ test("live call stopMedia callback stays stable when local stream state changes"
 });
 
 
-test("SFU session creation does not expose the peer provider session identifier", () => {
+test("SFU session creation does not expose peer locators or share a connection across tabs", () => {
   const route = readFileSync(new URL("../app/api/calls/[sessionId]/sfu/route.ts", import.meta.url), "utf8");
+  const controls = readFileSync(new URL("../components/messaging/LiveCallControls.tsx", import.meta.url), "utf8");
   assert.match(route, /sessionId: registered\.own_provider_session_id/);
   assert.doesNotMatch(route, /peerSessionId:\s*registered\.peer_provider_session_id/);
+  assert.match(route, /claim_state === "ready"[\s\S]*?another tab or device/);
+  assert.match(controls, /alreadyConnectedElsewhere[\s\S]*?tab or device/);
 });
 
 
