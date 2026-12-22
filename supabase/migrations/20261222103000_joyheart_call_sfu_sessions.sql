@@ -82,7 +82,8 @@ revoke all on function private.joyheart_server_register_sfu_session(uuid,uuid,te
   private.joyheart_server_get_own_sfu_session(uuid,uuid)
   from public,anon,authenticated;
 grant execute on function private.joyheart_server_register_sfu_session(uuid,uuid,text),
-  private.joyheart_server_get_sfu_peer_session(uuid,uuid) to service_role;
+  private.joyheart_server_get_sfu_peer_session(uuid,uuid),
+  private.joyheart_server_get_own_sfu_session(uuid,uuid) to service_role;
 
 create or replace function public.joyheart_server_get_own_sfu_session(uuid,uuid)
 returns table(own_provider_session_id text)
