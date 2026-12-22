@@ -98,7 +98,7 @@ select public.joyheart_set_call_permission(
 );
 reset role;
 
-do $
+do $test$
 begin
  if exists (
    select 1 from public.call_sessions
@@ -106,7 +106,7 @@ begin
  ) then
    raise exception 'withdrawing consent did not end the active call';
  end if;
-end $;
+end $test$;
 
 
 -- Restore consent, create another active call, and verify a block ends it too.
@@ -138,7 +138,7 @@ reset role;
 insert into public.profile_blocks(blocker_id,blocked_id) values
  ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002');
 
-do $
+do $test$
 begin
  if exists (
    select 1 from public.call_sessions
@@ -146,6 +146,6 @@ begin
  ) then
    raise exception 'blocking a member did not end the active call';
  end if;
-end $;
+end $test$;
 
 rollback;
