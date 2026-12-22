@@ -14,6 +14,21 @@ function validDescription(value: unknown, type: "offer" | "answer") {
     && value.sdp.length > 0 && value.sdp.length <= 100_000;
 }
 
+async function claimMutation(admin: ReturnType<typeof voiceAdmin>, sessionId: string, actorId: string) {
+  const { data, error } = await admin.rpc("joyheart_server_claim_sfu_mutation", {
+    p_call_session_id: sessionId, p_actor_id: actorId,
+  });
+  const row = Array.isArray(data) ? data[0] : data;
+  if (error || !row?.claimed || typeof row.mutation_token !== "string") return null;
+  return row.mutation_token;
+}
+
+async function releaseMutation(admin: ReturnType<typeof voiceAdmin>, sessionId: string, actorId: string, token: string) {
+  await admin.rpc("joyheart_server_release_sfu_mutation", {
+    p_call_session_id: sessionId, p_actor_id: actorId, p_mutation_token: token,
+  });
+}
+
 async function authorize(sessionId: string, actorId: string) {
   const admin = voiceAdmin();
   const { data, error } = await admin.rpc("joyheart_server_authorize_call_session", {
@@ -65,11 +80,14 @@ export async function POST(request: NextRequest, context: { params: Promise<{ se
         names.add(item.trackName);
         tracks.push({ location: "local", mid: item.mid, trackName: item.trackName });
       }
+      const mutationToken = await claimMutation(access.admin, sessionId, auth.user.id);
+      if (!mutationToken) return voiceJsonError("Another media change is already running. Please wait and try again.", 409);
       const result = await cloudflareSfuRequest<Record<string, unknown>>(
         "/sessions/" + encodeURIComponent(access.ownSessionId) + "/tracks/new",
         { method: "POST", body: JSON.stringify({ sessionDescription: body.sessionDescription, tracks }) },
       );
       if (!validDescription(result.sessionDescription, "answer") || !Array.isArray(result.tracks) || result.tracks.length !== tracks.length || result.tracks.some((item) => !item || typeof item !== "object" || "errorCode" in item)) return voiceJsonError("The media publication was not accepted by the call service.", 502);
+      await releaseMutation(access.admin, sessionId, auth.user.id, mutationToken);
       return Response.json({ ok: true, ...result }, { headers: HEADERS });
     }
 
@@ -83,11 +101,14 @@ export async function POST(request: NextRequest, context: { params: Promise<{ se
       const tracks = body.trackNames.map((trackName: "microphone" | "camera") => ({
         location: "remote" as const, sessionId: access.peerSessionId, trackName,
       }));
+      const mutationToken = await claimMutation(access.admin, sessionId, auth.user.id);
+      if (!mutationToken) return voiceJsonError("Another media change is already running. Please wait and try again.", 409);
       const result = await cloudflareSfuRequest<Record<string, unknown>>(
         "/sessions/" + encodeURIComponent(access.ownSessionId) + "/tracks/new",
         { method: "POST", body: JSON.stringify({ tracks }) },
       );
       if (!validDescription(result.sessionDescription, "offer") || result.requiresImmediateRenegotiation !== true || !Array.isArray(result.tracks) || result.tracks.length !== tracks.length || result.tracks.some((item) => !item || typeof item !== "object" || "errorCode" in item)) return voiceJsonError("The remote media subscription was not accepted by the call service.", 502);
+      await releaseMutation(access.admin, sessionId, auth.user.id, mutationToken);
       return Response.json({ ok: true, ...result }, { headers: HEADERS });
     }
 
