@@ -1,0 +1,43 @@
+import { NextRequest } from "next/server";
+import { areCommunicationCallsAvailable } from "@/app/lib/messaging/communication-call-availability";
+import { requireVoiceUser, voiceAdmin, voiceJsonError, voiceSameOrigin } from "@/app/lib/messaging/voice-note-server";
+
+export const dynamic = "force-dynamic";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{12}$/i;
+const HEADERS = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff" };
+
+export async function POST(request: NextRequest, context: { params: Promise<{ conversationId: string }> }) {
+  if (!voiceSameOrigin(request)) return voiceJsonError("Cross-origin requests are not allowed.", 403);
+  if (!areCommunicationCallsAvailable()) return voiceJsonError("Live calls are not available yet.", 503);
+
+  let auth: Awaited<ReturnType<typeof requireVoiceUser>>;
+  try { auth = await requireVoiceUser(); } catch { return voiceJsonError("Please sign in again.", 401); }
+  const { user } = auth;
+  if (!user) return voiceJsonError("Please sign in with your verified account.", 401);
+
+  const { conversationId } = await context.params;
+  if (!UUID.test(conversationId)) return voiceJsonError("Conversation not found.", 404);
+
+  let body: unknown;
+  try { body = await request.json(); } catch { return voiceJsonError("Invalid request body.", 400); }
+  if (!body || typeof body !== "object" || !("callType" in body)
+      || (body.callType !== "audio" && body.callType !== "video")) {
+    return voiceJsonError("Choose audio or video.", 400);
+  }
+
+  try {
+    const admin = voiceAdmin();
+    const { data, error } = await admin.rpc("joyheart_server_create_call_session", {
+      p_conversation_id: conversationId,
+      p_actor_id: user.id,
+      p_call_type: body.callType,
+    });
+    const session = Array.isArray(data) ? data[0] : data;
+    if (error || !session || typeof session.id !== "string" || !UUID.test(session.id)) {
+      return voiceJsonError("A call could not be started. Check mutual call consent and try again.", 409);
+    }
+    return Response.json({ ok: true, call: session }, { status: 201, headers: HEADERS });
+  } catch {
+    return voiceJsonError("Live calls are temporarily unavailable.", 503);
+  }
+}
