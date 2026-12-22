@@ -3368,3 +3368,28 @@ body:has(.member-route-shell) {
   .communication-call-video { max-height: 240px; }
   .communication-live-call .communication-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 }
+
+
+/* Mobile-first connection lounge: a real overlay, never mixed into the message stream. */
+.communication-lounge[aria-label="Communication lounge"] { display:none; }
+.communication-lounge[aria-label="Communication lounge"]:has(.communication-lounge-heading) {
+  display:grid; gap:16px; position:fixed; inset:0; z-index:90; overflow-y:auto;
+  overscroll-behavior:contain; padding:calc(18px + env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom));
+  background:var(--joy-ivory,#fffaf7); color:var(--joy-charcoal,#30252a);
+}
+.communication-lounge-heading { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:start; gap:12px; padding:8px 0 16px; border-bottom:1px solid var(--joy-border); }
+.communication-lounge-heading h2 { margin:5px 0 0; color:var(--joy-burgundy); font:600 clamp(1.55rem,5vw,2rem)/1.15 Georgia,serif; }
+.communication-lounge-heading .communication-eyebrow { display:block; font-size:.68rem; font-weight:800; letter-spacing:.1em; line-height:1.4; }
+.communication-lounge-heading .communication-private { grid-column:1/-1; color:var(--joy-muted); font-size:.85rem; }
+.communication-lounge-close { min-height:44px; padding:0 14px; border:1px solid var(--joy-border); border-radius:999px; background:#f6e9ec; color:var(--joy-burgundy); font:inherit; font-weight:750; }
+.communication-lounge .communication-coming { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; padding:16px; border:1px solid var(--joy-border); border-radius:18px; background:#fff; }
+.communication-lounge .communication-coming > div { display:grid; gap:9px; min-width:0; }
+.communication-lounge .communication-coming strong { color:var(--joy-burgundy); font-size:1rem; }
+.communication-lounge .communication-coming span { line-height:1.5; overflow-wrap:anywhere; }
+.communication-lounge .communication-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:5px; }
+.communication-lounge .communication-actions > * { min-height:44px; }
+.communication-lounge .communication-voice-list { display:grid; gap:12px; padding:0; list-style:none; }
+.communication-lounge .communication-voice-list li { display:flex; flex-wrap:wrap; justify-content:space-between; gap:10px; }
+@media(min-width:760px) {
+ .communication-lounge[aria-label="Communication lounge"]:has(.communication-lounge-heading) { inset:0; padding:32px max(24px,calc((100vw - 760px)/2)); }
+}
