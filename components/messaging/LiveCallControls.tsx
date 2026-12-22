@@ -47,7 +47,7 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
   if(call?.status!=="active")return;
   let stopped=false;
   const beat=()=>{void api("/api/calls/"+encodeURIComponent(call.id)+"/heartbeat","POST",{}).catch(error=>{
-   if(!stopped&&error instanceof CallRequestError&&(error.status===403||error.status===404)){
+   if(!stopped&&error instanceof CallRequestError&&(error.status===401||error.status===403||error.status===404)){
     setCall(null);
     setStatus("Call ended because access or consent is no longer active.");
    }
