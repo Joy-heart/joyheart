@@ -108,4 +108,44 @@ begin
  end if;
 end $;
 
+
+-- Restore consent, create another active call, and verify a block ends it too.
+set local role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000001","role":"authenticated"}',true);
+select public.joyheart_set_call_permission(
+ '00000000-0000-4000-8000-000000000020','audio'
+);
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000002',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000002","role":"authenticated"}',true);
+select public.joyheart_set_call_permission(
+ '00000000-0000-4000-8000-000000000020','audio'
+);
+reset role;
+
+set local role service_role;
+select id as second_call_id from public.joyheart_server_create_call_session(
+ '00000000-0000-4000-8000-000000000020',
+ '00000000-0000-4000-8000-000000000001','audio'
+) \gset
+select set_config('test.second_call_id', :'second_call_id', true);
+select id from public.joyheart_server_transition_call_session(
+ current_setting('test.second_call_id')::uuid,
+ '00000000-0000-4000-8000-000000000002','active'
+);
+reset role;
+
+insert into public.profile_blocks(blocker_id,blocked_id) values
+ ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002');
+
+do $
+begin
+ if exists (
+   select 1 from public.call_sessions
+   where id=current_setting('test.second_call_id')::uuid and status <> 'ended'
+ ) then
+   raise exception 'blocking a member did not end the active call';
+ end if;
+end $;
+
 rollback;
