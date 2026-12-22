@@ -94,7 +94,7 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
    const answer=await pc.createAnswer();await pc.setLocalDescription(answer);await waitIce(pc);
    await api("/api/calls/"+encodeURIComponent(session.id)+"/sfu/renegotiate","PUT",{sessionDescription:pc.localDescription,mutationToken:received.mutationToken});
    setStatus("Media connection ready.");
-  }catch(error){stopMedia();setStatus(error instanceof Error?error.message:"Could not connect the call.");}
+  }catch(error){stopMedia();void api("/api/calls/"+encodeURIComponent(session.id),"PATCH",{status:"ended"}).catch(()=>{});if(alive.current)setCall(null);setStatus(error instanceof Error?error.message:"Could not connect the call.");}
   finally{busyNegotiating.current=false;}
  };
  async function start(type:"audio"|"video"){
