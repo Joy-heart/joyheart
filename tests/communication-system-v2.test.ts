@@ -212,6 +212,10 @@ test("SFU session creation is protected by an atomic participant reservation", (
   assert.match(migration, /lease_expires_at < now\(\)/);
   assert.match(migration, /create function private\.joyheart_server_claim_sfu_session/);
   assert.match(migration, /create function private\.joyheart_server_finalize_sfu_session/);
+  const claimSql = migration.slice(migration.indexOf("create function private.joyheart_server_claim_sfu_session"), migration.indexOf("alter function private.joyheart_server_claim_sfu_session"));
+  const finalizeSql = migration.slice(migration.indexOf("create function private.joyheart_server_finalize_sfu_session"), migration.indexOf("alter function private.joyheart_server_finalize_sfu_session"));
+  assert.ok(claimSql.indexOf("pg_advisory_xact_lock") >= 0 && claimSql.indexOf("pg_advisory_xact_lock") < claimSql.indexOf("select s.provider_session_id"));
+  assert.ok(finalizeSql.indexOf("pg_advisory_xact_lock") >= 0 && finalizeSql.indexOf("pg_advisory_xact_lock") < finalizeSql.indexOf("select r.reservation_token"));
   assert.match(migration, /private\.joyheart_server_claim_sfu_session\(uuid,uuid\)[\s\S]*?to service_role/);
   assert.match(migration, /create function private\.joyheart_server_release_sfu_session_claim/);
   assert.match(route, /joyheart_server_release_sfu_session_claim/);
