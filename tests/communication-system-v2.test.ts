@@ -391,3 +391,17 @@ test("live call JSON endpoints enforce a bounded request body before parsing", (
     assert.doesNotMatch(route, /request\.json\(\)/);
   }
 });
+
+
+test("conversation header exposes direct audio and video call actions", () => {
+  const conversation = readFileSync(new URL("../app/components/messaging/ConversationClient.tsx", import.meta.url), "utf8");
+  const lounge = readFileSync(new URL("../components/messaging/CommunicationLounge.tsx", import.meta.url), "utf8");
+  const controls = readFileSync(new URL("../components/messaging/LiveCallControls.tsx", import.meta.url), "utf8");
+  assert.match(conversation, /aria-label="Start audio call"/);
+  assert.match(conversation, /aria-label="Start video call"/);
+  assert.match(conversation, /setCallRequest\(\{ type: "audio"/);
+  assert.match(conversation, /setCallRequest\(\{ type: "video"/);
+  assert.match(lounge, /callRequest=\{callRequest\}/);
+  assert.match(controls, /handledCallRequest\.current===callRequest\.id/);
+  assert.match(controls, /void start\(callRequest\.type\)/);
+});
