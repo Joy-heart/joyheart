@@ -303,7 +303,7 @@ test("Cloudflare SFU mutations are serialized across tabs with expiring server l
   ];
   for (const [route, claimMarker] of routeClaims) {
     const claim = route.indexOf(claimMarker);
-    const provider = route.indexOf("cloudflareSfuRequest");
+    const provider = route.indexOf("cloudflareSfuRequest<", claim);
     assert.ok(claim >= 0 && provider > claim);
     assert.match(route, /Another media change is already running/);
     assert.match(route, /joyheart_server_release_sfu_mutation/);
