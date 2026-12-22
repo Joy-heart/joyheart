@@ -27,6 +27,8 @@ export type DeskConversation = {
   place: string;
   matchedAt: string;
   unreadCount: number;
+  lastMessage: string;
+  lastMessageAt: string;
   prefs: ConversationPrefs;
 };
 
