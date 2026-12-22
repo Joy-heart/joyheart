@@ -66,7 +66,7 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
    const pc=new RTCPeerConnection({iceServers:ice.iceServers});peer.current=pc;
    const incoming=new MediaStream();setRemoteStream(incoming);
    pc.ontrack=e=>{incoming.addTrack(e.track);setRemoteStream(new MediaStream(incoming.getTracks()));};
-   pc.onconnectionstatechange=()=>{if(pc.connectionState==="connected")setStatus("Connected securely.");else if(["failed","disconnected"].includes(pc.connectionState))setStatus("Connection interrupted. Check your internet.");};
+   pc.onconnectionstatechange=()=>{if(pc.connectionState==="connected")setStatus("Connected securely.");else if(pc.connectionState==="disconnected")setStatus("Connection interrupted. Check your internet.");else if(pc.connectionState==="failed"){setStatus("The media connection failed. The call has been ended.");stopMedia();void api("/api/calls/"+encodeURIComponent(session.id),"PATCH",{status:"ended"}).catch(()=>{});setCall(null);}};
    stream.getTracks().forEach(track=>pc.addTransceiver(track,{direction:"sendonly"}));
    setStatus("Creating secure media connection…");
    const created=await api("/api/calls/"+encodeURIComponent(session.id)+"/sfu","POST",{});
