@@ -317,7 +317,8 @@ test("Cloudflare SFU mutations are serialized across tabs with expiring server l
     assert.match(route, /Another media change is already running/);
   }
   assert.match(complete, /joyheart_server_release_sfu_mutation/);
-  assert.match(renegotiate, /p_mutation_token: mutationToken/);
+  assert.match(renegotiate, /p_existing_token: mutationToken/);
+  assert.match(renegotiate, /p_mutation_token: token/);
 });
 
 
