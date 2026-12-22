@@ -110,11 +110,11 @@ test("communication lounge is integrated additively without replacing existing c
   assert.match(lounge, /Withdraw/);
   assert.match(lounge, /Allow audio/);
   assert.match(lounge, /Allow video/);
-  assert.match(lounge, /Calls are still not enabled/);
+  assert.match(lounge, /Both members must allow the requested call type/);
   assert.match(page, /@\/app\/components\/messaging\/ConversationClient/);
   assert.match(client, /import CommunicationLounge from "@\/components\/messaging\/CommunicationLounge"/);
   assert.doesNotMatch(client, /<OpeningActs /);
-  assert.match(client, /<CommunicationLounge conversationId=\{conversationId\} closed=\{conversationClosed\} otherName=\{otherDisplayName\}/);
+  assert.match(client, /<CommunicationLounge open=\{communicationOpen\} conversationId=\{conversationId\}/);
   assert.doesNotMatch(migration, /prompt_rounds|prompt_responses|joyheart_begin_prompt_round|joyheart_submit_prompt_response/);
   assert.match(client, /joyheart_send_message/);
   assert.match(client, /toggleReaction/);
@@ -144,4 +144,329 @@ test("voice-note cleanup and sender deletion still revoke access after a match c
   assert.match(deletion, /for update/i);
   assert.match(deletion, /set deleted_at = now\(\)/);
   assert.doesNotMatch(deletion, /joyheart_lock_v2_conversation|joyheart_active_conversation_pair/);
+});
+
+
+test("live call discovery revalidates the active conversation pair on the server", () => {
+  const route = readFileSync(new URL("../app/api/conversations/[conversationId]/calls/route.ts", import.meta.url), "utf8");
+  const lifecycle = readFileSync(new URL("../supabase/migrations/20261222100000_joyheart_server_call_lifecycle.sql", import.meta.url), "utf8");
+  assert.match(route, /joyheart_server_discover_call_session/);
+  assert.doesNotMatch(route, /from\("call_sessions"\)/);
+  assert.match(lifecycle, /create or replace function private\.joyheart_server_discover_call_session/);
+  const discoveryStart = lifecycle.indexOf("create or replace function private.joyheart_server_discover_call_session");
+  const discoveryEnd = lifecycle.indexOf("alter function private.joyheart_server_discover_call_session", discoveryStart);
+  const discovery = lifecycle.slice(discoveryStart, discoveryEnd);
+  assert.match(discovery, /language plpgsql volatile security definer/);
+  assert.match(lifecycle, /private\.joyheart_server_voice_pair\(p_conversation_id, p_actor_id\)/);
+  assert.match(lifecycle, /p_actor_id in \(s\.caller_id, s\.callee_id\)/);
+  assert.match(lifecycle, /grant execute on function public\.joyheart_server_discover_call_session\(uuid,uuid\)[\s\S]*to service_role/);
+});
+
+
+test("SFU participant registration keeps one canonical provider session per member", () => {
+  const migration = readFileSync(new URL("../supabase/migrations/20261222103000_joyheart_call_sfu_sessions.sql", import.meta.url), "utf8");
+  const route = readFileSync(new URL("../app/api/calls/[sessionId]/sfu/route.ts", import.meta.url), "utf8");
+  assert.match(migration, /on conflict\(call_session_id,user_id\) do nothing/);
+  assert.match(migration, /own_provider_session_id text, peer_provider_session_id text/);
+  assert.match(migration, /select own\.provider_session_id, peer\.provider_session_id/);
+  assert.match(route, /registered\.own_provider_session_id/);
+  assert.doesNotMatch(migration, /do update\s+set provider_session_id=excluded\.provider_session_id/);
+});
+
+
+test("live call media cleanup runs only on unmount and tracks the current capture", () => {
+  const controls = readFileSync(new URL("../components/messaging/LiveCallControls.tsx", import.meta.url), "utf8");
+  assert.match(controls, /const localStreamRef=useRef<MediaStream|null>\(null\)/);
+  assert.match(controls, /localStreamRef\.current=stream;setLocalStream\(stream\)/);
+  assert.match(controls, /callRef\.current=call/);
+  assert.match(controls, /currentUserIdRef\.current=currentUserId/);
+  assert.match(controls, /keepalive:true/);
+  assert.match(controls, /peer\.current\?\.close\(\)/);
+  assert.match(controls, /localStreamRef\.current\?\.getTracks\(\)\.forEach\(t=>t\.stop\(\)\)/);
+  assert.doesNotMatch(controls, /useEffect\(\(\)=>\(\)=>\{alive\.current=false;[\s\S]{0,200}?\},\[localStream\]\)/);
+});
+
+
+test("SFU readiness inspects active peer publications before making one subscription mutation", () => {
+  const route = readFileSync(new URL("../app/api/calls/[sessionId]/sfu/route.ts", import.meta.url), "utf8");
+  const tracks = readFileSync(new URL("../app/api/calls/[sessionId]/sfu/tracks/route.ts", import.meta.url), "utf8");
+  const controls = readFileSync(new URL("../components/messaging/LiveCallControls.tsx", import.meta.url), "utf8");
+  assert.match(route, /"\/sessions\/" \+ encodeURIComponent\(peerSessionId\)/);
+  assert.match(route, /track\.location === "local" && track\.status === "active"/);
+  assert.match(route, /availableTracks/);
+  assert.match(tracks, /body\.trackNames\.map\(\(trackName: "microphone" \| "camera"\)/);
+  assert.match(controls, /publication\.availableTracks/);
+  assert.match(controls, /if\(!ready\)await new Promise\(r=>setTimeout\(r,1800\)\)/);
+  assert.equal((controls.match(/action:"subscribe"/g) || []).length, 1);
+  assert.doesNotMatch(controls, /for\(let attempt=0;attempt<15&&!subscribed/);
+});
+
+
+test("SFU session creation is protected by an atomic participant reservation", () => {
+  const route = readFileSync(new URL("../app/api/calls/[sessionId]/sfu/route.ts", import.meta.url), "utf8");
+  const claim = route.indexOf('rpc("joyheart_server_claim_sfu_session"');
+  const create = route.indexOf('"/sessions/new"');
+  const finalize = route.indexOf('rpc("joyheart_server_finalize_sfu_session"');
+  assert.ok(claim >= 0 && create > claim && finalize > create);
+  assert.match(route, /claim_state === "ready"/);
+  assert.match(route, /claim_state !== "claimed"/);
+  assert.match(route, /p_claim_token: claim\.claim_token/);
+  const migration = readFileSync(new URL("../supabase/migrations/20261222103000_joyheart_call_sfu_sessions.sql", import.meta.url), "utf8");
+  assert.match(migration, /create table if not exists public\.call_sfu_session_reservations/);
+  assert.match(migration, /lease_expires_at < now\(\)/);
+  assert.match(migration, /create function private\.joyheart_server_claim_sfu_session/);
+  assert.match(migration, /create function private\.joyheart_server_finalize_sfu_session/);
+  const claimSql = migration.slice(migration.indexOf("create function private.joyheart_server_claim_sfu_session"), migration.indexOf("alter function private.joyheart_server_claim_sfu_session"));
+  const finalizeSql = migration.slice(migration.indexOf("create function private.joyheart_server_finalize_sfu_session"), migration.indexOf("alter function private.joyheart_server_finalize_sfu_session"));
+  assert.ok(claimSql.indexOf("pg_advisory_xact_lock") >= 0 && claimSql.indexOf("pg_advisory_xact_lock") < claimSql.indexOf("select s.provider_session_id"));
+  assert.ok(finalizeSql.indexOf("pg_advisory_xact_lock") >= 0 && finalizeSql.indexOf("pg_advisory_xact_lock") < finalizeSql.indexOf("select r.reservation_token"));
+  assert.match(migration, /private\.joyheart_server_claim_sfu_session\(uuid,uuid\)[\s\S]*?to service_role/);
+  assert.match(migration, /create function private\.joyheart_server_release_sfu_session_claim/);
+  const releaseSql = migration.slice(migration.indexOf("create function private.joyheart_server_release_sfu_session_claim"), migration.indexOf("alter function private.joyheart_server_release_sfu_session_claim"));
+  assert.match(releaseSql, /pg_advisory_xact_lock/);
+  assert.match(releaseSql, /v_call\.status <> 'active'/);
+  assert.match(releaseSql, /p_actor_id not in \(v_call\.caller_id,v_call\.callee_id\)/);
+  assert.match(releaseSql, /private\.joyheart_server_voice_pair/);
+  assert.match(route, /joyheart_server_release_sfu_session_claim/);
+  assert.match(route, /const releaseClaim = async \(\) =>/);
+  const providerFailure = route.slice(route.indexOf("let created:"), route.indexOf('rpc("joyheart_server_finalize_sfu_session"'));
+  assert.match(providerFailure, /Keep the lease rather than risk allocating a duplicate/);
+  assert.doesNotMatch(providerFailure, /releaseClaim\(\)/);
+  const finalizeFailure = route.slice(route.indexOf('rpc("joyheart_server_finalize_sfu_session"'));
+  assert.match(finalizeFailure, /Keep the lease until expiry/);
+  assert.doesNotMatch(finalizeFailure.slice(0, finalizeFailure.indexOf("const registered")), /releaseClaim\(\)/);
+});
+
+
+test("Cloudflare SFU session creation sends POST without a request body", () => {
+  const route = readFileSync(new URL("../app/api/calls/[sessionId]/sfu/route.ts", import.meta.url), "utf8");
+  assert.match(route, /cloudflareSfuRequest<\{ sessionId\?: string \}>\("\/sessions\/new", \{\s*method: "POST",\s*\}\)/);
+  assert.doesNotMatch(route, /"\/sessions\/new"[\s\S]{0,100}body:/);
+});
+
+
+test("server call creation serializes concurrent invitations with the member-pair lock", () => {
+  const migration = readFileSync(new URL("../supabase/migrations/20261222100000_joyheart_server_call_lifecycle.sql", import.meta.url), "utf8");
+  const start = migration.indexOf("create or replace function private.joyheart_server_create_call_session");
+  const end = migration.indexOf("alter function private.joyheart_server_create_call_session", start);
+  const create = migration.slice(start, end);
+  const lock = create.indexOf("pg_advisory_xact_lock");
+  const activeCheck = create.indexOf("status in ('ringing', 'active')");
+  const insert = create.indexOf("insert into public.call_sessions");
+  assert.ok(lock >= 0 && activeCheck > lock && insert > activeCheck);
+  assert.match(create, /hashtextextended\(v_pair\.member_low::text \|\| ':' \|\| v_pair\.member_high::text, 481516\)/);
+});
+
+
+test("SFU publication response does not expose the peer provider session locator", () => {
+  const route = readFileSync(new URL("../app/api/calls/[sessionId]/sfu/tracks/route.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(route, /peerSessionId:\s*access\.peerSessionId/);
+});
+
+
+test("failed live media connection ends the call and releases local media", () => {
+  const controls = readFileSync(new URL("../components/messaging/LiveCallControls.tsx", import.meta.url), "utf8");
+  assert.match(controls, /pc\.connectionState==="failed"[\s\S]*?stopMedia\(\)[\s\S]*?status:"ended"[\s\S]*?setCall\(null\)/);
+  assert.match(controls, /pc\.connectionState==="disconnected"[\s\S]*?Connection interrupted/);
+  assert.match(controls, /alreadyConnectedElsewhere[\s\S]*?if\(!alreadyConnectedElsewhere\)\{void api\("\/api\/calls\/"\+encodeURIComponent\(session\.id\),"PATCH",\{status:"ended"\}\)/);
+});
+
+
+test("live call stopMedia callback stays stable when local stream state changes", () => {
+  const controls = readFileSync(new URL("../components/messaging/LiveCallControls.tsx", import.meta.url), "utf8");
+  assert.match(controls, /const stopMedia=useCallback\(\(\)=>\{[\s\S]*?setCameraOn\(true\);setCameraFacing\("user"\);\s*\},\[\]\);/);
+});
+
+
+test("SFU session creation does not expose peer locators or share a connection across tabs", () => {
+  const route = readFileSync(new URL("../app/api/calls/[sessionId]/sfu/route.ts", import.meta.url), "utf8");
+  const controls = readFileSync(new URL("../components/messaging/LiveCallControls.tsx", import.meta.url), "utf8");
+  assert.match(route, /sessionId: registered\.own_provider_session_id/);
+  assert.doesNotMatch(route, /peerSessionId:\s*registered\.peer_provider_session_id/);
+  assert.match(route, /claim_state === "ready"[\s\S]*?another tab or device/);
+  assert.match(controls, /alreadyConnectedElsewhere[\s\S]*?includes\("tab"\)/);
+});
+
+
+test("Cloudflare SFU mutations are serialized across tabs with expiring server leases", () => {
+  const migration = readFileSync(new URL("../supabase/migrations/20261222103000_joyheart_call_sfu_sessions.sql", import.meta.url), "utf8");
+  const tracks = readFileSync(new URL("../app/api/calls/[sessionId]/sfu/tracks/route.ts", import.meta.url), "utf8");
+  const renegotiate = readFileSync(new URL("../app/api/calls/[sessionId]/sfu/renegotiate/route.ts", import.meta.url), "utf8");
+  const complete = readFileSync(new URL("../app/api/calls/[sessionId]/sfu/complete/route.ts", import.meta.url), "utf8");
+  assert.match(migration, /create table if not exists public\.call_sfu_mutation_locks/);
+  assert.match(migration, /lease_expires_at < now\(\)/);
+  assert.match(migration, /now\(\)\+interval '90 seconds'/);
+  const claimStart = migration.indexOf("create function private.joyheart_server_claim_sfu_mutation");
+  const claimEnd = migration.indexOf("alter function private.joyheart_server_claim_sfu_mutation", claimStart);
+  const claim = migration.slice(claimStart, claimEnd);
+  assert.match(claim, /pg_advisory_xact_lock/);
+  assert.match(claim, /private\.joyheart_server_voice_pair/);
+  assert.match(claim, /v_call\.status <> 'active'/);
+  const releaseStart = migration.indexOf("create function private.joyheart_server_release_sfu_mutation");
+  const releaseEnd = migration.indexOf("alter function private.joyheart_server_release_sfu_mutation", releaseStart);
+  assert.match(migration.slice(releaseStart, releaseEnd), /pg_advisory_xact_lock/);
+  assert.match(migration, /grant execute on function public\.joyheart_server_claim_sfu_mutation\(uuid,uuid,uuid\),[\s\S]*to service_role/);
+  const routeClaims: Array<[string, string]> = [
+    [tracks, "claimMutation(access.admin"],
+    [renegotiate, 'rpc("joyheart_server_claim_sfu_mutation"'],
+  ];
+  for (const [route, claimMarker] of routeClaims) {
+    const claim = route.indexOf(claimMarker);
+    const provider = route.indexOf("cloudflareSfuRequest<", claim);
+    assert.ok(claim >= 0 && provider > claim);
+    assert.match(route, /Another media change is already running/);
+  }
+  assert.match(complete, /joyheart_server_release_sfu_mutation/);
+  assert.match(renegotiate, /p_existing_token: mutationToken/);
+  assert.match(renegotiate, /p_mutation_token: token/);
+});
+
+
+test("SFU subscription holds the participant mutation lease through SDP renegotiation", () => {
+  const tracks = readFileSync(new URL("../app/api/calls/[sessionId]/sfu/tracks/route.ts", import.meta.url), "utf8");
+  const renegotiate = readFileSync(new URL("../app/api/calls/[sessionId]/sfu/renegotiate/route.ts", import.meta.url), "utf8");
+  const controls = readFileSync(new URL("../components/messaging/LiveCallControls.tsx", import.meta.url), "utf8");
+  const complete = readFileSync(new URL("../app/api/calls/[sessionId]/sfu/complete/route.ts", import.meta.url), "utf8");
+  const subscribeStart = tracks.indexOf('if (body.action === "subscribe")');
+  const subscribeEnd = tracks.indexOf('return voiceJsonError("Unknown media operation."', subscribeStart);
+  const subscribe = tracks.slice(subscribeStart, subscribeEnd);
+  assert.match(subscribe, /return Response\.json\(\{ ok: true, \.\.\.result, mutationToken \}/);
+  assert.match(subscribe, /if \(!validDescription\([\s\S]*?await releaseMutation\(\)/);
+  assert.match(subscribe, /\/\/ Keep the lease across the follow-up SDP renegotiation request\.[\s\S]*?return Response\.json\(\{ ok: true, \.\.\.result, mutationToken \}/);
+  assert.match(renegotiate, /p_existing_token: mutationToken/);
+  assert.match(renegotiate, /joyheart_server_release_sfu_mutation/);
+  assert.match(controls, /mutationToken:received\.mutationToken/);
+  assert.match(complete, /p_mutation_token: body\.mutationToken/);
+  assert.match(controls, /\/sfu\/complete","POST",\{mutationToken:published\.mutationToken\}/);
+  const migration = readFileSync(new URL("../supabase/migrations/20261222103000_joyheart_call_sfu_sessions.sql", import.meta.url), "utf8");
+  assert.match(migration, /p_existing_token uuid default null/);
+  assert.match(migration, /lock_token=p_existing_token and lease_expires_at > now\(\)/);
+});
+
+
+test("SFU track and renegotiation routes use protected RPCs for own-session lookup", () => {
+  const tracks = readFileSync(new URL("../app/api/calls/[sessionId]/sfu/tracks/route.ts", import.meta.url), "utf8");
+  const renegotiate = readFileSync(new URL("../app/api/calls/[sessionId]/sfu/renegotiate/route.ts", import.meta.url), "utf8");
+  for (const route of [tracks, renegotiate]) {
+    assert.match(route, /joyheart_server_get_own_sfu_session/);
+    assert.doesNotMatch(route, /\.from\(["']call_sfu_participant_sessions["']\)/);
+    assert.match(route, /own_provider_session_id/);
+  }
+});
+
+
+test("live call setup is invalidated when the call ends during asynchronous media setup", () => {
+  const controls = readFileSync(new URL("../components/messaging/LiveCallControls.tsx", import.meta.url), "utf8");
+  assert.match(controls, /const connectionGeneration=useRef\(0\)/);
+  assert.match(controls, /connectionGeneration\.current\+\+/);
+  assert.match(controls, /const isCurrent=\(\)=>alive\.current&&connectionGeneration\.current===generation/);
+  assert.match(controls, /await api\("\/api\/calls\/".*?\/ice"\);ensureCurrent\(\)/);
+  assert.match(controls, /\/sfu","POST",\{\}\);ensureCurrent\(\)/);
+  assert.match(controls, /\/sfu\/tracks","POST",\{action:"publish"[\s\S]*?ensureCurrent\(\)/);
+  assert.match(controls, /\/sfu\/renegotiate","PUT"[\s\S]*?ensureCurrent\(\)/);
+  assert.match(controls, /if\(isCurrent\(\)\)\{stopMedia\(\)/);
+  assert.match(controls, /else\{if\(busyNegotiating\.current\|\|peer\.current\|\|localStreamRef\.current\)stopMedia\(\);\}/);
+});
+
+
+test("call API does not allow clients to mark invitations missed", () => {
+  const route = readFileSync(new URL("../app/api/calls/[sessionId]/route.ts", import.meta.url), "utf8");
+  assert.match(route, /!\["active", "rejected", "ended"\]\.includes\(String\(body\.status\)\)/);
+  assert.doesNotMatch(route, /!\["active", "rejected", "ended", "missed"\]/);
+});
+
+
+test("live call polling ignores responses from older overlapping refresh requests", () => {
+  const controls = readFileSync(new URL("../components/messaging/LiveCallControls.tsx", import.meta.url), "utf8");
+  assert.match(controls, /const refreshGeneration=useRef\(0\)/);
+  assert.match(controls, /const generation=\+\+refreshGeneration\.current/);
+  assert.match(controls, /refreshGeneration\.current===generation\)setCall\(data\.call\?\?null\)/);
+  assert.match(controls, /refreshGeneration\.current\+\+;connectionGeneration\.current\+\+/);
+});
+
+
+test("live call JSON endpoints enforce a bounded request body before parsing", () => {
+  const helper = readFileSync(new URL("../app/lib/messaging/voice-note-server.ts", import.meta.url), "utf8");
+  assert.match(helper, /voiceReadJsonBody\(request: NextRequest, maxBytes = 128 \* 1024\)/);
+  assert.match(helper, /Number\(declaredLength\) > maxBytes/);
+  assert.match(helper, /total > maxBytes/);
+  assert.match(helper, /reader\.cancel\(\)/);
+  assert.match(helper, /TextDecoder\("utf-8", \{ fatal: true \}\)/);
+  for (const file of [
+    "../app/api/calls/[sessionId]/route.ts",
+    "../app/api/conversations/[conversationId]/calls/route.ts",
+    "../app/api/calls/[sessionId]/sfu/tracks/route.ts",
+    "../app/api/calls/[sessionId]/sfu/renegotiate/route.ts",
+  ]) {
+    const route = readFileSync(new URL(file, import.meta.url), "utf8");
+    assert.match(route, /voiceReadJsonBody\(request\)/);
+    assert.doesNotMatch(route, /request\.json\(\)/);
+  }
+});
+
+
+test("conversation header exposes direct audio and video call actions", () => {
+  const conversation = readFileSync(new URL("../app/components/messaging/ConversationClient.tsx", import.meta.url), "utf8");
+  const lounge = readFileSync(new URL("../components/messaging/CommunicationLounge.tsx", import.meta.url), "utf8");
+  const controls = readFileSync(new URL("../components/messaging/LiveCallControls.tsx", import.meta.url), "utf8");
+  assert.match(conversation, /aria-label="Start audio call"/);
+  assert.match(conversation, /aria-label="Start video call"/);
+  assert.match(conversation, /setCallRequest\(\{ type: "audio"/);
+  assert.match(conversation, /setCallRequest\(\{ type: "video"/);
+  assert.match(lounge, /callRequest=\{callRequest\}/);
+  assert.match(controls, /handledCallRequest\.current===callRequest\.id/);
+  assert.match(controls, /void start\(callRequest\.type\)/);
+});
+
+
+test("incoming call polling stays mounted while the connection lounge is collapsed", () => {
+  const conversation = readFileSync(new URL("../app/components/messaging/ConversationClient.tsx", import.meta.url), "utf8");
+  const lounge = readFileSync(new URL("../components/messaging/CommunicationLounge.tsx", import.meta.url), "utf8");
+  const controls = readFileSync(new URL("../components/messaging/LiveCallControls.tsx", import.meta.url), "utf8");
+  assert.match(conversation, /<CommunicationLounge open=\{communicationOpen\}/);
+  assert.doesNotMatch(conversation, /\{communicationOpen \? <CommunicationLounge/);
+  assert.match(lounge, /<LiveCallControls open=\{open\}/);
+  assert.match(controls, /setInterval\(\(\)=>void refresh\(\),2500\)/);
+  assert.match(controls, /if\(!open&&!call\)return null/);
+});
+
+
+test("video calls support front and rear camera switching without replacing the peer connection", () => {
+  const controls = readFileSync(new URL("../components/messaging/LiveCallControls.tsx", import.meta.url), "utf8");
+  assert.match(controls, /cameraFacing==="user"\?"environment":"user"/);
+  assert.match(controls, /sender\.replaceTrack\(nextTrack\)/);
+  assert.match(controls, /Switch camera/);
+  assert.match(controls, /nextTrack\.enabled=cameraOn/);
+});
+
+
+test("active calls heartbeat and stale sessions fail closed", () => {
+  const controls = readFileSync(new URL("../components/messaging/LiveCallControls.tsx", import.meta.url), "utf8");
+  const heartbeatRoute = readFileSync(new URL("../app/api/calls/[sessionId]/heartbeat/route.ts", import.meta.url), "utf8");
+  const lifecycle = readFileSync(new URL("../supabase/migrations/20261222110000_joyheart_end_calls_on_consent_withdrawal.sql", import.meta.url), "utf8");
+  const discovery = readFileSync(new URL("../app/api/conversations/[conversationId]/calls/route.ts", import.meta.url), "utf8");
+  assert.match(controls, /\/heartbeat","POST",\{\}/);
+  assert.match(controls, /setInterval\(beat,25_000\)/);
+  assert.match(heartbeatRoute, /joyheart_server_heartbeat_call_session/);
+  assert.match(lifecycle, /p_session_id uuid,[\s\S]*p_actor_id uuid[\s\S]*returns boolean/);
+  assert.match(lifecycle, /updated_at < now\(\) - interval '2 minutes'/);
+  assert.match(discovery, /Date\.now\(\) - lastHeartbeat >= 120_000/);
+});
+
+
+test("leaving a conversation ends the call and remote audio-track loss ends the session", () => {
+  const controls = readFileSync(new URL("../components/messaging/LiveCallControls.tsx", import.meta.url), "utf8");
+  assert.match(controls, /keepalive:true/);
+  assert.match(controls, /current\.status==="ringing"&&current\.caller_id!==actorId\?"rejected":"ended"/);
+  assert.match(controls, /incoming\.addTrack\(e\.track\)[\s\S]*?e\.track\.onended/);
+  assert.match(controls, /remaining\.length===0&&isCurrent\(\)/);
+  assert.match(controls, /The other member left the call/);
+});
+
+
+test("repeated call invitations are rate limited server-side", () => {
+  const lifecycle = readFileSync(new URL("../supabase/migrations/20261222110000_joyheart_end_calls_on_consent_withdrawal.sql", import.meta.url), "utf8");
+  const route = readFileSync(new URL("../app/api/conversations/[conversationId]/calls/route.ts", import.meta.url), "utf8");
+  assert.match(lifecycle, /count\(\*\)[\s\S]*created_at > now\(\) - interval '5 minutes'[\s\S]*>= 5/);
+  assert.match(route, /error\?\.code === "P0001"[\s\S]*429/);
 });

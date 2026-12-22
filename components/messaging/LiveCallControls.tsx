@@ -1,0 +1,212 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+
+type CallPermission = "none" | "audio" | "video";
+
+class CallRequestError extends Error {
+ constructor(message:string,readonly status:number){super(message);this.name="CallRequestError";}
+}
+type LiveCall = { id:string; conversation_id:string; caller_id:string; callee_id:string; call_type:"audio"|"video"; status:"ringing"|"active"|"ended"|"rejected"|"missed"; created_at:string };
+
+export default function LiveCallControls({conversationId,otherName,closed,myPermission,partnerPermission,currentUserId,permissionsLoaded,callRequest,open}:{conversationId:string;otherName:string;closed:boolean;myPermission:CallPermission;partnerPermission:CallPermission;currentUserId:string|null;permissionsLoaded:boolean;callRequest:{type:"audio"|"video";id:number}|null;open:boolean}) {
+ const [call,setCall]=useState<LiveCall|null>(null);
+ const [busy,setBusy]=useState(false);
+ const [status,setStatus]=useState("");
+ const [muted,setMuted]=useState(false);
+ const [cameraOn,setCameraOn]=useState(true);
+ const [cameraFacing,setCameraFacing]=useState<"user"|"environment">("user");
+ const [remoteStream,setRemoteStream]=useState<MediaStream|null>(null);
+ const [localStream,setLocalStream]=useState<MediaStream|null>(null);
+ const localStreamRef=useRef<MediaStream|null>(null);
+ const peer=useRef<RTCPeerConnection|null>(null);
+ const mediaSession=useRef<string|null>(null);
+ const audioEl=useRef<HTMLAudioElement|null>(null);
+ const videoEl=useRef<HTMLVideoElement|null>(null);
+ const localVideoEl=useRef<HTMLVideoElement|null>(null);
+ const busyNegotiating=useRef(false);
+ const alive=useRef(true);
+ const callRef=useRef<LiveCall|null>(null);
+ const currentUserIdRef=useRef<string|null>(null);
+ const connectionGeneration=useRef(0);
+ const refreshGeneration=useRef(0);
+ const handledCallRequest=useRef<number|null>(null);
+
+ const api=useCallback(async(url:string,method="GET",body?:unknown)=>{
+  const response=await fetch(url,{method,credentials:"same-origin",headers:{"Content-Type":"application/json"},...(body===undefined?{}:{body:JSON.stringify(body)})});
+  const data=await response.json().catch(()=>null);
+  if(!response.ok)throw new CallRequestError(data?.error||"The call request failed.",response.status);
+  return data;
+ },[]);
+ const refresh=useCallback(async()=>{
+  const generation=++refreshGeneration.current;
+  try{const data=await api("/api/conversations/"+encodeURIComponent(conversationId)+"/calls");if(alive.current&&refreshGeneration.current===generation)setCall(data.call??null);}catch(error){if(alive.current&&refreshGeneration.current===generation&&error instanceof CallRequestError&&(error.status===401||error.status===403||error.status===404)){setCall(null);setStatus("Call ended because access or consent is no longer active.");}}
+ },[api,conversationId]);
+ useEffect(()=>{void refresh();const timer=setInterval(()=>void refresh(),2500);return()=>clearInterval(timer);},[refresh]);
+ useEffect(()=>{
+  if(call?.status!=="active")return;
+  let stopped=false;
+  const beat=()=>{void api("/api/calls/"+encodeURIComponent(call.id)+"/heartbeat","POST",{}).catch(error=>{
+   if(!stopped&&error instanceof CallRequestError&&(error.status===401||error.status===403||error.status===404)){
+    setCall(null);
+    setStatus("Call ended because access or consent is no longer active.");
+   }
+  });};
+  void beat();
+  const timer=setInterval(beat,25_000);
+  return()=>{stopped=true;clearInterval(timer);};
+ },[api,call?.id,call?.status]);
+ useEffect(()=>{if(audioEl.current&&remoteStream)audioEl.current.srcObject=remoteStream;if(videoEl.current&&remoteStream)videoEl.current.srcObject=remoteStream;if(localVideoEl.current&&localStream)localVideoEl.current.srcObject=localStream;},[remoteStream,localStream]);
+ const stopMedia=useCallback(()=>{
+  connectionGeneration.current++;
+  peer.current?.close();peer.current=null;
+  localStreamRef.current?.getTracks().forEach(t=>t.stop());localStreamRef.current=null;setLocalStream(null);setRemoteStream(null);
+  mediaSession.current=null;busyNegotiating.current=false;setMuted(false);setCameraOn(true);setCameraFacing("user");
+ },[]);
+ useEffect(()=>{callRef.current=call;},[call]);
+ useEffect(()=>{currentUserIdRef.current=currentUserId;},[currentUserId]);
+ useEffect(()=>{
+  alive.current=true;
+  return()=>{
+   const current=callRef.current;
+   if(current&&(current.status==="active"||current.status==="ringing")){
+    const actorId=currentUserIdRef.current;
+    const status=current.status==="ringing"&&current.caller_id!==actorId?"rejected":"ended";
+    void fetch("/api/calls/"+encodeURIComponent(current.id),{
+     method:"PATCH",credentials:"same-origin",keepalive:true,
+     headers:{"Content-Type":"application/json"},body:JSON.stringify({status}),
+    }).catch(()=>{});
+   }
+   alive.current=false;refreshGeneration.current++;connectionGeneration.current++;
+   peer.current?.close();localStreamRef.current?.getTracks().forEach(t=>t.stop());localStreamRef.current=null;
+  };
+ },[]);
+ const waitIce=async(pc:RTCPeerConnection)=>{
+  if(pc.iceGatheringState==="complete")return;
+  await new Promise<void>(resolve=>{const timeout=setTimeout(()=>{pc.removeEventListener("icegatheringstatechange",check);resolve();},8000);const check=()=>{if(pc.iceGatheringState==="complete"){clearTimeout(timeout);pc.removeEventListener("icegatheringstatechange",check);resolve();}};pc.addEventListener("icegatheringstatechange",check);});
+ };
+ const waitConnected=async(pc:RTCPeerConnection)=>{
+  if(pc.connectionState==="connected")return;
+  await new Promise<void>((resolve,reject)=>{
+   const timeout=setTimeout(()=>{pc.removeEventListener("connectionstatechange",check);reject(new Error("The media connection did not become ready. Check your network and try again."));},12000);
+   const check=()=>{
+    if(pc.connectionState==="connected"){clearTimeout(timeout);pc.removeEventListener("connectionstatechange",check);resolve();}
+    else if(pc.connectionState==="failed"||pc.connectionState==="closed"){clearTimeout(timeout);pc.removeEventListener("connectionstatechange",check);reject(new Error("The media connection failed before it was ready."));}
+   };
+   pc.addEventListener("connectionstatechange",check);
+   check();
+  });
+ };
+ const connect=async(session:LiveCall)=>{
+  if(busyNegotiating.current||peer.current)return;busyNegotiating.current=true;
+  const generation=++connectionGeneration.current;
+  const isCurrent=()=>alive.current&&connectionGeneration.current===generation;
+  const ensureCurrent=()=>{if(!isCurrent())throw new Error("This call has ended.");};
+  try{
+   if(!navigator.mediaDevices?.getUserMedia||typeof RTCPeerConnection==="undefined")throw new Error("Live calling is not supported by this browser.");
+   setStatus("Requesting microphone and camera permission…");
+   const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},video:session.call_type==="video"?{facingMode:"user"}:false});
+   if(!isCurrent()){stream.getTracks().forEach(t=>t.stop());return;}localStreamRef.current=stream;setLocalStream(stream);
+   const ice=await api("/api/calls/"+encodeURIComponent(session.id)+"/ice");ensureCurrent();
+   const pc=new RTCPeerConnection({iceServers:ice.iceServers});peer.current=pc;
+   const incoming=new MediaStream();setRemoteStream(incoming);
+   pc.ontrack=e=>{
+    incoming.addTrack(e.track);
+    e.track.onended=()=>{
+     const remaining=incoming.getTracks().filter(track=>track!==e.track&&track.readyState==="live");
+     if(remaining.length===0&&isCurrent()){
+      setStatus("The other member left the call.");
+      stopMedia();
+      void api("/api/calls/"+encodeURIComponent(session.id),"PATCH",{status:"ended"}).catch(()=>{});
+      setCall(null);
+     }
+    };
+    setRemoteStream(new MediaStream(incoming.getTracks()));
+   };
+   pc.onconnectionstatechange=()=>{if(pc.connectionState==="connected")setStatus("Connected securely.");else if(pc.connectionState==="disconnected")setStatus("Connection interrupted. Check your internet.");else if(pc.connectionState==="failed"){setStatus("The media connection failed. The call has been ended.");stopMedia();void api("/api/calls/"+encodeURIComponent(session.id),"PATCH",{status:"ended"}).catch(()=>{});setCall(null);}};
+   stream.getTracks().forEach(track=>pc.addTransceiver(track,{direction:"sendonly"}));
+   setStatus("Creating secure media connection…");
+   const created=await api("/api/calls/"+encodeURIComponent(session.id)+"/sfu","POST",{});ensureCurrent();
+   mediaSession.current=created.sessionId;
+   const offer=await pc.createOffer();await pc.setLocalDescription(offer);await waitIce(pc);
+   const tracks=pc.getTransceivers().filter(t=>t.sender.track).map(t=>({mid:t.mid,trackName:t.sender.track?.kind==="audio"?"microphone":"camera"}));
+   const published=await api("/api/calls/"+encodeURIComponent(session.id)+"/sfu/tracks","POST",{action:"publish",sessionDescription:pc.localDescription,tracks});ensureCurrent();
+   if(!published.sessionDescription)throw new Error("The media service did not return an answer.");
+   await pc.setRemoteDescription(published.sessionDescription);
+   setStatus("Connecting to the media service…");
+   await waitConnected(pc);ensureCurrent();
+   if(typeof published.mutationToken!=="string")throw new Error("The media negotiation lease is missing.");
+   await api("/api/calls/"+encodeURIComponent(session.id)+"/sfu/complete","POST",{mutationToken:published.mutationToken});ensureCurrent();
+   setStatus("Waiting for the other member's media…");
+   const names=session.call_type==="video"?["microphone","camera"]:["microphone"];
+   let ready=false;
+   for(let attempt=0;attempt<15&&!ready;attempt++){
+    const publication=await api("/api/calls/"+encodeURIComponent(session.id)+"/sfu");ensureCurrent();
+    const available=Array.isArray(publication.availableTracks)?publication.availableTracks:[];
+    ready=names.every(name=>available.includes(name));
+    if(!ready)await new Promise(r=>setTimeout(r,1800));
+   }
+   if(!ready)throw new Error("The other member has not published the required media. Please try the call again.");
+   const received=await api("/api/calls/"+encodeURIComponent(session.id)+"/sfu/tracks","POST",{action:"subscribe",trackNames:names});ensureCurrent();
+   if(!received.sessionDescription)throw new Error("The media service did not return a subscription offer.");
+   await pc.setRemoteDescription(received.sessionDescription);
+   const answer=await pc.createAnswer();await pc.setLocalDescription(answer);await waitIce(pc);
+   await api("/api/calls/"+encodeURIComponent(session.id)+"/sfu/renegotiate","PUT",{sessionDescription:pc.localDescription,mutationToken:received.mutationToken});ensureCurrent();
+   setStatus("Media connection ready.");
+  }catch(error){if(isCurrent()){stopMedia();const alreadyConnectedElsewhere=error instanceof CallRequestError&&error.status===409&&error.message.toLowerCase().includes("tab");if(!alreadyConnectedElsewhere){void api("/api/calls/"+encodeURIComponent(session.id),"PATCH",{status:"ended"}).catch(()=>{});if(alive.current)setCall(null);}setStatus(error instanceof Error?error.message:"Could not connect the call.");}}
+  finally{busyNegotiating.current=false;}
+ };
+ async function start(type:"audio"|"video"){
+  if(closed||busy||call)return;
+  if(myPermission==="none"||partnerPermission==="none"||(type==="video"&&(myPermission!=="video"||partnerPermission!=="video"))){setStatus("Both members must allow this call type first.");return;}
+  setBusy(true);setStatus("Calling "+otherName+"…");
+  try{const data=await api("/api/conversations/"+encodeURIComponent(conversationId)+"/calls","POST",{callType:type});setCall(data.call);}
+  catch(e){setStatus(e instanceof Error?e.message:"Could not start the call.");}finally{setBusy(false);}
+ }
+ useEffect(()=>{if(!callRequest||!permissionsLoaded||!currentUserId||handledCallRequest.current===callRequest.id)return;handledCallRequest.current=callRequest.id;void start(callRequest.type);},[callRequest,permissionsLoaded,currentUserId,myPermission,partnerPermission]);
+ async function transition(next:"active"|"rejected"|"ended"){
+  if(!call||busy)return;setBusy(true);
+  try{
+   await api("/api/calls/"+encodeURIComponent(call.id),"PATCH",{status:next});
+   if(next==="active"){const active={...call,status:"active" as const};setCall(active);setStatus("Joining call…");await connect(active);}
+   else{stopMedia();setCall(null);setStatus(next==="rejected"?"Call declined.":"Call ended.");}
+  }catch(e){setStatus(e instanceof Error?e.message:"Call action failed.");}finally{setBusy(false);}
+ }
+ function toggleMute(){const next=!muted;localStream?.getAudioTracks().forEach(t=>t.enabled=!next);setMuted(next);}
+ function toggleCamera(){const next=!cameraOn;localStream?.getVideoTracks().forEach(t=>t.enabled=next);setCameraOn(next);}
+ async function switchCamera(){
+  const current=localStreamRef.current;
+  const connection=peer.current;
+  if(!current||!connection||!call||call.call_type!=="video"||busy)return;
+  if(!navigator.mediaDevices?.getUserMedia){setStatus("Camera switching is not supported by this browser.");return;}
+  const nextFacing=cameraFacing==="user"?"environment":"user";
+  setBusy(true);
+  let replacement:MediaStream|null=null;
+  try{
+   replacement=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:nextFacing}}});
+   const nextTrack=replacement.getVideoTracks()[0];
+   const sender=connection.getSenders().find(item=>item.track?.kind==="video");
+   if(!nextTrack||!sender)throw new Error("The camera track could not be replaced.");
+   nextTrack.enabled=cameraOn;
+   await sender.replaceTrack(nextTrack);
+   const previousTracks=current.getVideoTracks();
+   const merged=new MediaStream([...current.getAudioTracks(),nextTrack]);
+   localStreamRef.current=merged;
+   setLocalStream(merged);
+   setCameraFacing(nextFacing);
+   previousTracks.forEach(track=>track.stop());
+   replacement=null;
+   setStatus(nextFacing==="environment"?"Rear camera enabled.":"Front camera enabled.");
+  }catch(error){
+   replacement?.getTracks().forEach(track=>track.stop());
+   setStatus(error instanceof Error?error.message:"Unable to switch camera.");
+  }finally{setBusy(false);}
+ }
+ useEffect(()=>{if(call?.status==="active"){if(!peer.current)void connect(call);}else{if(busyNegotiating.current||peer.current||localStreamRef.current)stopMedia();}},[call?.id,call?.status,stopMedia]);
+
+ if(!open&&!call)return null;
+
+ return <div className="communication-coming communication-live-call"><div><strong>Audio and video calls</strong><span>Calls are available only when both members have granted the matching permission.</span><div className="communication-actions" role="group" aria-label="Start an audio or video call"><button type="button" className="member-action secondary" disabled={closed||busy||!!call||myPermission==="none"||partnerPermission==="none"} onClick={()=>void start("audio")}>Call audio</button><button type="button" className="member-action secondary" disabled={closed||busy||!!call||myPermission!=="video"||partnerPermission!=="video"} onClick={()=>void start("video")}>Call video</button></div>
+ {call?<><span>{call.status==="ringing"?(call.caller_id===currentUserId?"Calling "+otherName+"…":otherName+" is calling you."):"Call in progress · "+call.call_type}</span><div className="communication-call-media"><video ref={videoEl} autoPlay muted playsInline className={call.call_type==="video"?"communication-call-video":"communication-call-video audio-only"}/><audio ref={audioEl} autoPlay playsInline/></div>{localStream&&call.call_type==="video"?<video ref={localVideoEl} autoPlay muted playsInline className="communication-call-local-video"/>:null}<div className="communication-actions" role="group" aria-label="Call controls">{call.status==="ringing"&&call.callee_id===currentUserId?<><button type="button" className="member-action secondary" disabled={busy} onClick={()=>void transition("active")}>Answer</button><button type="button" className="member-action secondary" disabled={busy} onClick={()=>void transition("rejected")}>Decline</button></>:null}{call.status==="ringing"&&call.caller_id===currentUserId?<button type="button" className="member-action secondary" disabled={busy} onClick={()=>void transition("ended")}>Cancel</button>:null}{call.status==="active"?<><button type="button" className="member-action secondary" disabled={!localStream} onClick={toggleMute}>{muted?"Unmute":"Mute"}</button>{call.call_type==="video"?<><button type="button" className="member-action secondary" disabled={!localStream} onClick={toggleCamera}>{cameraOn?"Camera off":"Camera on"}</button><button type="button" className="member-action secondary" disabled={busy||!localStream} onClick={()=>void switchCamera()}>Switch camera</button></>:null}<button type="button" className="member-action secondary" disabled={busy} onClick={()=>void transition("ended")}>End call</button></>:null}</div></>:null}
+ {status?<span role="status" aria-live="polite">{status}</span>:null}</div><span className="communication-disabled">{call?.status??"Ready"}</span></div>;
+}

@@ -69,6 +69,9 @@ jobs:
       - name: Test opening an empty conversation
         run: npm run test:messaging
 
+      - name: Test Cloudflare Realtime server API helpers
+        run: npm run test:cloudflare-realtime
+
       - name: Test voice-note route authorization and request-stream failures
         run: npm run test:voice-note-routes
 
@@ -113,6 +116,9 @@ jobs:
         run: npm run check:compatibility
 
       - name: Build production application
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
         run: npm run build
 
   staff-roles:
@@ -263,6 +269,13 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261220120000_joyheart_communication_system_v2_draft.sql
       - name: Verify Communication V2 grants and two-step reveal
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/communication_system_v2_security.sql
+      - name: Apply live call lifecycle and SFU migrations
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261222100000_joyheart_server_call_lifecycle.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261222103000_joyheart_call_sfu_sessions.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261222110000_joyheart_end_calls_on_consent_withdrawal.sql
+      - name: Verify live call and SFU database security
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/joyheart_call_sfu_security.sql
 
   conversation-images:
     name: Conversation image security
