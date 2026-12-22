@@ -30,14 +30,17 @@ export async function POST(request: NextRequest, context: { params: Promise<{ se
     const authorized = await authorizedSession(sessionId, auth.user.id);
     if (!authorized) return voiceJsonError("This call is not available.", 404);
 
-    const { data: existingData, error: existingError } = await authorized.admin.rpc("joyheart_server_get_own_sfu_session", {
+    const { data: claimData, error: claimError } = await authorized.admin.rpc("joyheart_server_claim_sfu_session", {
       p_call_session_id: sessionId,
       p_actor_id: auth.user.id,
     });
-    if (existingError) return voiceJsonError("The call media session could not be checked.", 409);
-    const existing = Array.isArray(existingData) ? existingData[0] : existingData;
-    if (existing?.own_provider_session_id) {
-      return Response.json({ ok: true, sessionId: existing.own_provider_session_id }, { headers: HEADERS });
+    if (claimError) return voiceJsonError("The call media session could not be reserved.", 409);
+    const claim = Array.isArray(claimData) ? claimData[0] : claimData;
+    if (claim?.claim_state === "ready" && claim.own_provider_session_id) {
+      return Response.json({ ok: true, sessionId: claim.own_provider_session_id }, { headers: HEADERS });
+    }
+    if (claim?.claim_state !== "claimed" || !claim.claim_token) {
+      return voiceJsonError("Another tab is preparing your call media. Please retry shortly.", 409);
     }
 
     const created = await cloudflareSfuRequest<{ sessionId?: string }>("/sessions/new", {
@@ -47,9 +50,10 @@ export async function POST(request: NextRequest, context: { params: Promise<{ se
       return voiceJsonError("The call media session could not be created.", 502);
     }
 
-    const { data, error } = await authorized.admin.rpc("joyheart_server_register_sfu_session", {
+    const { data, error } = await authorized.admin.rpc("joyheart_server_finalize_sfu_session", {
       p_call_session_id: sessionId,
       p_actor_id: auth.user.id,
+      p_claim_token: claim.claim_token,
       p_provider_session_id: created.sessionId,
     });
     if (error) {
