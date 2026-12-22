@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/app/lib/supabase/client";
 import OpeningActs from "@/app/components/messaging/OpeningActs";
-import LiveCallControls from "@/app/components/messaging/LiveCallControls";
+import LiveCallControls from "@/components/messaging/LiveCallControls";
 
 type VoiceNote = { id: string; sender_id: string; mime_type: string; duration_ms: number; created_at: string };
 type CallPermission = "none" | "audio" | "video";
