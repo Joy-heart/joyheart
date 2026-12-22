@@ -161,3 +161,14 @@ test("live call discovery revalidates the active conversation pair on the server
   assert.match(lifecycle, /p_actor_id in \(s\.caller_id, s\.callee_id\)/);
   assert.match(lifecycle, /grant execute on function public\.joyheart_server_discover_call_session\(uuid,uuid\)[\s\S]*to service_role/);
 });
+
+
+test("SFU participant registration keeps one canonical provider session per member", () => {
+  const migration = readFileSync(new URL("../supabase/migrations/20261222103000_joyheart_call_sfu_sessions.sql", import.meta.url), "utf8");
+  const route = readFileSync(new URL("../app/api/calls/[sessionId]/sfu/route.ts", import.meta.url), "utf8");
+  assert.match(migration, /on conflict\(call_session_id,user_id\) do nothing/);
+  assert.match(migration, /own_provider_session_id text, peer_provider_session_id text/);
+  assert.match(migration, /select own\.provider_session_id, peer\.provider_session_id/);
+  assert.match(route, /registered\.own_provider_session_id/);
+  assert.doesNotMatch(migration, /do update\s+set provider_session_id=excluded\.provider_session_id/);
+});
