@@ -15,6 +15,7 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
  const [status,setStatus]=useState("");
  const [muted,setMuted]=useState(false);
  const [cameraOn,setCameraOn]=useState(true);
+ const [cameraFacing,setCameraFacing]=useState<"user"|"environment">("user");
  const [remoteStream,setRemoteStream]=useState<MediaStream|null>(null);
  const [localStream,setLocalStream]=useState<MediaStream|null>(null);
  const localStreamRef=useRef<MediaStream|null>(null);
@@ -45,7 +46,7 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
   connectionGeneration.current++;
   peer.current?.close();peer.current=null;
   localStreamRef.current?.getTracks().forEach(t=>t.stop());localStreamRef.current=null;setLocalStream(null);setRemoteStream(null);
-  mediaSession.current=null;busyNegotiating.current=false;setMuted(false);setCameraOn(true);
+  mediaSession.current=null;busyNegotiating.current=false;setMuted(false);setCameraOn(true);setCameraFacing("user");
  },[]);
  useEffect(()=>()=>{alive.current=false;refreshGeneration.current++;connectionGeneration.current++;peer.current?.close();localStreamRef.current?.getTracks().forEach(t=>t.stop());localStreamRef.current=null;},[]);
  const waitIce=async(pc:RTCPeerConnection)=>{
@@ -127,11 +128,39 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
  }
  function toggleMute(){const next=!muted;localStream?.getAudioTracks().forEach(t=>t.enabled=!next);setMuted(next);}
  function toggleCamera(){const next=!cameraOn;localStream?.getVideoTracks().forEach(t=>t.enabled=next);setCameraOn(next);}
+ async function switchCamera(){
+  const current=localStreamRef.current;
+  const connection=peer.current;
+  if(!current||!connection||!call||call.call_type!=="video"||busy)return;
+  if(!navigator.mediaDevices?.getUserMedia){setStatus("Camera switching is not supported by this browser.");return;}
+  const nextFacing=cameraFacing==="user"?"environment":"user";
+  setBusy(true);
+  let replacement:MediaStream|null=null;
+  try{
+   replacement=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:nextFacing}}});
+   const nextTrack=replacement.getVideoTracks()[0];
+   const sender=connection.getSenders().find(item=>item.track?.kind==="video");
+   if(!nextTrack||!sender)throw new Error("The camera track could not be replaced.");
+   nextTrack.enabled=cameraOn;
+   await sender.replaceTrack(nextTrack);
+   const previousTracks=current.getVideoTracks();
+   const merged=new MediaStream([...current.getAudioTracks(),nextTrack]);
+   localStreamRef.current=merged;
+   setLocalStream(merged);
+   setCameraFacing(nextFacing);
+   previousTracks.forEach(track=>track.stop());
+   replacement=null;
+   setStatus(nextFacing==="environment"?"Rear camera enabled.":"Front camera enabled.");
+  }catch(error){
+   replacement?.getTracks().forEach(track=>track.stop());
+   setStatus(error instanceof Error?error.message:"Unable to switch camera.");
+  }finally{setBusy(false);}
+ }
  useEffect(()=>{if(call?.status==="active"){if(!peer.current)void connect(call);}else{if(busyNegotiating.current||peer.current||localStreamRef.current)stopMedia();}},[call?.id,call?.status,stopMedia]);
 
  if(!open&&!call)return null;
 
  return <div className="communication-coming communication-live-call"><div><strong>Audio and video calls</strong><span>Calls are available only when both members have granted the matching permission.</span><div className="communication-actions" role="group" aria-label="Start an audio or video call"><button type="button" className="member-action secondary" disabled={closed||busy||!!call||myPermission==="none"||partnerPermission==="none"} onClick={()=>void start("audio")}>Call audio</button><button type="button" className="member-action secondary" disabled={closed||busy||!!call||myPermission!=="video"||partnerPermission!=="video"} onClick={()=>void start("video")}>Call video</button></div>
- {call?<><span>{call.status==="ringing"?(call.caller_id===currentUserId?"Calling "+otherName+"…":otherName+" is calling you."):"Call in progress · "+call.call_type}</span><div className="communication-call-media"><video ref={videoEl} autoPlay muted playsInline className={call.call_type==="video"?"communication-call-video":"communication-call-video audio-only"}/><audio ref={audioEl} autoPlay playsInline/></div>{localStream&&call.call_type==="video"?<video ref={localVideoEl} autoPlay muted playsInline className="communication-call-local-video"/>:null}<div className="communication-actions" role="group" aria-label="Call controls">{call.status==="ringing"&&call.callee_id===currentUserId?<><button type="button" className="member-action secondary" disabled={busy} onClick={()=>void transition("active")}>Answer</button><button type="button" className="member-action secondary" disabled={busy} onClick={()=>void transition("rejected")}>Decline</button></>:null}{call.status==="ringing"&&call.caller_id===currentUserId?<button type="button" className="member-action secondary" disabled={busy} onClick={()=>void transition("ended")}>Cancel</button>:null}{call.status==="active"?<><button type="button" className="member-action secondary" onClick={toggleMute}>{muted?"Unmute":"Mute"}</button>{call.call_type==="video"?<button type="button" className="member-action secondary" onClick={toggleCamera}>{cameraOn?"Camera off":"Camera on"}</button>:null}<button type="button" className="member-action secondary" disabled={busy} onClick={()=>void transition("ended")}>End call</button></>:null}</div></>:null}
+ {call?<><span>{call.status==="ringing"?(call.caller_id===currentUserId?"Calling "+otherName+"…":otherName+" is calling you."):"Call in progress · "+call.call_type}</span><div className="communication-call-media"><video ref={videoEl} autoPlay muted playsInline className={call.call_type==="video"?"communication-call-video":"communication-call-video audio-only"}/><audio ref={audioEl} autoPlay playsInline/></div>{localStream&&call.call_type==="video"?<video ref={localVideoEl} autoPlay muted playsInline className="communication-call-local-video"/>:null}<div className="communication-actions" role="group" aria-label="Call controls">{call.status==="ringing"&&call.callee_id===currentUserId?<><button type="button" className="member-action secondary" disabled={busy} onClick={()=>void transition("active")}>Answer</button><button type="button" className="member-action secondary" disabled={busy} onClick={()=>void transition("rejected")}>Decline</button></>:null}{call.status==="ringing"&&call.caller_id===currentUserId?<button type="button" className="member-action secondary" disabled={busy} onClick={()=>void transition("ended")}>Cancel</button>:null}{call.status==="active"?<><button type="button" className="member-action secondary" onClick={toggleMute}>{muted?"Unmute":"Mute"}</button>{call.call_type==="video"?<><button type="button" className="member-action secondary" onClick={toggleCamera}>{cameraOn?"Camera off":"Camera on"}</button><button type="button" className="member-action secondary" disabled={busy} onClick={()=>void switchCamera()}>Switch camera</button></>:null}<button type="button" className="member-action secondary" disabled={busy} onClick={()=>void transition("ended")}>End call</button></>:null}</div></>:null}
  {status?<span role="status" aria-live="polite">{status}</span>:null}</div><span className="communication-disabled">{call?.status??"Ready"}</span></div>;
 }
