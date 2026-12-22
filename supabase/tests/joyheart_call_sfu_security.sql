@@ -165,8 +165,18 @@ select id from public.joyheart_server_transition_call_session(
 );
 reset role;
 
-insert into public.profile_blocks(blocker_id,blocked_id) values
- ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002');
+-- An active call with no heartbeat for two minutes is expired on the next invite.
+update public.call_sessions
+   set updated_at = now() - interval '3 minutes'
+ where id = current_setting('test.second_call_id')::uuid;
+
+set local role service_role;
+select id as third_call_id from public.joyheart_server_create_call_session(
+ '00000000-0000-4000-8000-000000000020',
+ '00000000-0000-4000-8000-000000000001','audio'
+) \gset
+select set_config('test.third_call_id', :'third_call_id', true);
+reset role;
 
 do $test$
 begin
@@ -174,7 +184,20 @@ begin
    select 1 from public.call_sessions
    where id=current_setting('test.second_call_id')::uuid and status <> 'ended'
  ) then
-   raise exception 'blocking a member did not end the active call';
+   raise exception 'stale active call was not expired before a new invitation';
+ end if;
+end $test$;
+
+insert into public.profile_blocks(blocker_id,blocked_id) values
+ ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002');
+
+do $test$
+begin
+ if exists (
+   select 1 from public.call_sessions
+   where id=current_setting('test.third_call_id')::uuid and status <> 'ended'
+ ) then
+   raise exception 'blocking a member did not end the ringing invitation';
  end if;
 end $test$;
 
