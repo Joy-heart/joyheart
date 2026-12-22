@@ -151,7 +151,7 @@ create function private.joyheart_server_claim_sfu_session(
 ) returns table(claim_state text, claim_token uuid, own_provider_session_id text)
 language plpgsql volatile security definer set search_path=''
 as $claim$
-declare v_call public.call_sessions%rowtype; v_token uuid; v_existing text;
+declare v_call public.call_sessions%rowtype; v_token uuid; v_new_token uuid := gen_random_uuid(); v_existing text;
 begin
   if p_actor_id is null then raise exception 'Call unavailable' using errcode='42501'; end if;
   select * into v_call from public.call_sessions where id=p_call_session_id;
@@ -169,7 +169,7 @@ begin
   end if;
   v_token := gen_random_uuid();
   insert into public.call_sfu_session_reservations(call_session_id,user_id,reservation_token,lease_expires_at)
-    values(p_call_session_id,p_actor_id,v_token,now()+interval '2 minutes')
+    values(p_call_session_id,p_actor_id,v_new_token,now()+interval '2 minutes')
   on conflict(call_session_id,user_id) do update
     set reservation_token=excluded.reservation_token,
         lease_expires_at=excluded.lease_expires_at
