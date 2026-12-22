@@ -290,7 +290,7 @@ alter table public.call_sfu_mutation_locks force row level security;
 revoke all on public.call_sfu_mutation_locks from public,anon,authenticated,service_role;
 
 create function private.joyheart_server_claim_sfu_mutation(
-  p_call_session_id uuid,p_actor_id uuid
+  p_call_session_id uuid,p_actor_id uuid,p_existing_token uuid default null
 ) returns table(claimed boolean,mutation_token uuid)
 language plpgsql volatile security definer set search_path=''
 as $mutation$
@@ -306,6 +306,15 @@ begin
     raise exception 'Call unavailable' using errcode='42501';
   end if;
   perform 1 from private.joyheart_server_voice_pair(v_call.conversation_id,p_actor_id);
+  if p_existing_token is not null then
+    update public.call_sfu_mutation_locks
+      set lease_expires_at=now()+interval '90 seconds'
+      where call_session_id=p_call_session_id and user_id=p_actor_id
+        and lock_token=p_existing_token and lease_expires_at > now()
+      returning lock_token into v_claimed;
+    return query select v_claimed is not null,v_claimed;
+    return;
+  end if;
   insert into public.call_sfu_mutation_locks(call_session_id,user_id,lock_token,lease_expires_at)
     values(p_call_session_id,p_actor_id,v_token,now()+interval '90 seconds')
   on conflict(call_session_id,user_id) do update
@@ -315,7 +324,7 @@ begin
   return query select v_claimed is not null,v_claimed;
 end;
 $mutation$;
-alter function private.joyheart_server_claim_sfu_mutation(uuid,uuid) owner to postgres;
+alter function private.joyheart_server_claim_sfu_mutation(uuid,uuid,uuid) owner to postgres;
 
 create function private.joyheart_server_release_sfu_mutation(
   p_call_session_id uuid,p_actor_id uuid,p_mutation_token uuid
@@ -340,20 +349,20 @@ end;
 $mutation$;
 alter function private.joyheart_server_release_sfu_mutation(uuid,uuid,uuid) owner to postgres;
 
-create function public.joyheart_server_claim_sfu_mutation(uuid,uuid)
+create function public.joyheart_server_claim_sfu_mutation(uuid,uuid,uuid default null)
 returns table(claimed boolean,mutation_token uuid)
 language sql security invoker set search_path=''
-as $mutation$ select * from private.joyheart_server_claim_sfu_mutation($1,$2); $mutation$;
+as $mutation$ select * from private.joyheart_server_claim_sfu_mutation($1,$2,$3); $mutation$;
 create function public.joyheart_server_release_sfu_mutation(uuid,uuid,uuid)
 returns boolean language sql security invoker set search_path=''
 as $mutation$ select private.joyheart_server_release_sfu_mutation($1,$2,$3); $mutation$;
-revoke all on function private.joyheart_server_claim_sfu_mutation(uuid,uuid),
+revoke all on function private.joyheart_server_claim_sfu_mutation(uuid,uuid,uuid),
   private.joyheart_server_release_sfu_mutation(uuid,uuid,uuid) from public,anon,authenticated;
-grant execute on function private.joyheart_server_claim_sfu_mutation(uuid,uuid),
+grant execute on function private.joyheart_server_claim_sfu_mutation(uuid,uuid,uuid),
   private.joyheart_server_release_sfu_mutation(uuid,uuid,uuid) to service_role;
-revoke all on function public.joyheart_server_claim_sfu_mutation(uuid,uuid),
+revoke all on function public.joyheart_server_claim_sfu_mutation(uuid,uuid,uuid),
   public.joyheart_server_release_sfu_mutation(uuid,uuid,uuid) from public,anon,authenticated;
-grant execute on function public.joyheart_server_claim_sfu_mutation(uuid,uuid),
+grant execute on function public.joyheart_server_claim_sfu_mutation(uuid,uuid,uuid),
   public.joyheart_server_release_sfu_mutation(uuid,uuid,uuid) to service_role;
 
 commit;
