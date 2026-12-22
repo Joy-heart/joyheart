@@ -32,8 +32,20 @@ export async function PUT(request: NextRequest, context: { params: Promise<{ ses
     return voiceJsonError("The session answer is invalid.", 400);
   }
 
+  let claimedMutationToken: string | null = null;
+  let mutationAdmin: ReturnType<typeof voiceAdmin> | null = null;
+  const releaseMutation = async () => {
+    if (!claimedMutationToken || !mutationAdmin) return;
+    const token = claimedMutationToken;
+    claimedMutationToken = null;
+    await mutationAdmin.rpc("joyheart_server_release_sfu_mutation", {
+      p_call_session_id: sessionId, p_actor_id: auth.user!.id, p_mutation_token: token,
+    }).catch(() => null);
+  };
+
   try {
     const admin = voiceAdmin();
+    mutationAdmin = admin;
     const { data, error } = await admin.rpc("joyheart_server_authorize_call_session", {
       p_session_id: sessionId, p_actor_id: auth.user.id,
     });
@@ -53,15 +65,15 @@ export async function PUT(request: NextRequest, context: { params: Promise<{ ses
       return voiceJsonError("Another media change is already running. Please wait and try again.", 409);
     }
     const mutationToken = claim.mutation_token;
+    claimedMutationToken = mutationToken;
     const result = await cloudflareSfuRequest<Record<string, unknown>>(
       "/sessions/" + encodeURIComponent(String(own.own_provider_session_id)) + "/renegotiate",
       { method: "PUT", body: JSON.stringify({ sessionDescription: description }) },
     );
-    await admin.rpc("joyheart_server_release_sfu_mutation", {
-      p_call_session_id: sessionId, p_actor_id: auth.user.id, p_mutation_token: mutationToken,
-    });
+    await releaseMutation();
     return Response.json({ ok: true, ...result }, { headers: HEADERS });
   } catch {
+    await releaseMutation();
     return voiceJsonError("The media answer could not be submitted.", 502);
   }
 }
