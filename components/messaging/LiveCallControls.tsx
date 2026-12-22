@@ -26,6 +26,8 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
  const localVideoEl=useRef<HTMLVideoElement|null>(null);
  const busyNegotiating=useRef(false);
  const alive=useRef(true);
+ const callRef=useRef<LiveCall|null>(null);
+ const currentUserIdRef=useRef<string|null>(null);
  const connectionGeneration=useRef(0);
  const refreshGeneration=useRef(0);
  const handledCallRequest=useRef<number|null>(null);
@@ -61,7 +63,24 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
   localStreamRef.current?.getTracks().forEach(t=>t.stop());localStreamRef.current=null;setLocalStream(null);setRemoteStream(null);
   mediaSession.current=null;busyNegotiating.current=false;setMuted(false);setCameraOn(true);setCameraFacing("user");
  },[]);
- useEffect(()=>()=>{alive.current=false;refreshGeneration.current++;connectionGeneration.current++;peer.current?.close();localStreamRef.current?.getTracks().forEach(t=>t.stop());localStreamRef.current=null;},[]);
+ useEffect(()=>{callRef.current=call;},[call]);
+ useEffect(()=>{currentUserIdRef.current=currentUserId;},[currentUserId]);
+ useEffect(()=>{
+  alive.current=true;
+  return()=>{
+   const current=callRef.current;
+   if(current&&(current.status==="active"||current.status==="ringing")){
+    const actorId=currentUserIdRef.current;
+    const status=current.status==="ringing"&&current.caller_id!==actorId?"rejected":"ended";
+    void fetch("/api/calls/"+encodeURIComponent(current.id),{
+     method:"PATCH",credentials:"same-origin",keepalive:true,
+     headers:{"Content-Type":"application/json"},body:JSON.stringify({status}),
+    }).catch(()=>{});
+   }
+   alive.current=false;refreshGeneration.current++;connectionGeneration.current++;
+   peer.current?.close();localStreamRef.current?.getTracks().forEach(t=>t.stop());localStreamRef.current=null;
+  };
+ },[]);
  const waitIce=async(pc:RTCPeerConnection)=>{
   if(pc.iceGatheringState==="complete")return;
   await new Promise<void>(resolve=>{const timeout=setTimeout(()=>{pc.removeEventListener("icegatheringstatechange",check);resolve();},8000);const check=()=>{if(pc.iceGatheringState==="complete"){clearTimeout(timeout);pc.removeEventListener("icegatheringstatechange",check);resolve();}};pc.addEventListener("icegatheringstatechange",check);});
@@ -91,7 +110,17 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
    const ice=await api("/api/calls/"+encodeURIComponent(session.id)+"/ice");ensureCurrent();
    const pc=new RTCPeerConnection({iceServers:ice.iceServers});peer.current=pc;
    const incoming=new MediaStream();setRemoteStream(incoming);
-   pc.ontrack=e=>{incoming.addTrack(e.track);setRemoteStream(new MediaStream(incoming.getTracks()));};
+   pc.ontrack=e=>{
+    if(e.track.kind==="audio")e.track.onended=()=>{
+     if(isCurrent()){
+      setStatus("The other member left the call.");
+      stopMedia();
+      void api("/api/calls/"+encodeURIComponent(session.id),"PATCH",{status:"ended"}).catch(()=>{});
+      setCall(null);
+     }
+    };
+    incoming.addTrack(e.track);setRemoteStream(new MediaStream(incoming.getTracks()));
+   };
    pc.onconnectionstatechange=()=>{if(pc.connectionState==="connected")setStatus("Connected securely.");else if(pc.connectionState==="disconnected")setStatus("Connection interrupted. Check your internet.");else if(pc.connectionState==="failed"){setStatus("The media connection failed. The call has been ended.");stopMedia();void api("/api/calls/"+encodeURIComponent(session.id),"PATCH",{status:"ended"}).catch(()=>{});setCall(null);}};
    stream.getTracks().forEach(track=>pc.addTransceiver(track,{direction:"sendonly"}));
    setStatus("Creating secure media connection…");
