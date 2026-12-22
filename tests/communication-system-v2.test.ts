@@ -172,3 +172,12 @@ test("SFU participant registration keeps one canonical provider session per memb
   assert.match(route, /registered\.own_provider_session_id/);
   assert.doesNotMatch(migration, /do update\s+set provider_session_id=excluded\.provider_session_id/);
 });
+
+
+test("live call media cleanup runs only on unmount and tracks the current capture", () => {
+  const controls = readFileSync(new URL("../components/messaging/LiveCallControls.tsx", import.meta.url), "utf8");
+  assert.match(controls, /const localStreamRef = useRef<MediaStream\|null>\(null\)/);
+  assert.match(controls, /localStreamRef\.current=stream;setLocalStream\(stream\)/);
+  assert.match(controls, /useEffect\(\(\)=>\(\)=>\{alive\.current=false;peer\.current\?\.close\(\);localStreamRef\.current\?\.getTracks\(\)\.forEach\(t=>t\.stop\(\)\);localStreamRef\.current=null;\},\[\]\)/);
+  assert.doesNotMatch(controls, /useEffect\(\(\)=>\(\)=>\{alive\.current=false;[\s\S]{0,200}?\},\[localStream\]\)/);
+});
