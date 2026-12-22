@@ -196,3 +196,10 @@ test("SFU readiness inspects active peer publications before making one subscrip
   assert.equal((controls.match(/action:"subscribe"/g) || []).length, 1);
   assert.doesNotMatch(controls, /for\(let attempt=0;attempt<15&&!subscribed/);
 });
+
+
+test("Cloudflare SFU session creation sends POST without a request body", () => {
+  const route = readFileSync(new URL("../app/api/calls/[sessionId]/sfu/route.ts", import.meta.url), "utf8");
+  assert.match(route, /cloudflareSfuRequest<\{ sessionId\?: string \}>\("\/sessions\/new",\s*\{\s*method: "POST"\s*\}\)/);
+  assert.doesNotMatch(route, /"\/sessions\/new"[\s\S]{0,100}body:/);
+});
