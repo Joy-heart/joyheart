@@ -36,9 +36,11 @@ async function authorize(sessionId: string, actorId: string) {
   });
   const call = Array.isArray(data) ? data[0] : data;
   if (error || !call) return null;
-  const { data: own, error: ownError } = await admin.from("call_sfu_participant_sessions")
-    .select("provider_session_id").eq("call_session_id", sessionId).eq("user_id", actorId).maybeSingle();
-  if (ownError || !own?.provider_session_id) return null;
+  const { data: ownRows, error: ownError } = await admin.rpc("joyheart_server_get_own_sfu_session", {
+    p_call_session_id: sessionId, p_actor_id: actorId,
+  });
+  const own = Array.isArray(ownRows) ? ownRows[0] : ownRows;
+  if (ownError || !own?.own_provider_session_id) return null;
   const { data: peerRows, error: peerError } = await admin.rpc("joyheart_server_get_sfu_peer_session", {
     p_call_session_id: sessionId, p_actor_id: actorId,
   });
