@@ -181,3 +181,18 @@ test("live call media cleanup runs only on unmount and tracks the current captur
   assert.match(controls, /useEffect\(\(\)=>\(\)=>\{alive\.current=false;peer\.current\?\.close\(\);localStreamRef\.current\?\.getTracks\(\)\.forEach\(t=>t\.stop\(\)\);localStreamRef\.current=null;\},\[\]\)/);
   assert.doesNotMatch(controls, /useEffect\(\(\)=>\(\)=>\{alive\.current=false;[\s\S]{0,200}?\},\[localStream\]\)/);
 });
+
+
+test("SFU readiness inspects active peer publications before making one subscription mutation", () => {
+  const route = readFileSync(new URL("../app/api/calls/[sessionId]/sfu/route.ts", import.meta.url), "utf8");
+  const tracks = readFileSync(new URL("../app/api/calls/[sessionId]/sfu/tracks/route.ts", import.meta.url), "utf8");
+  const controls = readFileSync(new URL("../components/messaging/LiveCallControls.tsx", import.meta.url), "utf8");
+  assert.match(route, /"\/sessions\/" \+ encodeURIComponent\(peerSessionId\)/);
+  assert.match(route, /track\.location === "local" && track\.status === "active"/);
+  assert.match(route, /availableTracks/);
+  assert.match(tracks, /body\.trackNames\.map\(\(trackName: "microphone" \| "camera"\)/);
+  assert.match(controls, /publication\.availableTracks/);
+  assert.match(controls, /if\(!ready\)await new Promise\(r=>setTimeout\(r,1800\)\)/);
+  assert.equal((controls.match(/action:"subscribe"/g) || []).length, 1);
+  assert.doesNotMatch(controls, /for\(let attempt=0;attempt<15&&!subscribed/);
+});
