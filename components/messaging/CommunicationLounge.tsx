@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/app/lib/supabase/client";
 import OpeningActs from "@/app/components/messaging/OpeningActs";
+import LiveCallControls from "@/app/components/messaging/LiveCallControls";
 
 type VoiceNote = { id: string; sender_id: string; mime_type: string; duration_ms: number; created_at: string };
 type CallPermission = "none" | "audio" | "video";
@@ -66,7 +67,7 @@ export default function CommunicationLounge({ conversationId, closed, otherName,
    {recording?<span role="status" aria-live="polite">Recording is active. Stop and send when you are ready.</span>:null}
    {!voiceNotesAvailable?<span role="status">Voice-note service is unavailable until the database update is installed.</span>:voiceNotes.length?<ul className="communication-voice-list">{voiceNotes.map(note=><li key={note.id}><div><span>Voice note · {Math.ceil(note.duration_ms/1000)} sec</span>{closed?<span>Playback is unavailable after this conversation closed.</span>:<audio controls preload="none" src={"/api/conversation-media/voice-notes/"+encodeURIComponent(note.id)}/>}</div>{note.sender_id===currentUserId?<button type="button" className="member-action secondary" disabled={voiceBusy} onClick={()=>void deleteVoiceNote(note.id)}>Remove</button>:null}</li>)}</ul>:<span>No voice notes yet.</span>}</div><span className="communication-disabled">Private</span></div>
   <div className="communication-coming"><div><strong>Call permission</strong><span>Your choice: {myCallPermission}. Their choice: {partnerCallPermission}.</span><span>You can withdraw or reduce permission at any time. Video requires first enabling audio.</span><div className="communication-actions" role="group" aria-label="Set call permission"><button type="button" className="member-action secondary" disabled={closed||permissionBusy||myCallPermission==="none"} onClick={()=>void updateCallPermission("none")}>Withdraw</button><button type="button" className="member-action secondary" disabled={closed||permissionBusy||myCallPermission==="audio"} onClick={()=>void updateCallPermission("audio")}>Allow audio</button><button type="button" className="member-action secondary" disabled={closed||permissionBusy||myCallPermission!=="audio"} onClick={()=>void updateCallPermission("video")}>Allow video</button></div></div><span className="communication-disabled">Calls not enabled</span></div>
-  <div className="communication-coming"><div><strong>Audio and video calls</strong><span>Calls require mutual permission and secure call services.</span></div><span className="communication-disabled">Not enabled</span></div>
+  <LiveCallControls conversationId={conversationId} otherName={otherName} closed={closed} myPermission={myCallPermission} partnerPermission={partnerCallPermission} currentUserId={currentUserId} />
   {notice?<p className="communication-notice" role="status">{notice}</p>:null}{closed?<p className="communication-notice" role="status">This conversation is closed. New activities are disabled.</p>:null}
  </section>;
 }
