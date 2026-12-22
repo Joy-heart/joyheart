@@ -141,4 +141,133 @@ create trigger profile_matches_end_live_calls
 after update of status on public.profile_matches
 for each row execute function private.joyheart_end_calls_for_inactive_match();
 
+
+-- Active calls use a server heartbeat. If both browsers disappear without
+-- sending an end event, the next invitation safely expires the orphaned row.
+create or replace function private.joyheart_server_create_call_session(
+  p_conversation_id uuid,
+  p_actor_id uuid,
+  p_call_type text
+) returns table(id uuid, conversation_id uuid, caller_id uuid, callee_id uuid, call_type text, status text)
+language plpgsql volatile security definer set search_path = ''
+as $call$
+declare
+  v_pair record;
+  v_callee uuid;
+  v_allowed boolean;
+  v_id uuid;
+begin
+  if p_actor_id is null or p_call_type not in ('audio', 'video') then
+    raise exception 'Call unavailable' using errcode = '42501';
+  end if;
+
+  select * into v_pair
+    from private.joyheart_server_voice_pair(p_conversation_id, p_actor_id);
+  perform pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended(v_pair.member_low::text || ':' || v_pair.member_high::text, 481516)
+  );
+
+  select user_id into v_callee
+    from public.conversation_call_permissions p
+    where p.conversation_id = p_conversation_id and p.user_id <> p_actor_id;
+
+  select case when p_call_type = 'video' then
+    (select count(*) = 2 from public.conversation_call_permissions p
+      where p.conversation_id = p_conversation_id and p.permission = 'video')
+  else
+    (select count(*) = 2 from public.conversation_call_permissions p
+      where p.conversation_id = p_conversation_id and p.permission in ('audio', 'video'))
+  end into v_allowed;
+
+  if v_callee is null or not coalesce(v_allowed, false) then
+    raise exception 'Both members must enable this call type' using errcode = '42501';
+  end if;
+
+  perform set_config('joyheart.v2_rpc_write', 'on', true);
+  update public.call_sessions s
+     set status = 'missed', updated_at = now(), ended_at = now()
+   where s.conversation_id = p_conversation_id
+     and s.status = 'ringing'
+     and s.created_at < now() - interval '60 seconds';
+
+  update public.call_sessions s
+     set status = 'ended', updated_at = now(), ended_at = now()
+   where s.conversation_id = p_conversation_id
+     and s.status = 'active'
+     and s.updated_at < now() - interval '2 minutes';
+
+  if exists (
+    select 1 from public.call_sessions s
+    where s.conversation_id = p_conversation_id and s.status in ('ringing', 'active')
+  ) then
+    raise exception 'A call is already in progress' using errcode = '23505';
+  end if;
+
+  insert into public.call_sessions(conversation_id, caller_id, callee_id, call_type)
+    values (p_conversation_id, p_actor_id, v_callee, p_call_type)
+    returning call_sessions.id into v_id;
+
+  return query
+    select s.id, s.conversation_id, s.caller_id, s.callee_id, s.call_type, s.status
+    from public.call_sessions s where s.id = v_id;
+end;
+$call$;
+alter function private.joyheart_server_create_call_session(uuid,uuid,text) owner to postgres;
+
+create or replace function private.joyheart_server_heartbeat_call_session(
+  p_session_id uuid,
+  p_actor_id uuid
+) returns boolean
+language plpgsql volatile security definer set search_path = ''
+as $heartbeat$
+declare
+  v_conversation_id uuid;
+  v_pair record;
+begin
+  if p_actor_id is null then
+    raise exception 'Call unavailable' using errcode = '42501';
+  end if;
+
+  select s.conversation_id into v_conversation_id
+    from public.call_sessions s
+   where s.id = p_session_id
+     and s.status = 'active'
+     and p_actor_id in (s.caller_id, s.callee_id);
+  if v_conversation_id is null then
+    raise exception 'Call unavailable' using errcode = '42501';
+  end if;
+
+  select * into v_pair
+    from private.joyheart_server_voice_pair(v_conversation_id, p_actor_id);
+
+  perform set_config('joyheart.v2_rpc_write', 'on', true);
+  update public.call_sessions
+     set updated_at = now()
+   where id = p_session_id
+     and status = 'active'
+     and p_actor_id in (caller_id, callee_id);
+
+  if not found then
+    raise exception 'Call unavailable' using errcode = '42501';
+  end if;
+  return true;
+end;
+$heartbeat$;
+alter function private.joyheart_server_heartbeat_call_session(uuid,uuid) owner to postgres;
+
+revoke all on function private.joyheart_server_heartbeat_call_session(uuid,uuid)
+  from public, anon, authenticated, service_role;
+grant execute on function private.joyheart_server_heartbeat_call_session(uuid,uuid)
+  to service_role;
+
+create or replace function public.joyheart_server_heartbeat_call_session(uuid,uuid)
+returns boolean
+language sql security invoker set search_path = ''
+as $heartbeat$ select private.joyheart_server_heartbeat_call_session($1,$2); $heartbeat$;
+revoke all on function public.joyheart_server_heartbeat_call_session(uuid,uuid)
+  from public, anon, authenticated, service_role;
+grant execute on function public.joyheart_server_heartbeat_call_session(uuid,uuid)
+  to service_role;
+
+
 commit;
