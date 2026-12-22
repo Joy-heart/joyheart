@@ -150,12 +150,12 @@ begin
   end if;
 
   perform set_config('joyheart.v2_rpc_write', 'on', true);
-  update public.call_sessions
+  update public.call_sessions s
     set status = p_status,
         updated_at = now(),
         started_at = case when p_status = 'active' then now() else started_at end,
         ended_at = case when p_status in ('ended', 'rejected', 'missed') then now() else ended_at end
-    where id = p_session_id;
+    where s.id = p_session_id;
 
   return query
     select s.id, s.conversation_id, s.caller_id, s.callee_id, s.call_type, s.status
