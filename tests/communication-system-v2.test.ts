@@ -296,7 +296,7 @@ test("Cloudflare SFU mutations are serialized across tabs with expiring server l
   const releaseStart = migration.indexOf("create function private.joyheart_server_release_sfu_mutation");
   const releaseEnd = migration.indexOf("alter function private.joyheart_server_release_sfu_mutation", releaseStart);
   assert.match(migration.slice(releaseStart, releaseEnd), /pg_advisory_xact_lock/);
-  assert.match(migration, /grant execute on function public\.joyheart_server_claim_sfu_mutation\(uuid,uuid\),[\s\S]*to service_role/);
+  assert.match(migration, /grant execute on function public\.joyheart_server_claim_sfu_mutation\(uuid,uuid,uuid\),[\s\S]*to service_role/);
   for (const route of [tracks, renegotiate]) {
     const claim = route.indexOf('rpc("joyheart_server_claim_sfu_mutation"');
     const provider = route.indexOf('cloudflareSfuRequest');
