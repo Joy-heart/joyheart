@@ -69,7 +69,8 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
     try{
      const names=session.call_type==="video"?["microphone","camera"]:["microphone"];
      const received=await api("/api/calls/"+encodeURIComponent(session.id)+"/sfu/tracks","POST",{action:"subscribe",trackNames:names});
-     if(received.sessionDescription){
+     if(!received.sessionDescription)throw new Error("The other member has not published media yet.");
+     if(received.requiresImmediateRenegotiation!==false){
       await pc.setRemoteDescription(received.sessionDescription);
       const answer=await pc.createAnswer();await pc.setLocalDescription(answer);await waitIce(pc);
       await api("/api/calls/"+encodeURIComponent(session.id)+"/sfu/renegotiate","PUT",{sessionDescription:pc.localDescription});
@@ -98,7 +99,7 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
  }
  function toggleMute(){const next=!muted;localStream?.getAudioTracks().forEach(t=>t.enabled=!next);setMuted(next);}
  function toggleCamera(){const next=!cameraOn;localStream?.getVideoTracks().forEach(t=>t.enabled=next);setCameraOn(next);}
- useEffect(()=>{if(call?.status==="active"&&!peer.current)void connect(call);},[call?.id,call?.status]);
+ useEffect(()=>{if(call?.status==="active"&&!peer.current)void connect(call);if(!call&&peer.current)stopMedia();},[call?.id,call?.status,stopMedia]);
 
  return <div className="communication-coming communication-live-call"><div><strong>Audio and video calls</strong><span>Calls are available only when both members have granted the matching permission.</span><div className="communication-actions" role="group" aria-label="Start an audio or video call"><button type="button" className="member-action secondary" disabled={closed||busy||!!call||myPermission==="none"||partnerPermission==="none"} onClick={()=>void start("audio")}>Call audio</button><button type="button" className="member-action secondary" disabled={closed||busy||!!call||myPermission!=="video"||partnerPermission!=="video"} onClick={()=>void start("video")}>Call video</button></div>
  {call?<><span>{call.status==="ringing"?(call.caller_id===currentUserId?"Calling "+otherName+"…":otherName+" is calling you."):"Call in progress · "+call.call_type}</span><div className="communication-call-media"><video ref={videoEl} autoPlay playsInline className={call.call_type==="video"?"communication-call-video":"communication-call-video audio-only"}/><audio ref={audioEl} autoPlay playsInline/></div>{localStream&&call.call_type==="video"?<video ref={localVideoEl} autoPlay muted playsInline className="communication-call-local-video"/>:null}<div className="communication-actions" role="group" aria-label="Call controls">{call.status==="ringing"&&call.callee_id===currentUserId?<><button type="button" className="member-action secondary" disabled={busy} onClick={()=>void transition("active")}>Answer</button><button type="button" className="member-action secondary" disabled={busy} onClick={()=>void transition("rejected")}>Decline</button></>:null}{call.status==="ringing"&&call.caller_id===currentUserId?<button type="button" className="member-action secondary" disabled={busy} onClick={()=>void transition("ended")}>Cancel</button>:null}{call.status==="active"?<><button type="button" className="member-action secondary" onClick={toggleMute}>{muted?"Unmute":"Mute"}</button>{call.call_type==="video"?<button type="button" className="member-action secondary" onClick={toggleCamera}>{cameraOn?"Camera off":"Camera on"}</button>:null}<button type="button" className="member-action secondary" disabled={busy} onClick={()=>void transition("ended")}>End call</button></>:null}</div></>:null}
