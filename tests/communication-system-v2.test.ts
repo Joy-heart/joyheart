@@ -264,6 +264,7 @@ test("failed live media connection ends the call and releases local media", () =
   const controls = readFileSync(new URL("../components/messaging/LiveCallControls.tsx", import.meta.url), "utf8");
   assert.match(controls, /pc\.connectionState==="failed"[\s\S]*?stopMedia\(\)[\s\S]*?status:"ended"[\s\S]*?setCall\(null\)/);
   assert.match(controls, /pc\.connectionState==="disconnected"[\s\S]*?Connection interrupted/);
+  assert.match(controls, /catch\(error\)\{stopMedia\(\);void api\("\/api\/calls\/"\+encodeURIComponent\(session\.id\),"PATCH",\{status:"ended"\}\)\.catch\(\(\)=>\{\}\);if\(alive\.current\)setCall\(null\)/);
 });
 
 
