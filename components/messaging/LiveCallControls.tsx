@@ -104,6 +104,8 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
    await pc.setRemoteDescription(published.sessionDescription);
    setStatus("Connecting to the media service…");
    await waitConnected(pc);ensureCurrent();
+   if(typeof published.mutationToken!=="string")throw new Error("The media negotiation lease is missing.");
+   await api("/api/calls/"+encodeURIComponent(session.id)+"/sfu/complete","POST",{mutationToken:published.mutationToken});ensureCurrent();
    setStatus("Waiting for the other member's media…");
    const names=session.call_type==="video"?["microphone","camera"]:["microphone"];
    let ready=false;
