@@ -37,7 +37,7 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
   peer.current?.close();peer.current=null;
   localStreamRef.current?.getTracks().forEach(t=>t.stop());localStreamRef.current=null;setLocalStream(null);setRemoteStream(null);
   mediaSession.current=null;busyNegotiating.current=false;setMuted(false);setCameraOn(true);
- },[localStream]);
+ },[]);
  useEffect(()=>()=>{alive.current=false;peer.current?.close();localStreamRef.current?.getTracks().forEach(t=>t.stop());localStreamRef.current=null;},[]);
  const waitIce=async(pc:RTCPeerConnection)=>{
   if(pc.iceGatheringState==="complete")return;
