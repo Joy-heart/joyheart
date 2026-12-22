@@ -221,4 +221,53 @@ grant execute on function public.joyheart_server_create_call_session(uuid,uuid,t
   public.joyheart_server_authorize_call_session(uuid,uuid)
   to service_role;
 
+
+-- Call discovery must re-check the current active, unblocked conversation pair.
+-- The service role supplies the actor id only after the route verifies the session.
+create or replace function private.joyheart_server_discover_call_session(
+  p_conversation_id uuid,
+  p_actor_id uuid
+) returns table(
+  id uuid, conversation_id uuid, caller_id uuid, callee_id uuid,
+  call_type text, status text, created_at timestamptz, updated_at timestamptz
+)
+language plpgsql stable security definer set search_path = ''
+as $call$
+declare v_pair record;
+begin
+  if p_actor_id is null then
+    raise exception 'Call unavailable' using errcode = '42501';
+  end if;
+  select * into v_pair
+    from private.joyheart_server_voice_pair(p_conversation_id, p_actor_id);
+  return query
+    select s.id, s.conversation_id, s.caller_id, s.callee_id,
+           s.call_type, s.status, s.created_at, s.updated_at
+    from public.call_sessions s
+    where s.conversation_id = p_conversation_id
+      and s.status in ('ringing', 'active')
+      and p_actor_id in (s.caller_id, s.callee_id)
+    order by s.created_at desc
+    limit 1;
+end;
+$call$;
+alter function private.joyheart_server_discover_call_session(uuid,uuid) owner to postgres;
+
+revoke all on function private.joyheart_server_discover_call_session(uuid,uuid)
+  from public, anon, authenticated;
+grant execute on function private.joyheart_server_discover_call_session(uuid,uuid)
+  to service_role;
+
+create or replace function public.joyheart_server_discover_call_session(uuid,uuid)
+returns table(
+  id uuid, conversation_id uuid, caller_id uuid, callee_id uuid,
+  call_type text, status text, created_at timestamptz, updated_at timestamptz
+)
+language sql security invoker set search_path = ''
+as $call$ select * from private.joyheart_server_discover_call_session($1,$2); $call$;
+revoke all on function public.joyheart_server_discover_call_session(uuid,uuid)
+  from public, anon, authenticated;
+grant execute on function public.joyheart_server_discover_call_session(uuid,uuid)
+  to service_role;
+
 commit;
