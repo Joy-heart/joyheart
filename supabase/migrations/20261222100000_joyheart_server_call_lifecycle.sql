@@ -42,6 +42,15 @@ begin
     raise exception 'Both members must enable this call type' using errcode = '42501';
   end if;
 
+  -- Expire unanswered invitations after 60 seconds so a missed call
+  -- cannot block a later call indefinitely.
+  perform set_config('joyheart.v2_rpc_write', 'on', true);
+  update public.call_sessions
+    set status = 'missed', updated_at = now(), ended_at = now()
+    where conversation_id = p_conversation_id
+      and status = 'ringing'
+      and created_at < now() - interval '60 seconds';
+
   -- Prevent duplicate outstanding or active calls in the same conversation.
   if exists (
     select 1 from public.call_sessions
@@ -95,6 +104,18 @@ begin
   if v_session.id is null
      or p_actor_id not in (v_session.caller_id, v_session.callee_id) then
     raise exception 'Call unavailable' using errcode = '42501';
+  end if;
+
+  if v_session.status = 'ringing'
+     and v_session.created_at < now() - interval '60 seconds' then
+    perform set_config('joyheart.v2_rpc_write', 'on', true);
+    update public.call_sessions
+      set status = 'missed', updated_at = now(), ended_at = now()
+      where id = p_session_id and status = 'ringing';
+    return query
+      select s.id, s.conversation_id, s.caller_id, s.callee_id, s.call_type, s.status
+      from public.call_sessions s where s.id = p_session_id;
+    return;
   end if;
 
   if v_session.status = 'ringing' and p_status = 'ended' then
