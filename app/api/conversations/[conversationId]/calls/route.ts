@@ -58,14 +58,12 @@ export async function GET(request: NextRequest, context: { params: Promise<{ con
   if (!UUID.test(conversationId)) return voiceJsonError("Conversation not found.", 404);
   try {
     const admin = voiceAdmin();
-    const { data, error } = await admin.from("call_sessions")
-      .select("id,conversation_id,caller_id,callee_id,call_type,status,created_at,updated_at")
-      .eq("conversation_id", conversationId)
-      .or("caller_id.eq." + auth.user.id + ",callee_id.eq." + auth.user.id)
-      .in("status", ["ringing", "active"])
-      .order("created_at", { ascending: false }).limit(1);
+    const { data, error } = await admin.rpc("joyheart_server_discover_call_session", {
+      p_conversation_id: conversationId,
+      p_actor_id: auth.user.id,
+    });
     if (error) return voiceJsonError("Call status is temporarily unavailable.", 503);
-    const call = data?.[0];
+    const call = Array.isArray(data) ? data[0] : data;
     if (!call) return Response.json({ ok: true, call: null }, { headers: HEADERS });
     // Do not keep displaying an unanswered invitation after its server-side
     // 60-second expiry window. The create-call RPC marks it missed before
