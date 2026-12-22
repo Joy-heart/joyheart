@@ -45,8 +45,11 @@ export async function POST(request: NextRequest, context: { params: Promise<{ se
     if (error) {
       return voiceJsonError("The call media session could not be registered.", 409);
     }
-    const peer = Array.isArray(data) ? data[0] : data;
-    return Response.json({ ok: true, sessionId: created.sessionId, peerSessionId: peer?.peer_provider_session_id ?? null }, { status: 201, headers: HEADERS });
+    const registered = Array.isArray(data) ? data[0] : data;
+    if (!registered?.own_provider_session_id) {
+      return voiceJsonError("The registered media session could not be confirmed.", 502);
+    }
+    return Response.json({ ok: true, sessionId: registered.own_provider_session_id, peerSessionId: registered.peer_provider_session_id ?? null }, { status: 201, headers: HEADERS });
   } catch {
     return voiceJsonError("Call media is temporarily unavailable.", 503);
   }
