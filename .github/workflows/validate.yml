@@ -263,6 +263,12 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261220120000_joyheart_communication_system_v2_draft.sql
       - name: Verify Communication V2 grants and two-step reveal
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/communication_system_v2_security.sql
+      - name: Apply live call lifecycle and SFU migrations
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261222100000_joyheart_server_call_lifecycle.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261222103000_joyheart_call_sfu_sessions.sql
+      - name: Verify live call and SFU database security
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/joyheart_call_sfu_security.sql
 
   conversation-images:
     name: Conversation image security
