@@ -231,7 +231,7 @@ create or replace function private.joyheart_server_discover_call_session(
   id uuid, conversation_id uuid, caller_id uuid, callee_id uuid,
   call_type text, status text, created_at timestamptz, updated_at timestamptz
 )
-language plpgsql stable security definer set search_path = ''
+language plpgsql volatile security definer set search_path = ''
 as $call$
 declare v_pair record;
 begin
