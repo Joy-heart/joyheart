@@ -417,3 +417,12 @@ test("incoming call polling stays mounted while the connection lounge is collaps
   assert.match(controls, /setInterval\(\(\)=>void refresh\(\),2500\)/);
   assert.match(controls, /if\(!open&&!call\)return null/);
 });
+
+
+test("video calls support front and rear camera switching without replacing the peer connection", () => {
+  const controls = readFileSync(new URL("../components/messaging/LiveCallControls.tsx", import.meta.url), "utf8");
+  assert.match(controls, /cameraFacing==="user"\?"environment":"user"/);
+  assert.match(controls, /sender\.replaceTrack\(nextTrack\)/);
+  assert.match(controls, /Switch camera/);
+  assert.match(controls, /nextTrack\.enabled=cameraOn/);
+});
