@@ -59,7 +59,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ se
       for (const item of body.tracks) {
         if (!item || typeof item !== "object" || !("mid" in item) || typeof item.mid !== "string"
             || !/^[0-9]{1,3}$/.test(item.mid) || !("trackName" in item)
-            || (item.trackName !== "audio" && item.trackName !== "video") || names.has(item.trackName)) {
+            || (item.trackName !== "microphone" && item.trackName !== "camera") || names.has(item.trackName)) {
           return voiceJsonError("Invalid media track description.", 400);
         }
         names.add(item.trackName);
@@ -75,7 +75,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ se
     if (body.action === "subscribe") {
       if (!access.peerSessionId || !("trackNames" in body) || !Array.isArray(body.trackNames)
           || body.trackNames.length < 1 || body.trackNames.length > 2
-          || body.trackNames.some((name) => name !== "audio" && name !== "video")
+          || body.trackNames.some((name) => name !== "microphone" && name !== "camera")
           || new Set(body.trackNames).size !== body.trackNames.length) {
         return voiceJsonError("The other member has not published the requested media.", 409);
       }
