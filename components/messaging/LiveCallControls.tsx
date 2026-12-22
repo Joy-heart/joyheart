@@ -3,6 +3,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 type CallPermission = "none" | "audio" | "video";
+
+class CallRequestError extends Error {
+ constructor(message:string,readonly status:number){super(message);this.name="CallRequestError";}
+}
 type LiveCall = { id:string; conversation_id:string; caller_id:string; callee_id:string; call_type:"audio"|"video"; status:"ringing"|"active"|"ended"|"rejected"|"missed"; created_at:string };
 
 export default function LiveCallControls({conversationId,otherName,closed,myPermission,partnerPermission,currentUserId,permissionsLoaded,callRequest}:{conversationId:string;otherName:string;closed:boolean;myPermission:CallPermission;partnerPermission:CallPermission;currentUserId:string|null;permissionsLoaded:boolean;callRequest:{type:"audio"|"video";id:number}|null}) {
@@ -28,12 +32,12 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
  const api=useCallback(async(url:string,method="GET",body?:unknown)=>{
   const response=await fetch(url,{method,credentials:"same-origin",headers:{"Content-Type":"application/json"},...(body===undefined?{}:{body:JSON.stringify(body)})});
   const data=await response.json().catch(()=>null);
-  if(!response.ok)throw new Error(data?.error||"The call request failed.");
+  if(!response.ok)throw new CallRequestError(data?.error||"The call request failed.",response.status);
   return data;
  },[]);
  const refresh=useCallback(async()=>{
   const generation=++refreshGeneration.current;
-  try{const data=await api("/api/conversations/"+encodeURIComponent(conversationId)+"/calls");if(alive.current&&refreshGeneration.current===generation)setCall(data.call??null);}catch{}
+  try{const data=await api("/api/conversations/"+encodeURIComponent(conversationId)+"/calls");if(alive.current&&refreshGeneration.current===generation)setCall(data.call??null);}catch(error){if(alive.current&&refreshGeneration.current===generation&&error instanceof CallRequestError&&(error.status===403||error.status===404)){setCall(null);setStatus("Call ended because access or consent is no longer active.");}}
  },[api,conversationId]);
  useEffect(()=>{void refresh();const timer=setInterval(()=>void refresh(),2500);return()=>clearInterval(timer);},[refresh]);
  useEffect(()=>{if(audioEl.current&&remoteStream)audioEl.current.srcObject=remoteStream;if(videoEl.current&&remoteStream)videoEl.current.srcObject=remoteStream;if(localVideoEl.current&&localStream)localVideoEl.current.srcObject=localStream;},[remoteStream,localStream]);
