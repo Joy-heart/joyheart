@@ -38,9 +38,11 @@ export async function PUT(request: NextRequest, context: { params: Promise<{ ses
     });
     const call = Array.isArray(data) ? data[0] : data;
     if (error || !call) return voiceJsonError("This call is not available.", 404);
-    const { data: own, error: ownError } = await admin.from("call_sfu_participant_sessions")
-      .select("provider_session_id").eq("call_session_id", sessionId).eq("user_id", auth.user.id).maybeSingle();
-    if (ownError || !own?.provider_session_id) return voiceJsonError("Your media session is unavailable.", 404);
+    const { data: ownRows, error: ownError } = await admin.rpc("joyheart_server_get_own_sfu_session", {
+      p_call_session_id: sessionId, p_actor_id: auth.user.id,
+    });
+    const own = Array.isArray(ownRows) ? ownRows[0] : ownRows;
+    if (ownError || !own?.own_provider_session_id) return voiceJsonError("Your media session is unavailable.", 404);
 
     const { data: claimRows, error: claimError } = await admin.rpc("joyheart_server_claim_sfu_mutation", {
       p_call_session_id: sessionId, p_actor_id: auth.user.id, p_existing_token: mutationToken,
