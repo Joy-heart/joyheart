@@ -341,3 +341,17 @@ test("SFU track and renegotiation routes use protected RPCs for own-session look
     assert.match(route, /own_provider_session_id/);
   }
 });
+
+
+test("live call setup is invalidated when the call ends during asynchronous media setup", () => {
+  const controls = readFileSync(new URL("../components/messaging/LiveCallControls.tsx", import.meta.url), "utf8");
+  assert.match(controls, /const connectionGeneration=useRef\(0\)/);
+  assert.match(controls, /connectionGeneration\.current\+\+/);
+  assert.match(controls, /const isCurrent=\(\)=>alive\.current&&connectionGeneration\.current===generation/);
+  assert.match(controls, /await api\("\/api\/calls\/".*?\/ice"\);ensureCurrent\(\)/);
+  assert.match(controls, /\/sfu","POST",\{\}\);ensureCurrent\(\)/);
+  assert.match(controls, /\/sfu\/tracks","POST",\{action:"publish"[\s\S]*?ensureCurrent\(\)/);
+  assert.match(controls, /\/sfu\/renegotiate","PUT"[\s\S]*?ensureCurrent\(\)/);
+  assert.match(controls, /if\(isCurrent\(\)\)\{stopMedia\(\)/);
+  assert.match(controls, /else\{if\(busyNegotiating\.current\|\|peer\.current\|\|localStreamRef\.current\)stopMedia\(\);\}/);
+});
