@@ -24,3 +24,44 @@ export function voiceAdmin() { return createSupabaseAdminClient(); }
 export function voiceResponse(bytes: ArrayBuffer, mime: string) {
   return new Response(bytes, { status: 200, headers: { ...HEADERS, "Content-Type": mime, "Content-Disposition": "inline" } });
 }
+
+
+export async function voiceReadJsonBody(request: NextRequest, maxBytes = 128 * 1024): Promise<
+  { ok: true; value: unknown } | { ok: false; status: 400 | 413 }
+> {
+  const declaredLength = request.headers.get("content-length");
+  if (declaredLength && /^\d+$/.test(declaredLength) && Number(declaredLength) > maxBytes) {
+    return { ok: false, status: 413 };
+  }
+  if (!request.body) return { ok: false, status: 400 };
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        return { ok: false, status: 413 };
+      }
+      chunks.push(value);
+    }
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    try {
+      return { ok: true, value: JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) as unknown };
+    } catch {
+      return { ok: false, status: 400 };
+    }
+  } catch {
+    return { ok: false, status: 400 };
+  } finally {
+    reader.releaseLock();
+  }
+}
