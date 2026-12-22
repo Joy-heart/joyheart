@@ -133,7 +133,6 @@ grant execute on function public.joyheart_server_register_sfu_session(uuid,uuid,
 
 -- Reserve participant session creation before allocating a provider session. This
 -- prevents concurrent tabs from creating competing Cloudflare sessions.
-begin;
 create table if not exists public.call_sfu_session_reservations (
   call_session_id uuid not null references public.call_sessions(id) on delete cascade,
   user_id uuid not null references auth.users(id) on delete cascade,
