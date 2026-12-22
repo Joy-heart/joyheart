@@ -216,6 +216,9 @@ test("SFU session creation is protected by an atomic participant reservation", (
   assert.match(migration, /create function private\.joyheart_server_release_sfu_session_claim/);
   assert.match(route, /joyheart_server_release_sfu_session_claim/);
   assert.match(route, /await releaseClaim\(\)/);
+  const finalizeFailure = route.slice(route.indexOf('rpc("joyheart_server_finalize_sfu_session"'));
+  assert.match(finalizeFailure, /Keep the lease until expiry/);
+  assert.doesNotMatch(finalizeFailure.slice(0, finalizeFailure.indexOf("const registered")), /releaseClaim\(\)/);
 });
 
 
