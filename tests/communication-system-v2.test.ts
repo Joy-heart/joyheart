@@ -229,3 +229,9 @@ test("failed live media connection ends the call and releases local media", () =
   assert.match(controls, /pc\.connectionState==="failed"[\s\S]*?stopMedia\(\)[\s\S]*?status:"ended"[\s\S]*?setCall\(null\)/);
   assert.match(controls, /pc\.connectionState==="disconnected"[\s\S]*?Connection interrupted/);
 });
+
+
+test("live call stopMedia callback stays stable when local stream state changes", () => {
+  const controls = readFileSync(new URL("../components/messaging/LiveCallControls.tsx", import.meta.url), "utf8");
+  assert.match(controls, /const stopMedia=useCallback\(\(\)=>\{[\s\S]*?setCameraOn\(true\);\s*\},\[\]\);/);
+});
