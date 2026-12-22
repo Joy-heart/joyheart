@@ -97,9 +97,13 @@ begin
     raise exception 'Call unavailable' using errcode = '42501';
   end if;
 
-  if v_session.status = 'ringing' and p_status in ('active', 'rejected', 'missed') then
+  if v_session.status = 'ringing' and p_status = 'ended' then
+    if p_actor_id <> v_session.caller_id then
+      raise exception 'Only the caller can cancel a ringing call' using errcode = '42501';
+    end if;
+  elsif v_session.status = 'ringing' and p_status in ('active', 'rejected', 'missed') then
     if p_actor_id <> v_session.callee_id then
-      raise exception 'Only the invited member can answer the call' using errcode = '42501';
+      raise exception 'Only the invited member can answer or decline the call' using errcode = '42501';
     end if;
     if p_status = 'active' then
       select case when v_session.call_type = 'video' then
