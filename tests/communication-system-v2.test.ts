@@ -278,3 +278,32 @@ test("SFU session creation does not expose the peer provider session identifier"
   assert.match(route, /sessionId: registered\.own_provider_session_id/);
   assert.doesNotMatch(route, /peerSessionId:\s*registered\.peer_provider_session_id/);
 });
+
+
+test("Cloudflare SFU mutations are serialized across tabs with expiring server leases", () => {
+  const migration = readFileSync(new URL("../supabase/migrations/20261222103000_joyheart_call_sfu_sessions.sql", import.meta.url), "utf8");
+  const tracks = readFileSync(new URL("../app/api/calls/[sessionId]/sfu/tracks/route.ts", import.meta.url), "utf8");
+  const renegotiate = readFileSync(new URL("../app/api/calls/[sessionId]/sfu/renegotiate/route.ts", import.meta.url), "utf8");
+  assert.match(migration, /create table if not exists public\.call_sfu_mutation_locks/);
+  assert.match(migration, /lease_expires_at < now\(\)/);
+  assert.match(migration, /now\(\)\+interval '90 seconds'/);
+  const claimStart = migration.indexOf("create function private.joyheart_server_claim_sfu_mutation");
+  const claimEnd = migration.indexOf("alter function private.joyheart_server_claim_sfu_mutation", claimStart);
+  const claim = migration.slice(claimStart, claimEnd);
+  assert.match(claim, /pg_advisory_xact_lock/);
+  assert.match(claim, /private\.joyheart_server_voice_pair/);
+  assert.match(claim, /v_call\.status <> 'active'/);
+  const releaseStart = migration.indexOf("create function private.joyheart_server_release_sfu_mutation");
+  const releaseEnd = migration.indexOf("alter function private.joyheart_server_release_sfu_mutation", releaseStart);
+  assert.match(migration.slice(releaseStart, releaseEnd), /pg_advisory_xact_lock/);
+  assert.match(migration, /grant execute on function public\.joyheart_server_claim_sfu_mutation\(uuid,uuid\),[\s\S]*to service_role/);
+  for (const route of [tracks, renegotiate]) {
+    const claim = route.indexOf('rpc("joyheart_server_claim_sfu_mutation"');
+    const provider = route.indexOf('cloudflareSfuRequest');
+    assert.ok(claim >= 0 && provider > claim);
+    assert.match(route, /Another media change is already running/);
+    assert.match(route, /joyheart_server_release_sfu_mutation/);
+  }
+  assert.match(tracks, /await releaseMutation\(access\.admin, sessionId, auth\.user\.id, mutationToken\)/);
+  assert.match(renegotiate, /p_mutation_token: mutationToken/);
+});
