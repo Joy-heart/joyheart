@@ -48,7 +48,8 @@ export default async function MatchesPage() {
       supabase.from("conversations").select("id").eq("match_id", match.id).maybeSingle(),
     ]);
     const { count: unreadCount } = conversation?.id ? await supabase.from("messages").select("id", { count: "exact", head: true }).eq("conversation_id", conversation.id).neq("sender_id", user.id).is("read_at", null) : { count: 0 };
-    const { data: latestMessage } = conversation?.id ? await supabase.from("messages").select("body,created_at,deleted_at,sender_id").eq("conversation_id", conversation.id).order("created_at", { ascending: false }).limit(1).maybeSingle() : { data: null };\n    return { match, profile, conversation, unreadCount: unreadCount ?? 0, otherId, latestMessage };
+    const { data: latestMessage } = conversation?.id ? await supabase.from("messages").select("body,created_at,deleted_at,sender_id").eq("conversation_id", conversation.id).order("created_at", { ascending: false }).limit(1).maybeSingle() : { data: null };
+    return { match, profile, conversation, unreadCount: unreadCount ?? 0, otherId, latestMessage };
   }));
   const deskItems: DeskConversation[] = people.flatMap(({ match, profile, conversation, unreadCount, otherId, latestMessage }) => {
     if (!conversation?.id) return [];
