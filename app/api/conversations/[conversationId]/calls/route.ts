@@ -41,3 +41,40 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
     return voiceJsonError("Live calls are temporarily unavailable.", 503);
   }
 }
+
+export async function GET(request: NextRequest, context: { params: Promise<{ conversationId: string }> }) {
+  const origin = request.headers.get("origin");
+  const fetchSite = request.headers.get("sec-fetch-site");
+  if ((origin !== null && origin !== request.nextUrl.origin)
+      || (fetchSite !== null && fetchSite !== "same-origin")
+      || (origin === null && fetchSite !== "same-origin")) {
+    return voiceJsonError("Cross-origin requests are not allowed.", 403);
+  }
+  if (!areCommunicationCallsAvailable()) return voiceJsonError("Live calls are not available yet.", 503);
+  let auth: Awaited<ReturnType<typeof requireVoiceUser>>;
+  try { auth = await requireVoiceUser(); } catch { return voiceJsonError("Please sign in again.", 401); }
+  if (!auth.user) return voiceJsonError("Please sign in with your verified account.", 401);
+  const { conversationId } = await context.params;
+  if (!UUID.test(conversationId)) return voiceJsonError("Conversation not found.", 404);
+  try {
+    const admin = voiceAdmin();
+    const { data, error } = await admin.from("call_sessions")
+      .select("id,conversation_id,caller_id,callee_id,call_type,status,created_at,updated_at")
+      .eq("conversation_id", conversationId)
+      .or("caller_id.eq." + auth.user.id + ",callee_id.eq." + auth.user.id)
+      .in("status", ["ringing", "active"])
+      .order("created_at", { ascending: false }).limit(1);
+    if (error) return voiceJsonError("Call status is temporarily unavailable.", 503);
+    const call = data?.[0];
+    if (!call) return Response.json({ ok: true, call: null }, { headers: HEADERS });
+    const { data: authorized, error: authError } = await admin.rpc("joyheart_server_authorize_call_session", {
+      p_session_id: call.id, p_actor_id: auth.user.id,
+    });
+    if (authError || !(Array.isArray(authorized) ? authorized[0] : authorized)) {
+      return Response.json({ ok: true, call: null }, { headers: HEADERS });
+    }
+    return Response.json({ ok: true, call }, { headers: HEADERS });
+  } catch {
+    return voiceJsonError("Call status is temporarily unavailable.", 503);
+  }
+}
