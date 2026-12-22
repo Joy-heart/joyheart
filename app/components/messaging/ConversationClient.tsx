@@ -461,7 +461,7 @@ export default function ConversationClient({ conversationId, matchId, currentUse
       {!conversationClosed ? <button type="button" className="member-action secondary" onClick={() => void passWithKindness()} disabled={busy}>Pass with Kindness</button> : null}
       {prefs.milestoneVisible && matchedAt ? <p className="conversation-milestone">Matched {new Date(matchedAt).toLocaleDateString()}</p> : null}
     </div>
-    {communicationOpen ? <CommunicationLounge conversationId={conversationId} closed={conversationClosed} otherName={otherDisplayName} callRequest={callRequest} onDraft={(text) => { setEditing(null); setReplyTo(null); setBody(text); }} onClose={() => setCommunicationOpen(false)} /> : null}
+    <CommunicationLounge open={communicationOpen} conversationId={conversationId} closed={conversationClosed} otherName={otherDisplayName} callRequest={callRequest} onDraft={(text) => { setEditing(null); setReplyTo(null); setBody(text); }} onClose={() => setCommunicationOpen(false)} />
     {!prefs.safetyReminderDismissedAt ? <p className="conversation-safety"><span aria-hidden="true">♡</span> Keep personal details and meeting plans private. <button type="button" onClick={() => void updatePrefs({ safetyReminderDismissedAt: new Date().toISOString() })} aria-label="Dismiss safety reminder">×</button></p> : null}
     <div className="chat-messages" ref={scrollerRef} onScroll={() => {
       const scroller = scrollerRef.current;
