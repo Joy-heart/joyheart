@@ -216,3 +216,9 @@ test("server call creation serializes concurrent invitations with the member-pai
   assert.ok(lock >= 0 && activeCheck > lock && insert > activeCheck);
   assert.match(create, /hashtextextended\(v_pair\.member_low::text \|\| ':' \|\| v_pair\.member_high::text, 481516\)/);
 });
+
+
+test("SFU publication response does not expose the peer provider session locator", () => {
+  const route = readFileSync(new URL("../app/api/calls/[sessionId]/sfu/tracks/route.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(route, /peerSessionId:\s*access\.peerSessionId/);
+});
