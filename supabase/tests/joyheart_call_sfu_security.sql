@@ -76,7 +76,7 @@ select mutation_token as token from public.joyheart_server_claim_sfu_mutation(
 select set_config('test.mutation_token', :'token', true);
 do $$
 begin
- if not (select claimed from public.joyheart_server_claim_sfu_mutation(
+ if (select claimed from public.joyheart_server_claim_sfu_mutation(
   current_setting('test.call_id')::uuid,'00000000-0000-4000-8000-000000000001',null)) then
   raise exception 'concurrent SFU mutation claim was not rejected';
  end if;
