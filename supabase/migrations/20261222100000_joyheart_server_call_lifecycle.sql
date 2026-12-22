@@ -26,6 +26,13 @@ begin
   select * into v_pair
     from private.joyheart_server_voice_pair(p_conversation_id, p_actor_id);
 
+  -- Serialize call creation with the same stable member-pair lock used by
+  -- Communication V2 writes. Without this, two simultaneous invitations can
+  -- both pass the active-call check before either inserts its row.
+  perform pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended(v_pair.member_low::text || ':' || v_pair.member_high::text, 481516)
+  );
+
   select user_id into v_callee
     from public.conversation_call_permissions
     where conversation_id = p_conversation_id and user_id <> p_actor_id;
