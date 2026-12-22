@@ -67,12 +67,6 @@ export async function GET(request: NextRequest, context: { params: Promise<{ con
     if (error) return voiceJsonError("Call status is temporarily unavailable.", 503);
     const call = data?.[0];
     if (!call) return Response.json({ ok: true, call: null }, { headers: HEADERS });
-    const { data: authorized, error: authError } = await admin.rpc("joyheart_server_authorize_call_session", {
-      p_session_id: call.id, p_actor_id: auth.user.id,
-    });
-    if (authError || !(Array.isArray(authorized) ? authorized[0] : authorized)) {
-      return Response.json({ ok: true, call: null }, { headers: HEADERS });
-    }
     return Response.json({ ok: true, call }, { headers: HEADERS });
   } catch {
     return voiceJsonError("Call status is temporarily unavailable.", 503);
