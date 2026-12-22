@@ -45,6 +45,7 @@ export default function ConversationClient({ conversationId, matchId, currentUse
   const [prefs, setPrefs] = useState(initialPrefs);
   const [menuOpen, setMenuOpen] = useState(false);
   const [communicationOpen, setCommunicationOpen] = useState(false);
+  const [callRequest, setCallRequest] = useState<{ type: "audio" | "video"; id: number } | null>(null);
   const [undoPrefs, setUndoPrefs] = useState<ConversationPrefs | null>(null);
   const [reactions, setReactions] = useState<MessageReaction[]>([]);
   const [reactionsReady, setReactionsReady] = useState(false);
@@ -450,6 +451,7 @@ export default function ConversationClient({ conversationId, matchId, currentUse
       <button type="button" className="chat-back" onClick={() => router.push("/matches")} aria-label="Back to matches">‹</button>
       <ChatAvatar name={otherDisplayName} src={avatarDisplay(photos[otherMemberId], photoFailed[otherMemberId] === true) === "photo" ? photos[otherMemberId] ?? null : null} onFail={() => setPhotoFailed((current) => ({ ...current, [otherMemberId]: true }))} />
       <div className="chat-topbar-copy"><strong>{otherDisplayName}</strong><span>{otherTyping ? "typing…" : "Your private conversation"}</span></div>
+      {!conversationClosed ? <div className="chat-call-actions" role="group" aria-label="Call this member"><button type="button" className="chat-call-button" aria-label="Start audio call" title="Audio call" onClick={() => { setCallRequest({ type: "audio", id: Date.now() }); setCommunicationOpen(true); }}>☎</button><button type="button" className="chat-call-button" aria-label="Start video call" title="Video call" onClick={() => { setCallRequest({ type: "video", id: Date.now() }); setCommunicationOpen(true); }}>▣</button></div> : null}
       <button type="button" className="chat-topbar-menu" aria-expanded={menuOpen} aria-controls="conversation-menu" onClick={() => setMenuOpen((open) => !open)} aria-label="Conversation options">⋮</button>
     </header>
     <div className="conversation-toolbar">
@@ -459,7 +461,7 @@ export default function ConversationClient({ conversationId, matchId, currentUse
       {!conversationClosed ? <button type="button" className="member-action secondary" onClick={() => void passWithKindness()} disabled={busy}>Pass with Kindness</button> : null}
       {prefs.milestoneVisible && matchedAt ? <p className="conversation-milestone">Matched {new Date(matchedAt).toLocaleDateString()}</p> : null}
     </div>
-    {communicationOpen ? <CommunicationLounge conversationId={conversationId} closed={conversationClosed} otherName={otherDisplayName} onDraft={(text) => { setEditing(null); setReplyTo(null); setBody(text); }} onClose={() => setCommunicationOpen(false)} /> : null}
+    {communicationOpen ? <CommunicationLounge conversationId={conversationId} closed={conversationClosed} otherName={otherDisplayName} callRequest={callRequest} onDraft={(text) => { setEditing(null); setReplyTo(null); setBody(text); }} onClose={() => setCommunicationOpen(false)} /> : null}
     {!prefs.safetyReminderDismissedAt ? <p className="conversation-safety"><span aria-hidden="true">♡</span> Keep personal details and meeting plans private. <button type="button" onClick={() => void updatePrefs({ safetyReminderDismissedAt: new Date().toISOString() })} aria-label="Dismiss safety reminder">×</button></p> : null}
     <div className="chat-messages" ref={scrollerRef} onScroll={() => {
       const scroller = scrollerRef.current;
