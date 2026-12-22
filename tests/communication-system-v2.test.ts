@@ -405,3 +405,15 @@ test("conversation header exposes direct audio and video call actions", () => {
   assert.match(controls, /handledCallRequest\.current===callRequest\.id/);
   assert.match(controls, /void start\(callRequest\.type\)/);
 });
+
+
+test("incoming call polling stays mounted while the connection lounge is collapsed", () => {
+  const conversation = readFileSync(new URL("../app/components/messaging/ConversationClient.tsx", import.meta.url), "utf8");
+  const lounge = readFileSync(new URL("../components/messaging/CommunicationLounge.tsx", import.meta.url), "utf8");
+  const controls = readFileSync(new URL("../components/messaging/LiveCallControls.tsx", import.meta.url), "utf8");
+  assert.match(conversation, /<CommunicationLounge open=\{communicationOpen\}/);
+  assert.doesNotMatch(conversation, /\{communicationOpen \? <CommunicationLounge/);
+  assert.match(lounge, /<LiveCallControls open=\{open\}/);
+  assert.match(controls, /setInterval\(\(\)=>void refresh\(\),2500\)/);
+  assert.match(controls, /if\(!open&&!call\)return null/);
+});
