@@ -43,11 +43,25 @@ export async function POST(request: NextRequest, context: { params: Promise<{ se
       return voiceJsonError("Another tab is preparing your call media. Please retry shortly.", 409);
     }
 
-    const created = await cloudflareSfuRequest<{ sessionId?: string }>("/sessions/new", {
-      method: "POST",
-    });
+    const releaseClaim = async () => {
+      await authorized.admin.rpc("joyheart_server_release_sfu_session_claim", {
+        p_call_session_id: sessionId,
+        p_actor_id: auth.user.id,
+        p_claim_token: claim.claim_token,
+      }).catch(() => null);
+    };
+    let created: { sessionId?: string };
+    try {
+      created = await cloudflareSfuRequest<{ sessionId?: string }>("/sessions/new", {
+        method: "POST",
+      });
+    } catch {
+      await releaseClaim();
+      return voiceJsonError("The call media session could not be created. Please retry.", 502);
+    }
     if (!created.sessionId || typeof created.sessionId !== "string" || created.sessionId.length > 256) {
-      return voiceJsonError("The call media session could not be created.", 502);
+      await releaseClaim();
+      return voiceJsonError("The call media session could not be created. Please retry.", 502);
     }
 
     const { data, error } = await authorized.admin.rpc("joyheart_server_finalize_sfu_session", {
@@ -57,7 +71,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ se
       p_provider_session_id: created.sessionId,
     });
     if (error) {
-      return voiceJsonError("The call media session could not be registered.", 409);
+      await releaseClaim();
+      return voiceJsonError("The call media session could not be registered. Please retry.", 409);
     }
     const registered = Array.isArray(data) ? data[0] : data;
     if (!registered?.own_provider_session_id) {
