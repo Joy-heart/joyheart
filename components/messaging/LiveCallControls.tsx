@@ -22,6 +22,7 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
  const busyNegotiating=useRef(false);
  const alive=useRef(true);
  const connectionGeneration=useRef(0);
+ const refreshGeneration=useRef(0);
 
  const api=useCallback(async(url:string,method="GET",body?:unknown)=>{
   const response=await fetch(url,{method,credentials:"same-origin",headers:{"Content-Type":"application/json"},...(body===undefined?{}:{body:JSON.stringify(body)})});
@@ -30,7 +31,8 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
   return data;
  },[]);
  const refresh=useCallback(async()=>{
-  try{const data=await api("/api/conversations/"+encodeURIComponent(conversationId)+"/calls");if(alive.current)setCall(data.call??null);}catch{}
+  const generation=++refreshGeneration.current;
+  try{const data=await api("/api/conversations/"+encodeURIComponent(conversationId)+"/calls");if(alive.current&&refreshGeneration.current===generation)setCall(data.call??null);}catch{}
  },[api,conversationId]);
  useEffect(()=>{void refresh();const timer=setInterval(()=>void refresh(),2500);return()=>clearInterval(timer);},[refresh]);
  useEffect(()=>{if(audioEl.current&&remoteStream)audioEl.current.srcObject=remoteStream;if(videoEl.current&&remoteStream)videoEl.current.srcObject=remoteStream;if(localVideoEl.current&&localStream)localVideoEl.current.srcObject=localStream;},[remoteStream,localStream]);
@@ -40,7 +42,7 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
   localStreamRef.current?.getTracks().forEach(t=>t.stop());localStreamRef.current=null;setLocalStream(null);setRemoteStream(null);
   mediaSession.current=null;busyNegotiating.current=false;setMuted(false);setCameraOn(true);
  },[]);
- useEffect(()=>()=>{alive.current=false;peer.current?.close();localStreamRef.current?.getTracks().forEach(t=>t.stop());localStreamRef.current=null;},[]);
+ useEffect(()=>()=>{alive.current=false;refreshGeneration.current++;connectionGeneration.current++;peer.current?.close();localStreamRef.current?.getTracks().forEach(t=>t.stop());localStreamRef.current=null;},[]);
  const waitIce=async(pc:RTCPeerConnection)=>{
   if(pc.iceGatheringState==="complete")return;
   await new Promise<void>(resolve=>{const timeout=setTimeout(()=>{pc.removeEventListener("icegatheringstatechange",check);resolve();},8000);const check=()=>{if(pc.iceGatheringState==="complete"){clearTimeout(timeout);pc.removeEventListener("icegatheringstatechange",check);resolve();}};pc.addEventListener("icegatheringstatechange",check);});
