@@ -27,6 +27,8 @@ export type DeskConversation = {
   place: string;
   matchedAt: string;
   unreadCount: number;
+  lastMessage: string;
+  lastMessageAt: string;
   prefs: ConversationPrefs;
 };
 
@@ -138,6 +140,7 @@ export function sortConversations(items: DeskConversation[]) {
     if (left.prefs.pinnedAt && right.prefs.pinnedAt && left.prefs.pinnedAt !== right.prefs.pinnedAt) {
       return left.prefs.pinnedAt < right.prefs.pinnedAt ? 1 : -1;
     }
+    if (left.lastMessageAt !== right.lastMessageAt) return left.lastMessageAt < right.lastMessageAt ? 1 : -1;
     if (left.matchedAt === right.matchedAt) return left.displayName.localeCompare(right.displayName);
     return left.matchedAt < right.matchedAt ? 1 : -1;
   });
