@@ -30,6 +30,13 @@ export default defineConfig({
       SUPABASE_URL: bindings.text("https://quiyoobztyzebocqttoa.supabase.co"),
       SUPABASE_ANON_KEY: bindings.text("sb_publishable_nE5yis-UPI-F-w_1ctfVpQ_uVQuAe_p"),
 
+      // Keep existing non-secret production call settings represented in
+      // source control so cf deploy does not delete dashboard-managed vars.
+      // Calling remains deliberately disabled until live smoke tests pass.
+      CLOUDFLARE_REALTIME_APP_ID: bindings.text("a7f2f4fc3526c85f903b88056a25f7b2"),
+      TURN_TOKEN_ID: bindings.text("63adb866c024cd731afc997a790568a5"),
+      JOYHEART_CALLS_ENABLED: bindings.text("false"),
+
       // Required encrypted Worker secret. Configure its value in the
       // Cloudflare dashboard; never place it in this source file.
       SUPABASE_SERVICE_ROLE_KEY: bindings.secret(),
