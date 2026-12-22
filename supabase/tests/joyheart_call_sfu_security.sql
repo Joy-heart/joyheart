@@ -88,4 +88,24 @@ begin
  end if;
 end $$;
 reset role;
+
+-- Withdrawing call consent must terminate the active call in the same transaction.
+set local role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000001","role":"authenticated"}',true);
+select public.joyheart_set_call_permission(
+ '00000000-0000-4000-8000-000000000020','none'
+);
+reset role;
+
+do $
+begin
+ if exists (
+   select 1 from public.call_sessions
+   where id=current_setting('test.call_id')::uuid and status <> 'ended'
+ ) then
+   raise exception 'withdrawing consent did not end the active call';
+ end if;
+end $;
+
 rollback;
