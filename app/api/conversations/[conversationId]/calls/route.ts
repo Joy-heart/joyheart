@@ -67,6 +67,15 @@ export async function GET(request: NextRequest, context: { params: Promise<{ con
     if (error) return voiceJsonError("Call status is temporarily unavailable.", 503);
     const call = data?.[0];
     if (!call) return Response.json({ ok: true, call: null }, { headers: HEADERS });
+    // Do not keep displaying an unanswered invitation after its server-side
+    // 60-second expiry window. The create-call RPC marks it missed before
+    // allowing a subsequent invitation.
+    if (call.status === "ringing") {
+      const createdAt = Date.parse(call.created_at);
+      if (!Number.isFinite(createdAt) || Date.now() - createdAt >= 60_000) {
+        return Response.json({ ok: true, call: null }, { headers: HEADERS });
+      }
+    }
     return Response.json({ ok: true, call }, { headers: HEADERS });
   } catch {
     return voiceJsonError("Call status is temporarily unavailable.", 503);
