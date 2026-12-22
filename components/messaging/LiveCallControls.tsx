@@ -42,6 +42,18 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
   if(pc.iceGatheringState==="complete")return;
   await new Promise<void>(resolve=>{const timeout=setTimeout(()=>{pc.removeEventListener("icegatheringstatechange",check);resolve();},8000);const check=()=>{if(pc.iceGatheringState==="complete"){clearTimeout(timeout);pc.removeEventListener("icegatheringstatechange",check);resolve();}};pc.addEventListener("icegatheringstatechange",check);});
  };
+ const waitConnected=async(pc:RTCPeerConnection)=>{
+  if(pc.connectionState==="connected")return;
+  await new Promise<void>((resolve,reject)=>{
+   const timeout=setTimeout(()=>{pc.removeEventListener("connectionstatechange",check);reject(new Error("The media connection did not become ready. Check your network and try again."));},12000);
+   const check=()=>{
+    if(pc.connectionState==="connected"){clearTimeout(timeout);pc.removeEventListener("connectionstatechange",check);resolve();}
+    else if(pc.connectionState==="failed"||pc.connectionState==="closed"){clearTimeout(timeout);pc.removeEventListener("connectionstatechange",check);reject(new Error("The media connection failed before it was ready."));}
+   };
+   pc.addEventListener("connectionstatechange",check);
+   check();
+  });
+ };
  const connect=async(session:LiveCall)=>{
   if(busyNegotiating.current||peer.current)return;busyNegotiating.current=true;
   try{
@@ -63,6 +75,8 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
    const published=await api("/api/calls/"+encodeURIComponent(session.id)+"/sfu/tracks","POST",{action:"publish",sessionDescription:pc.localDescription,tracks});
    if(!published.sessionDescription)throw new Error("The media service did not return an answer.");
    await pc.setRemoteDescription(published.sessionDescription);
+   setStatus("Connecting to the media service…");
+   await waitConnected(pc);
    setStatus("Waiting for the other member's media…");
    let subscribed=false;
    for(let attempt=0;attempt<15&&!subscribed;attempt++){
