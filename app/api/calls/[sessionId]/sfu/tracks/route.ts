@@ -23,12 +23,6 @@ async function claimMutation(admin: ReturnType<typeof voiceAdmin>, sessionId: st
   return row.mutation_token;
 }
 
-async function releaseMutation(admin: ReturnType<typeof voiceAdmin>, sessionId: string, actorId: string, token: string) {
-  await admin.rpc("joyheart_server_release_sfu_mutation", {
-    p_call_session_id: sessionId, p_actor_id: actorId, p_mutation_token: token,
-  });
-}
-
 async function authorize(sessionId: string, actorId: string) {
   const admin = voiceAdmin();
   const { data, error } = await admin.rpc("joyheart_server_authorize_call_session", {
