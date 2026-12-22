@@ -454,14 +454,11 @@ export default function ConversationClient({ conversationId, matchId, currentUse
       {!conversationClosed ? <div className="chat-call-actions" role="group" aria-label="Call this member"><button type="button" className="chat-call-button" aria-label="Start audio call" title="Audio call" onClick={() => { setCallRequest({ type: "audio", id: Date.now() }); setCommunicationOpen(true); }}>☎</button><button type="button" className="chat-call-button" aria-label="Start video call" title="Video call" onClick={() => { setCallRequest({ type: "video", id: Date.now() }); setCommunicationOpen(true); }}>▣</button></div> : null}
       <button type="button" className="chat-topbar-menu" aria-expanded={menuOpen} aria-controls="conversation-menu" onClick={() => setMenuOpen((open) => !open)} aria-label="Conversation options">⋮</button>
     </header>
-    <div className="conversation-toolbar">
-      {!conversationClosed ? <p className="conversation-turn-indicator" role="status">{turnStatus}</p> : null}
-      <button type="button" className="member-action secondary" aria-expanded={menuOpen} aria-controls="conversation-menu" onClick={() => setMenuOpen((open) => !open)}>{menuOpen ? "Close menu" : "Conversation menu"}</button>
-      <button type="button" className="member-action secondary" aria-expanded={communicationOpen} onClick={() => setCommunicationOpen((open) => !open)}>{communicationOpen ? "Close connection lounge" : conversationClosed ? "Manage voice notes" : "Connection lounge"}</button>
-      {!conversationClosed ? <button type="button" className="member-action secondary" onClick={() => void passWithKindness()} disabled={busy}>Pass with Kindness</button> : null}
+    <div className="conversation-toolbar chat-simple-status">
+      {!conversationClosed ? <p className="conversation-turn-indicator" role="status">{turnStatus}</p> : <p className="conversation-turn-indicator" role="status">Conversation closed</p>}
       {prefs.milestoneVisible && matchedAt ? <p className="conversation-milestone">Matched {new Date(matchedAt).toLocaleDateString()}</p> : null}
     </div>
-    <CommunicationLounge open={communicationOpen} conversationId={conversationId} closed={conversationClosed} otherName={otherDisplayName} callRequest={callRequest} onDraft={(text) => { setEditing(null); setReplyTo(null); setBody(text); }} onClose={() => setCommunicationOpen(false)} />
+    <CommunicationLounge open={communicationOpen} conversationId={conversationId} closed={conversationClosed} otherName={otherDisplayName} callRequest={callRequest} onDraft={(text) => { setEditing(null); setReplyTo(null); setBody(text); setCommunicationOpen(false); }} onClose={() => setCommunicationOpen(false)} />
     {!prefs.safetyReminderDismissedAt ? <p className="conversation-safety"><span aria-hidden="true">♡</span> Keep personal details and meeting plans private. <button type="button" onClick={() => void updatePrefs({ safetyReminderDismissedAt: new Date().toISOString() })} aria-label="Dismiss safety reminder">×</button></p> : null}
     <div className="chat-messages" ref={scrollerRef} onScroll={() => {
       const scroller = scrollerRef.current;
@@ -521,6 +518,7 @@ export default function ConversationClient({ conversationId, matchId, currentUse
         {draft.status === "error" && draft.file ? <button type="button" onClick={() => void uploadDraft(draft.key, draft.file as File)}>Retry</button> : null}
       </div>)}</div>}
       <textarea aria-label={editing ? "Edit message" : "Your message"} maxLength={4000} placeholder={editing ? "Edit your message…" : "Write a message…"} value={body} onBlur={() => stopTyping()} onChange={(event) => { setBody(event.target.value); noteTyping(); }} />
+      {!editing ? <button type="button" className="member-action secondary chat-voice-open" aria-label="Voice note and call options" title="Voice note" onClick={() => setCommunicationOpen(true)}>🎙</button> : null}
       {!editing ? <label className="member-action secondary chat-image-picker" aria-label="Add photos" title="Add photos">+<input ref={fileRef} type="file" accept="image/*" multiple onChange={(event) => addImages(event.target.files)} /></label> : null}
       {!editing && images.length > 0 ? <button className="member-action secondary chat-gallery-button" type="button" aria-label="Open conversation photos" title="Open conversation photos" onClick={() => setGalleryOpen(true)}>▧</button> : null}
       <button className="member-action chat-send-button" type="submit" aria-label={editing ? "Save edit" : "Send message"} title={editing ? "Save edit" : "Send message"} disabled={busy || (editing ? !body.trim() : !imageDraftsSendable(body, drafts))}>{busy ? "…" : editing ? "✓" : "➤"}</button>
