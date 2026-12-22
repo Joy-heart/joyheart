@@ -11,6 +11,7 @@ insert into public.profile_matches(id,member_low,member_high,status)
 insert into public.conversations(id,match_id)
  values('00000000-0000-4000-8000-000000000020',
  '00000000-0000-4000-8000-000000000010');
+select set_config('joyheart.v2_rpc_write','on',true);
 insert into public.conversation_call_permissions(conversation_id,user_id,permission) values
  ('00000000-0000-4000-8000-000000000020','00000000-0000-4000-8000-000000000001','audio'),
  ('00000000-0000-4000-8000-000000000020','00000000-0000-4000-8000-000000000002','audio');
