@@ -153,6 +153,10 @@ test("live call discovery revalidates the active conversation pair on the server
   assert.match(route, /joyheart_server_discover_call_session/);
   assert.doesNotMatch(route, /from\("call_sessions"\)/);
   assert.match(lifecycle, /create or replace function private\.joyheart_server_discover_call_session/);
+  const discoveryStart = lifecycle.indexOf("create or replace function private.joyheart_server_discover_call_session");
+  const discoveryEnd = lifecycle.indexOf("alter function private.joyheart_server_discover_call_session", discoveryStart);
+  const discovery = lifecycle.slice(discoveryStart, discoveryEnd);
+  assert.match(discovery, /language plpgsql volatile security definer/);
   assert.match(lifecycle, /private\.joyheart_server_voice_pair\(p_conversation_id, p_actor_id\)/);
   assert.match(lifecycle, /p_actor_id in \(s\.caller_id, s\.callee_id\)/);
   assert.match(lifecycle, /grant execute on function public\.joyheart_server_discover_call_session\(uuid,uuid\)[\s\S]*to service_role/);
