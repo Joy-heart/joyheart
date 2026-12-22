@@ -145,3 +145,15 @@ test("voice-note cleanup and sender deletion still revoke access after a match c
   assert.match(deletion, /set deleted_at = now\(\)/);
   assert.doesNotMatch(deletion, /joyheart_lock_v2_conversation|joyheart_active_conversation_pair/);
 });
+
+
+test("live call discovery revalidates the active conversation pair on the server", () => {
+  const route = readFileSync(new URL("../app/api/conversations/[conversationId]/calls/route.ts", import.meta.url), "utf8");
+  const lifecycle = readFileSync(new URL("../supabase/migrations/20261222100000_joyheart_server_call_lifecycle.sql", import.meta.url), "utf8");
+  assert.match(route, /joyheart_server_discover_call_session/);
+  assert.doesNotMatch(route, /from\("call_sessions"\)/);
+  assert.match(lifecycle, /create or replace function private\.joyheart_server_discover_call_session/);
+  assert.match(lifecycle, /private\.joyheart_server_voice_pair\(p_conversation_id, p_actor_id\)/);
+  assert.match(lifecycle, /p_actor_id in \(s\.caller_id, s\.callee_id\)/);
+  assert.match(lifecycle, /grant execute on function public\.joyheart_server_discover_call_session\(uuid,uuid\)[\s\S]*to service_role/);
+});
