@@ -40,10 +40,10 @@ export default defineConfig({
       PHOTO_PROCESSOR_SHARED_SECRET: bindings.secret(),
 
       // Keep existing production call transport configuration declarative.
-      // Calls remain disabled until the live release is verified.
+      // Live calling is enabled; keep deployment config aligned with production.
       CLOUDFLARE_REALTIME_APP_ID: bindings.text("a7f2f4fc3526c85f903b88056a25f7b2"),
       TURN_TOKEN_ID: bindings.text("63adb866c024cd731afc997a790568a5"),
-      JOYHEART_CALLS_ENABLED: bindings.text("false"),
+      JOYHEART_CALLS_ENABLED: bindings.text("true"),
     },
     exports: {
       ...cache.exports,
