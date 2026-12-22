@@ -19,7 +19,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ s
   let body: unknown;
   try { body = await request.json(); } catch { return voiceJsonError("Invalid request body.", 400); }
   if (!body || typeof body !== "object" || !("status" in body)
-      || !["active", "rejected", "ended", "missed"].includes(String(body.status))) {
+      || !["active", "rejected", "ended"].includes(String(body.status))) {
     return voiceJsonError("Choose a valid call action.", 400);
   }
 
