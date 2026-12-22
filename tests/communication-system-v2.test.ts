@@ -285,6 +285,7 @@ test("Cloudflare SFU mutations are serialized across tabs with expiring server l
   const migration = readFileSync(new URL("../supabase/migrations/20261222103000_joyheart_call_sfu_sessions.sql", import.meta.url), "utf8");
   const tracks = readFileSync(new URL("../app/api/calls/[sessionId]/sfu/tracks/route.ts", import.meta.url), "utf8");
   const renegotiate = readFileSync(new URL("../app/api/calls/[sessionId]/sfu/renegotiate/route.ts", import.meta.url), "utf8");
+  const complete = readFileSync(new URL("../app/api/calls/[sessionId]/sfu/complete/route.ts", import.meta.url), "utf8");
   assert.match(migration, /create table if not exists public\.call_sfu_mutation_locks/);
   assert.match(migration, /lease_expires_at < now\(\)/);
   assert.match(migration, /now\(\)\+interval '90 seconds'/);
@@ -307,9 +308,8 @@ test("Cloudflare SFU mutations are serialized across tabs with expiring server l
     const provider = route.indexOf("cloudflareSfuRequest<", claim);
     assert.ok(claim >= 0 && provider > claim);
     assert.match(route, /Another media change is already running/);
-    assert.match(route, /joyheart_server_release_sfu_mutation/);
   }
-  assert.match(tracks, /await releaseMutation\(access\.admin, sessionId, auth\.user\.id, mutationToken\)/);
+  assert.match(complete, /joyheart_server_release_sfu_mutation/);
   assert.match(renegotiate, /p_mutation_token: mutationToken/);
 });
 
@@ -318,6 +318,7 @@ test("SFU subscription holds the participant mutation lease through SDP renegoti
   const tracks = readFileSync(new URL("../app/api/calls/[sessionId]/sfu/tracks/route.ts", import.meta.url), "utf8");
   const renegotiate = readFileSync(new URL("../app/api/calls/[sessionId]/sfu/renegotiate/route.ts", import.meta.url), "utf8");
   const controls = readFileSync(new URL("../components/messaging/LiveCallControls.tsx", import.meta.url), "utf8");
+  const complete = readFileSync(new URL("../app/api/calls/[sessionId]/sfu/complete/route.ts", import.meta.url), "utf8");
   const subscribeStart = tracks.indexOf('if (body.action === "subscribe")');
   const subscribeEnd = tracks.indexOf('return voiceJsonError("Unknown media operation."', subscribeStart);
   const subscribe = tracks.slice(subscribeStart, subscribeEnd);
@@ -326,6 +327,8 @@ test("SFU subscription holds the participant mutation lease through SDP renegoti
   assert.match(renegotiate, /p_existing_token: mutationToken/);
   assert.match(renegotiate, /joyheart_server_release_sfu_mutation/);
   assert.match(controls, /mutationToken:received\.mutationToken/);
+  assert.match(complete, /p_mutation_token: body\.mutationToken/);
+  assert.match(controls, /\/sfu\/complete","POST",\{mutationToken:published\.mutationToken\}/);
   const migration = readFileSync(new URL("../supabase/migrations/20261222103000_joyheart_call_sfu_sessions.sql", import.meta.url), "utf8");
   assert.match(migration, /p_existing_token uuid default null/);
   assert.match(migration, /lock_token=p_existing_token and lease_expires_at > now\(\)/);
