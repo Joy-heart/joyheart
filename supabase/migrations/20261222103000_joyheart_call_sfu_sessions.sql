@@ -78,10 +78,19 @@ $sfu$;
 alter function private.joyheart_server_get_sfu_peer_session(uuid,uuid) owner to postgres;
 
 revoke all on function private.joyheart_server_register_sfu_session(uuid,uuid,text),
-  private.joyheart_server_get_sfu_peer_session(uuid,uuid)
+  private.joyheart_server_get_sfu_peer_session(uuid,uuid),
+  private.joyheart_server_get_own_sfu_session(uuid,uuid)
   from public,anon,authenticated;
 grant execute on function private.joyheart_server_register_sfu_session(uuid,uuid,text),
   private.joyheart_server_get_sfu_peer_session(uuid,uuid) to service_role;
+
+create or replace function public.joyheart_server_get_own_sfu_session(uuid,uuid)
+returns table(own_provider_session_id text)
+language sql security invoker set search_path=''
+as $sfu$ select * from private.joyheart_server_get_own_sfu_session($1,$2); $sfu$;
+revoke all on function public.joyheart_server_get_own_sfu_session(uuid,uuid)
+  from public,anon,authenticated;
+grant execute on function public.joyheart_server_get_own_sfu_session(uuid,uuid) to service_role;
 
 create function public.joyheart_server_register_sfu_session(uuid,uuid,text)
 returns table(own_provider_session_id text, peer_provider_session_id text)
