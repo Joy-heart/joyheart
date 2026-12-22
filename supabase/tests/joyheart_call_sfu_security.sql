@@ -123,6 +123,28 @@ select public.joyheart_set_call_permission(
 );
 reset role;
 
+-- The caller must be able to cancel an unanswered invitation.
+set local role service_role;
+select id as cancelled_call_id from public.joyheart_server_create_call_session(
+ '00000000-0000-4000-8000-000000000020',
+ '00000000-0000-4000-8000-000000000001','audio'
+) \gset
+select set_config('test.cancelled_call_id', :'cancelled_call_id', true);
+select id from public.joyheart_server_transition_call_session(
+ current_setting('test.cancelled_call_id')::uuid,
+ '00000000-0000-4000-8000-000000000001','ended'
+);
+reset role;
+do $test$
+begin
+ if exists (
+   select 1 from public.call_sessions
+   where id=current_setting('test.cancelled_call_id')::uuid and status <> 'ended'
+ ) then
+   raise exception 'caller could not cancel a ringing invitation';
+ end if;
+end $test$;
+
 set local role service_role;
 select id as second_call_id from public.joyheart_server_create_call_session(
  '00000000-0000-4000-8000-000000000020',
