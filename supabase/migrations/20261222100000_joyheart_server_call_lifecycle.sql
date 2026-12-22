@@ -34,15 +34,15 @@ begin
   );
 
   select user_id into v_callee
-    from public.conversation_call_permissions
-    where conversation_id = p_conversation_id and user_id <> p_actor_id;
+    from public.conversation_call_permissions p
+    where p.conversation_id = p_conversation_id and p.user_id <> p_actor_id;
 
   select case when p_call_type = 'video' then
-    (select count(*) = 2 from public.conversation_call_permissions
-      where conversation_id = p_conversation_id and permission = 'video')
+    (select count(*) = 2 from public.conversation_call_permissions p
+      where p.conversation_id = p_conversation_id and p.permission = 'video')
   else
-    (select count(*) = 2 from public.conversation_call_permissions
-      where conversation_id = p_conversation_id and permission in ('audio', 'video'))
+    (select count(*) = 2 from public.conversation_call_permissions p
+      where p.conversation_id = p_conversation_id and p.permission in ('audio', 'video'))
   end into v_allowed;
 
   if v_callee is null or not coalesce(v_allowed, false) then
@@ -52,16 +52,16 @@ begin
   -- Expire unanswered invitations after 60 seconds so a missed call
   -- cannot block a later call indefinitely.
   perform set_config('joyheart.v2_rpc_write', 'on', true);
-  update public.call_sessions
+  update public.call_sessions s
     set status = 'missed', updated_at = now(), ended_at = now()
-    where conversation_id = p_conversation_id
-      and status = 'ringing'
-      and created_at < now() - interval '60 seconds';
+    where s.conversation_id = p_conversation_id
+      and s.status = 'ringing'
+      and s.created_at < now() - interval '60 seconds';
 
   -- Prevent duplicate outstanding or active calls in the same conversation.
   if exists (
-    select 1 from public.call_sessions
-    where conversation_id = p_conversation_id and status in ('ringing', 'active')
+    select 1 from public.call_sessions s
+    where s.conversation_id = p_conversation_id and s.status in ('ringing', 'active')
   ) then
     raise exception 'A call is already in progress' using errcode = '23505';
   end if;
