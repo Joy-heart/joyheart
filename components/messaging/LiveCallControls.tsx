@@ -41,6 +41,19 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
   try{const data=await api("/api/conversations/"+encodeURIComponent(conversationId)+"/calls");if(alive.current&&refreshGeneration.current===generation)setCall(data.call??null);}catch(error){if(alive.current&&refreshGeneration.current===generation&&error instanceof CallRequestError&&(error.status===403||error.status===404)){setCall(null);setStatus("Call ended because access or consent is no longer active.");}}
  },[api,conversationId]);
  useEffect(()=>{void refresh();const timer=setInterval(()=>void refresh(),2500);return()=>clearInterval(timer);},[refresh]);
+ useEffect(()=>{
+  if(call?.status!=="active")return;
+  let stopped=false;
+  const beat=()=>{void api("/api/calls/"+encodeURIComponent(call.id)+"/heartbeat","POST",{}).catch(error=>{
+   if(!stopped&&error instanceof CallRequestError&&(error.status===403||error.status===404)){
+    setCall(null);
+    setStatus("Call ended because access or consent is no longer active.");
+   }
+  });};
+  void beat();
+  const timer=setInterval(beat,25_000);
+  return()=>{stopped=true;clearInterval(timer);};
+ },[api,call?.id,call?.status]);
  useEffect(()=>{if(audioEl.current&&remoteStream)audioEl.current.srcObject=remoteStream;if(videoEl.current&&remoteStream)videoEl.current.srcObject=remoteStream;if(localVideoEl.current&&localStream)localVideoEl.current.srcObject=localStream;},[remoteStream,localStream]);
  const stopMedia=useCallback(()=>{
   connectionGeneration.current++;
