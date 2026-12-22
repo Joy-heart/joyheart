@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { areCommunicationCallsAvailable } from "@/app/lib/messaging/communication-call-availability";
 import { cloudflareSfuRequest } from "@/app/lib/messaging/cloudflare-realtime-server";
-import { requireVoiceUser, voiceAdmin, voiceJsonError, voiceSameOrigin } from "@/app/lib/messaging/voice-note-server";
+import { requireVoiceUser, voiceAdmin, voiceJsonError, voiceReadJsonBody, voiceSameOrigin } from "@/app/lib/messaging/voice-note-server";
 
 export const dynamic = "force-dynamic";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{12}$/i;
@@ -58,8 +58,9 @@ export async function POST(request: NextRequest, context: { params: Promise<{ se
   const { sessionId } = await context.params;
   if (!UUID.test(sessionId)) return voiceJsonError("Call not found.", 404);
 
-  let body: unknown;
-  try { body = await request.json(); } catch { return voiceJsonError("Invalid request body.", 400); }
+  const parsedBody = await voiceReadJsonBody(request);
+  if (!parsedBody.ok) return voiceJsonError(parsedBody.status === 413 ? "Request body is too large." : "Invalid request body.", parsedBody.status);
+  const body = parsedBody.value;
   if (!body || typeof body !== "object" || !("action" in body)) return voiceJsonError("Invalid track request.", 400);
   const access = await authorize(sessionId, auth.user.id);
   if (!access) return voiceJsonError("This call media session is unavailable.", 404);
