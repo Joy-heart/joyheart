@@ -80,7 +80,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ se
           || new Set(body.trackNames).size !== body.trackNames.length) {
         return voiceJsonError("The other member has not published the requested media.", 409);
       }
-      const tracks = body.trackNames.map((trackName: "audio" | "video") => ({
+      const tracks = body.trackNames.map((trackName: "microphone" | "camera") => ({
         location: "remote" as const, sessionId: access.peerSessionId, trackName,
       }));
       const result = await cloudflareSfuRequest<Record<string, unknown>>(
