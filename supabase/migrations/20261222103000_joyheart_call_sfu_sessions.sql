@@ -129,4 +129,106 @@ revoke all on function public.joyheart_server_register_sfu_session(uuid,uuid,tex
 grant execute on function public.joyheart_server_register_sfu_session(uuid,uuid,text),
   public.joyheart_server_get_sfu_peer_session(uuid,uuid) to service_role;
 
+
+
+-- Reserve participant session creation before allocating a provider session. This
+-- prevents concurrent tabs from creating competing Cloudflare sessions.
+begin;
+create table if not exists public.call_sfu_session_reservations (
+  call_session_id uuid not null references public.call_sessions(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  reservation_token uuid not null,
+  lease_expires_at timestamptz not null,
+  created_at timestamptz not null default now(),
+  primary key (call_session_id,user_id)
+);
+alter table public.call_sfu_session_reservations enable row level security;
+alter table public.call_sfu_session_reservations force row level security;
+revoke all on public.call_sfu_session_reservations from public,anon,authenticated,service_role;
+
+create function private.joyheart_server_claim_sfu_session(
+  p_call_session_id uuid, p_actor_id uuid
+) returns table(claim_state text, claim_token uuid, own_provider_session_id text)
+language plpgsql volatile security definer set search_path=''
+as $claim$
+declare v_call public.call_sessions%rowtype; v_token uuid; v_existing text;
+begin
+  if p_actor_id is null then raise exception 'Call unavailable' using errcode='42501'; end if;
+  select * into v_call from public.call_sessions where id=p_call_session_id;
+  if not found or v_call.status <> 'active'
+     or p_actor_id not in (v_call.caller_id,v_call.callee_id) then
+    raise exception 'Call unavailable' using errcode='42501';
+  end if;
+  perform 1 from private.joyheart_server_voice_pair(v_call.conversation_id,p_actor_id);
+  select s.provider_session_id into v_existing
+    from public.call_sfu_participant_sessions s
+    where s.call_session_id=p_call_session_id and s.user_id=p_actor_id;
+  if v_existing is not null then
+    return query select 'ready'::text, null::uuid, v_existing;
+    return;
+  end if;
+  v_token := gen_random_uuid();
+  insert into public.call_sfu_session_reservations(call_session_id,user_id,reservation_token,lease_expires_at)
+    values(p_call_session_id,p_actor_id,v_token,now()+interval '2 minutes')
+  on conflict(call_session_id,user_id) do update
+    set reservation_token=excluded.reservation_token,
+        lease_expires_at=excluded.lease_expires_at
+    where public.call_sfu_session_reservations.lease_expires_at < now()
+  returning reservation_token into v_token;
+  if v_token is not null then
+    return query select 'claimed'::text,v_token,null::text;
+  else
+    return query select 'waiting'::text,null::uuid,null::text;
+  end if;
+end;
+$claim$;
+alter function private.joyheart_server_claim_sfu_session(uuid,uuid) owner to postgres;
+
+create function private.joyheart_server_finalize_sfu_session(
+  p_call_session_id uuid,p_actor_id uuid,p_claim_token uuid,p_provider_session_id text
+) returns table(own_provider_session_id text)
+language plpgsql volatile security definer set search_path=''
+as $finalize$
+declare v_token uuid; v_registered record;
+begin
+  if p_claim_token is null or p_provider_session_id is null
+     or length(p_provider_session_id) not between 1 and 256 then
+    raise exception 'Call unavailable' using errcode='42501';
+  end if;
+  select r.reservation_token into v_token
+    from public.call_sfu_session_reservations r
+    where r.call_session_id=p_call_session_id and r.user_id=p_actor_id
+      and r.reservation_token=p_claim_token and r.lease_expires_at > now()
+    for update;
+  if v_token is null then raise exception 'Call reservation expired' using errcode='40001'; end if;
+  select * into v_registered from private.joyheart_server_register_sfu_session(
+    p_call_session_id,p_actor_id,p_provider_session_id
+  );
+  delete from public.call_sfu_session_reservations
+    where call_session_id=p_call_session_id and user_id=p_actor_id
+      and reservation_token=p_claim_token;
+  return query select v_registered.own_provider_session_id;
+end;
+$finalize$;
+alter function private.joyheart_server_finalize_sfu_session(uuid,uuid,uuid,text) owner to postgres;
+
+revoke all on function private.joyheart_server_claim_sfu_session(uuid,uuid),
+  private.joyheart_server_finalize_sfu_session(uuid,uuid,uuid,text)
+  from public,anon,authenticated;
+grant execute on function private.joyheart_server_claim_sfu_session(uuid,uuid),
+  private.joyheart_server_finalize_sfu_session(uuid,uuid,uuid,text) to service_role;
+
+create function public.joyheart_server_claim_sfu_session(uuid,uuid)
+returns table(claim_state text,claim_token uuid,own_provider_session_id text)
+language sql security invoker set search_path=''
+as $claim$ select * from private.joyheart_server_claim_sfu_session($1,$2); $claim$;
+create function public.joyheart_server_finalize_sfu_session(uuid,uuid,uuid,text)
+returns table(own_provider_session_id text)
+language sql security invoker set search_path=''
+as $finalize$ select * from private.joyheart_server_finalize_sfu_session($1,$2,$3,$4); $finalize$;
+revoke all on function public.joyheart_server_claim_sfu_session(uuid,uuid),
+  public.joyheart_server_finalize_sfu_session(uuid,uuid,uuid,text)
+  from public,anon,authenticated;
+grant execute on function public.joyheart_server_claim_sfu_session(uuid,uuid),
+  public.joyheart_server_finalize_sfu_session(uuid,uuid,uuid,text) to service_role;
 commit;
