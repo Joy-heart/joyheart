@@ -211,11 +211,38 @@ end;
 $finalize$;
 alter function private.joyheart_server_finalize_sfu_session(uuid,uuid,uuid,text) owner to postgres;
 
+create function private.joyheart_server_release_sfu_session_claim(
+  p_call_session_id uuid,p_actor_id uuid,p_claim_token uuid
+) returns boolean
+language plpgsql volatile security definer set search_path=''
+as $release$
+declare v_count integer;
+begin
+  if p_actor_id is null or p_claim_token is null then return false; end if;
+  delete from public.call_sfu_session_reservations
+    where call_session_id=p_call_session_id and user_id=p_actor_id
+      and reservation_token=p_claim_token;
+  get diagnostics v_count = row_count;
+  return v_count=1;
+end;
+$release$;
+alter function private.joyheart_server_release_sfu_session_claim(uuid,uuid,uuid) owner to postgres;
+
+create function public.joyheart_server_release_sfu_session_claim(uuid,uuid,uuid)
+returns boolean
+language sql security invoker set search_path=''
+as $release$ select private.joyheart_server_release_sfu_session_claim($1,$2,$3); $release$;
+revoke all on function private.joyheart_server_release_sfu_session_claim(uuid,uuid,uuid)
+  from public,anon,authenticated;
+grant execute on function private.joyheart_server_release_sfu_session_claim(uuid,uuid,uuid) to service_role;
+
 revoke all on function private.joyheart_server_claim_sfu_session(uuid,uuid),
-  private.joyheart_server_finalize_sfu_session(uuid,uuid,uuid,text)
+  private.joyheart_server_finalize_sfu_session(uuid,uuid,uuid,text),
+  private.joyheart_server_release_sfu_session_claim(uuid,uuid,uuid)
   from public,anon,authenticated;
 grant execute on function private.joyheart_server_claim_sfu_session(uuid,uuid),
-  private.joyheart_server_finalize_sfu_session(uuid,uuid,uuid,text) to service_role;
+  private.joyheart_server_finalize_sfu_session(uuid,uuid,uuid,text),
+  private.joyheart_server_release_sfu_session_claim(uuid,uuid,uuid) to service_role;
 
 create function public.joyheart_server_claim_sfu_session(uuid,uuid)
 returns table(claim_state text,claim_token uuid,own_provider_session_id text)
