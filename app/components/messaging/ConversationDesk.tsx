@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/app/lib/supabase/client";
 import { MemberShareButton } from "@/app/components/profile/MemberActions";
@@ -25,6 +25,23 @@ function initials(name: string) {
 
 export default function ConversationDesk({ items, prefsAvailable, userId }: { items: DeskConversation[]; prefsAvailable: boolean; userId: string }) {
   const [rows, setRows] = useState(items);
+  const [photos, setPhotos] = useState<Record<string, string>>({});
+  useEffect(() => {
+    let cancelled = false;
+    const urls: string[] = [];
+    void Promise.all(items.map(async (item) => {
+      try {
+        const response = await fetch("/api/profile-photos/conversation/" + encodeURIComponent(item.otherMemberId));
+        if (!response.ok || !response.headers.get("content-type")?.toLowerCase().startsWith("image/")) return;
+        const blob = await response.blob();
+        if (!blob.size) return;
+        const url = URL.createObjectURL(blob);
+        urls.push(url);
+        if (!cancelled) setPhotos((current) => ({ ...current, [item.otherMemberId]: url }));
+      } catch { /* Keep the initials fallback when a photo is unavailable. */ }
+    }));
+    return () => { cancelled = true; urls.forEach((url) => URL.revokeObjectURL(url)); };
+  }, [items]);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("all");
   const [selected, setSelected] = useState<string[]>([]);
@@ -77,7 +94,7 @@ export default function ConversationDesk({ items, prefsAvailable, userId }: { it
       <div className="inbox-section-heading"><h2 id="new-matches-heading">Your matches</h2><span>{rows.length}</span></div>
       <div className="new-match-strip">
         {recentMatches.map((item) => <Link className="new-match-person" href={"/messages/" + item.conversationId} key={item.conversationId} aria-label={"Open chat with " + item.displayName}>
-          <span className="new-match-avatar">{initials(item.displayName)}</span><span>{item.displayName}</span>
+          <span className="new-match-avatar">{photos[item.otherMemberId] ? <img src={photos[item.otherMemberId]} alt="" /> : initials(item.displayName)}</span><span>{item.displayName}</span>
         </Link>)}
       </div>
     </section> : null}
@@ -111,8 +128,8 @@ export default function ConversationDesk({ items, prefsAvailable, userId }: { it
         const unread = conversationIsUnread(item);
         return <article className="member-list-item conversation-desk-item inbox-row" key={item.conversationId}>
           <label className="conversation-select"><input type="checkbox" checked={selected.includes(item.conversationId)} onChange={() => toggle(item.conversationId)} aria-label={"Select conversation with " + item.displayName} /></label>
-          <Link className="inbox-person-avatar" href={"/messages/" + item.conversationId} aria-hidden="true" tabIndex={-1}>{initials(item.displayName)}</Link>
-          <div className="inbox-person-details"><strong>{item.displayName}</strong><small>{item.place}{item.prefs.listLabel ? " · " + item.prefs.listLabel : ""}</small><div className="inbox-status">{item.prefs.pinnedAt ? "Pinned · " : ""}{item.prefs.favoritedAt ? "Favorite · " : ""}{item.prefs.notifications === "muted" ? "Muted · " : ""}{unread ? "Unread for you" : "Matched on JoyHeart"}</div></div>
+          <Link className="inbox-person-avatar" href={"/messages/" + item.conversationId} aria-hidden="true" tabIndex={-1}>{photos[item.otherMemberId] ? <img src={photos[item.otherMemberId]} alt="" /> : initials(item.displayName)}</Link>
+          <div className="inbox-person-details"><strong>{item.displayName}</strong><small className="inbox-last-message">{item.lastMessage || "Say hello and start your conversation."}</small><div className="inbox-status">{item.prefs.pinnedAt ? "Pinned · " : ""}{item.prefs.favoritedAt ? "Favorite · " : ""}{item.prefs.notifications === "muted" ? "Muted · " : ""}{item.place}</div></div>
           <div className="inbox-row-actions"><Link className="member-action" href={"/messages/" + item.conversationId}>Open chat{item.unreadCount > 0 ? <span className="inbox-unread-count">{item.unreadCount}</span> : null}</Link><MemberShareButton memberId={item.otherMemberId} /></div>
         </article>;
       })}</div>}
