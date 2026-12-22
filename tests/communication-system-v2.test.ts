@@ -203,3 +203,16 @@ test("Cloudflare SFU session creation sends POST without a request body", () => 
   assert.match(route, /cloudflareSfuRequest<\{ sessionId\?: string \}>\("\/sessions\/new",\s*\{\s*method: "POST"\s*\}\)/);
   assert.doesNotMatch(route, /"\/sessions\/new"[\s\S]{0,100}body:/);
 });
+
+
+test("server call creation serializes concurrent invitations with the member-pair lock", () => {
+  const migration = readFileSync(new URL("../supabase/migrations/20261222100000_joyheart_server_call_lifecycle.sql", import.meta.url), "utf8");
+  const start = migration.indexOf("create or replace function private.joyheart_server_create_call_session");
+  const end = migration.indexOf("alter function private.joyheart_server_create_call_session", start);
+  const create = migration.slice(start, end);
+  const lock = create.indexOf("pg_advisory_xact_lock");
+  const activeCheck = create.indexOf("status in ('ringing', 'active')");
+  const insert = create.indexOf("insert into public.call_sessions");
+  assert.ok(lock >= 0 && activeCheck > lock && insert > activeCheck);
+  assert.match(create, /hashtextextended\(v_pair\.member_low::text \|\| ':' \|\| v_pair\.member_high::text, 481516\)/);
+});
