@@ -38,6 +38,12 @@ export default defineConfig({
       // Cloudflare-encrypted secret and is never exposed to the browser.
       PHOTO_PROCESSOR_URL: bindings.text("https://joyheart-photo-processor.onrender.com"),
       PHOTO_PROCESSOR_SHARED_SECRET: bindings.secret(),
+
+      // Keep existing production call transport configuration declarative.
+      // Calls remain disabled until the live release is verified.
+      CLOUDFLARE_REALTIME_APP_ID: bindings.text("a7f2f4fc3526c85f903b88056a25f7b2"),
+      TURN_TOKEN_ID: bindings.text("63adb866c024cd731afc997a790568a5"),
+      JOYHEART_CALLS_ENABLED: bindings.text("false"),
     },
     exports: {
       ...cache.exports,
