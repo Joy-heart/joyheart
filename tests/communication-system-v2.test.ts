@@ -176,7 +176,7 @@ test("SFU participant registration keeps one canonical provider session per memb
 
 test("live call media cleanup runs only on unmount and tracks the current capture", () => {
   const controls = readFileSync(new URL("../components/messaging/LiveCallControls.tsx", import.meta.url), "utf8");
-  assert.match(controls, /const localStreamRef = useRef<MediaStream\|null>\(null\)/);
+  assert.match(controls, /const localStreamRef=useRef<MediaStream|null>\(null\)/);
   assert.match(controls, /localStreamRef\.current=stream;setLocalStream\(stream\)/);
   assert.match(controls, /useEffect\(\(\)=>\(\)=>\{alive\.current=false;peer\.current\?\.close\(\);localStreamRef\.current\?\.getTracks\(\)\.forEach\(t=>t\.stop\(\)\);localStreamRef\.current=null;\},\[\]\)/);
   assert.doesNotMatch(controls, /useEffect\(\(\)=>\(\)=>\{alive\.current=false;[\s\S]{0,200}?\},\[localStream\]\)/);
@@ -200,7 +200,7 @@ test("SFU readiness inspects active peer publications before making one subscrip
 
 test("Cloudflare SFU session creation sends POST without a request body", () => {
   const route = readFileSync(new URL("../app/api/calls/[sessionId]/sfu/route.ts", import.meta.url), "utf8");
-  assert.match(route, /cloudflareSfuRequest<\{ sessionId\?: string \}>\("\/sessions\/new",\s*\{\s*method: "POST"\s*\}\)/);
+  assert.match(route, /cloudflareSfuRequest<\{ sessionId\?: string \}>\("\/sessions\/new", \{\s*method: "POST",\s*\}\)/);
   assert.doesNotMatch(route, /"\/sessions\/new"[\s\S]{0,100}body:/);
 });
 
