@@ -51,4 +51,63 @@ after update of permission or delete on public.conversation_call_permissions
 for each row
 execute function private.joyheart_end_calls_on_consent_change();
 
+
+-- Blocking or closing the underlying match must also terminate live media.
+create or replace function private.joyheart_end_calls_for_block()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $block$
+begin
+  perform pg_catalog.set_config('joyheart.v2_rpc_write', 'on', true);
+  update public.call_sessions
+     set status = 'ended',
+         updated_at = now(),
+         ended_at = now()
+   where status in ('ringing', 'active')
+     and (
+       (caller_id = new.blocker_id and callee_id = new.blocked_id)
+       or (caller_id = new.blocked_id and callee_id = new.blocker_id)
+     );
+  return new;
+end;
+$block$;
+alter function private.joyheart_end_calls_for_block() owner to postgres;
+revoke all on function private.joyheart_end_calls_for_block() from public, anon, authenticated, service_role;
+
+drop trigger if exists profile_blocks_end_live_calls on public.profile_blocks;
+create trigger profile_blocks_end_live_calls
+after insert on public.profile_blocks
+for each row execute function private.joyheart_end_calls_for_block();
+
+create or replace function private.joyheart_end_calls_for_inactive_match()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $match$
+begin
+  if old.status = 'active' and new.status <> 'active' then
+    perform pg_catalog.set_config('joyheart.v2_rpc_write', 'on', true);
+    update public.call_sessions s
+       set status = 'ended',
+           updated_at = now(),
+           ended_at = now()
+      from public.conversations c
+     where c.id = s.conversation_id
+       and c.match_id = new.id
+       and s.status in ('ringing', 'active');
+  end if;
+  return new;
+end;
+$match$;
+alter function private.joyheart_end_calls_for_inactive_match() owner to postgres;
+revoke all on function private.joyheart_end_calls_for_inactive_match() from public, anon, authenticated, service_role;
+
+drop trigger if exists profile_matches_end_live_calls on public.profile_matches;
+create trigger profile_matches_end_live_calls
+after update of status on public.profile_matches
+for each row execute function private.joyheart_end_calls_for_inactive_match();
+
 commit;
