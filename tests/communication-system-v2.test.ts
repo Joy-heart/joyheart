@@ -218,6 +218,10 @@ test("SFU session creation is protected by an atomic participant reservation", (
   assert.ok(finalizeSql.indexOf("pg_advisory_xact_lock") >= 0 && finalizeSql.indexOf("pg_advisory_xact_lock") < finalizeSql.indexOf("select r.reservation_token"));
   assert.match(migration, /private\.joyheart_server_claim_sfu_session\(uuid,uuid\)[\s\S]*?to service_role/);
   assert.match(migration, /create function private\.joyheart_server_release_sfu_session_claim/);
+  const releaseSql = migration.slice(migration.indexOf("create function private.joyheart_server_release_sfu_session_claim"), migration.indexOf("alter function private.joyheart_server_release_sfu_session_claim"));
+  assert.match(releaseSql, /v_call\.status <> 'active'/);
+  assert.match(releaseSql, /p_actor_id not in \(v_call\.caller_id,v_call\.callee_id\)/);
+  assert.match(releaseSql, /private\.joyheart_server_voice_pair/);
   assert.match(route, /joyheart_server_release_sfu_session_claim/);
   assert.match(route, /await releaseClaim\(\)/);
   const finalizeFailure = route.slice(route.indexOf('rpc("joyheart_server_finalize_sfu_session"'));
