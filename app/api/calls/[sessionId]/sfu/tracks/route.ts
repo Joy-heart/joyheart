@@ -46,7 +46,7 @@ async function authorize(sessionId: string, actorId: string) {
   });
   if (peerError) return null;
   const peer = Array.isArray(peerRows) ? peerRows[0] : peerRows;
-  return { admin, ownSessionId: String(own.provider_session_id), peerSessionId: peer?.peer_provider_session_id ? String(peer.peer_provider_session_id) : null };
+  return { admin, ownSessionId: String(own.own_provider_session_id), peerSessionId: peer?.peer_provider_session_id ? String(peer.peer_provider_session_id) : null };
 }
 
 export async function POST(request: NextRequest, context: { params: Promise<{ sessionId: string }> }) {
