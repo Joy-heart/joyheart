@@ -426,3 +426,17 @@ test("video calls support front and rear camera switching without replacing the 
   assert.match(controls, /Switch camera/);
   assert.match(controls, /nextTrack\.enabled=cameraOn/);
 });
+
+
+test("active calls heartbeat and stale sessions fail closed", () => {
+  const controls = readFileSync(new URL("../components/messaging/LiveCallControls.tsx", import.meta.url), "utf8");
+  const heartbeatRoute = readFileSync(new URL("../app/api/calls/[sessionId]/heartbeat/route.ts", import.meta.url), "utf8");
+  const lifecycle = readFileSync(new URL("../supabase/migrations/20261222110000_joyheart_end_calls_on_consent_withdrawal.sql", import.meta.url), "utf8");
+  const discovery = readFileSync(new URL("../app/api/conversations/[conversationId]/calls/route.ts", import.meta.url), "utf8");
+  assert.match(controls, /\/heartbeat","POST",\{\}/);
+  assert.match(controls, /setInterval\(beat,25_000\)/);
+  assert.match(heartbeatRoute, /joyheart_server_heartbeat_call_session/);
+  assert.match(lifecycle, /p_session_id uuid,[\s\S]*p_actor_id uuid[\s\S]*returns boolean/);
+  assert.match(lifecycle, /updated_at < now\(\) - interval '2 minutes'/);
+  assert.match(discovery, /Date\.now\(\) - lastHeartbeat >= 120_000/);
+});
