@@ -3349,3 +3349,18 @@ body:has(.member-route-shell) {
 .notifications-heading-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .notification-permission-status { color: #52735d; font-size: .88rem; font-weight: 700; }
 @media (max-width: 720px) { .notifications-heading-actions { width: 100%; } }
+
+
+/* JoyHeart live call controls */
+.communication-live-call { align-items: flex-start; }
+.communication-live-call > div:first-child { width: 100%; min-width: 0; }
+.communication-call-media { display: grid; gap: 10px; width: 100%; margin-top: 12px; }
+.communication-call-video { display: block; width: 100%; max-height: 360px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 16px; background: #21171c; }
+.communication-call-video.audio-only { display: none; }
+.communication-call-local-video { display: block; width: min(38%, 150px); max-height: 130px; aspect-ratio: 3 / 4; object-fit: cover; border: 2px solid #c58b80; border-radius: 12px; background: #21171c; }
+.communication-live-call audio { display: none; }
+.communication-live-call .communication-actions { margin-top: 12px; }
+@media (max-width: 560px) {
+  .communication-call-video { max-height: 240px; }
+  .communication-live-call .communication-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+}
