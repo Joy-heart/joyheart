@@ -2,6 +2,37 @@
 -- by the active call. This is additive and must be applied only after review.
 begin;
 
+-- A caller may cancel a ringing invitation. The original V2 guard allowed
+-- ringing -> active/rejected/missed but omitted the caller's explicit cancel
+-- transition (ringing -> ended), which made the API cancellation path fail.
+create or replace function private.joyheart_v2_write_guard()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $guard$
+begin
+  if current_setting('joyheart.v2_rpc_write', true) is distinct from 'on' then
+    raise exception 'Use the approved conversation action' using errcode = '42501';
+  end if;
+  if tg_table_name = 'call_sessions' and tg_op = 'UPDATE' then
+    if not (
+      (old.status = 'ringing' and new.status in ('active', 'rejected', 'missed', 'ended'))
+      or (old.status = 'active' and new.status = 'ended')
+      or (old.status = new.status)
+    ) then
+      raise exception 'Invalid call-session transition' using errcode = '22023';
+    end if;
+  end if;
+  if tg_op = 'DELETE' then
+    return old;
+  end if;
+  return new;
+end;
+$guard$;
+alter function private.joyheart_v2_write_guard() owner to postgres;
+revoke all on function private.joyheart_v2_write_guard() from public, anon, authenticated, service_role;
+
 create or replace function private.joyheart_end_calls_on_consent_change()
 returns trigger
 language plpgsql
