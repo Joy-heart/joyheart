@@ -34,6 +34,7 @@ export default function CommunicationLounge({ conversationId, closed, otherName,
 
  async function uploadVoiceNote(file:File){if(closed||voiceBusy||!voiceNotesAvailable){setNotice("Voice notes are unavailable until the Communication System database update is installed.");return;}setVoiceBusy(true);setNotice("");try{const form=new FormData();form.set("conversationId",conversationId);form.set("audio",file);const result=await fetch("/api/conversation-media/voice-notes",{method:"POST",body:form,credentials:"same-origin"});if(!result.ok){const payload=await result.json().catch(()=>null) as {error?:string}|null;throw new Error(payload?.error||"Voice note upload failed.");}await refreshVoiceNotes();setNotice("Your voice note was sent privately.");}catch(error){setNotice(error instanceof Error?error.message:"The voice note could not be uploaded.");}finally{setVoiceBusy(false);}}
  function stopRecording(discard=false){const recorder=recorderRef.current;if(!recorder||recorder.state==="inactive")return;discardRecordingRef.current=discard;if(recordingTimerRef.current!==null){clearTimeout(recordingTimerRef.current);recordingTimerRef.current=null;}setRecording(false);recorder.stop();}
+ useEffect(()=>{if((!open||closed)&&recording)stopRecording(true);},[open,closed,recording]);
  async function startRecording(){
   if(closed||voiceBusy||recording)return;
   if(!voiceNotesAvailable){setNotice("Voice notes are unavailable until the Communication System database update is installed.");return;}
