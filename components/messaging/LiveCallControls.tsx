@@ -163,7 +163,7 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
   try{const data=await api("/api/conversations/"+encodeURIComponent(conversationId)+"/calls","POST",{callType:type});setCall(data.call);}
   catch(e){setStatus(e instanceof Error?e.message:"Could not start the call.");}finally{setBusy(false);}
  }
- useEffect(()=>{if(!callRequest||!permissionsLoaded||!currentUserId||handledCallRequest.current===callRequest.id)return;handledCallRequest.current=callRequest.id;void start(callRequest.type);},[callRequest,permissionsLoaded,currentUserId,myPermission,partnerPermission]);
+ useEffect(()=>{if(!callRequest||!permissionsLoaded||!currentUserId||handledCallRequest.current===callRequest.id)return;const allowed=callRequest.type==="audio"?myPermission!=="none"&&partnerPermission!=="none":myPermission==="video"&&partnerPermission==="video";if(!allowed)return;handledCallRequest.current=callRequest.id;void start(callRequest.type);},[callRequest,permissionsLoaded,currentUserId,myPermission,partnerPermission]);
  async function transition(next:"active"|"rejected"|"ended"){
   if(!call||busy)return;setBusy(true);
   try{
