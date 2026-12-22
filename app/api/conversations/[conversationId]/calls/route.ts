@@ -63,7 +63,9 @@ export async function GET(request: NextRequest, context: { params: Promise<{ con
       p_conversation_id: conversationId,
       p_actor_id: auth.user.id,
     });
-    if (error) return voiceJsonError("Call status is temporarily unavailable.", 503);
+    if (error) return error.code === "42501"
+      ? voiceJsonError("This conversation is no longer available for calls.", 404)
+      : voiceJsonError("Call status is temporarily unavailable.", 503);
     const call = Array.isArray(data) ? data[0] : data;
     if (!call) return Response.json({ ok: true, call: null }, { headers: HEADERS });
     // Do not keep displaying an unanswered invitation after its server-side
