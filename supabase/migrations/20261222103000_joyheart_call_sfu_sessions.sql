@@ -222,9 +222,16 @@ create function private.joyheart_server_release_sfu_session_claim(
 ) returns boolean
 language plpgsql volatile security definer set search_path=''
 as $release$
-declare v_count integer;
+declare v_count integer; v_call public.call_sessions%rowtype; v_pair record;
 begin
   if p_actor_id is null or p_claim_token is null then return false; end if;
+  select * into v_call from public.call_sessions where id=p_call_session_id;
+  if not found or v_call.status <> 'active'
+     or p_actor_id not in (v_call.caller_id,v_call.callee_id) then
+    return false;
+  end if;
+  select * into v_pair
+    from private.joyheart_server_voice_pair(v_call.conversation_id,p_actor_id);
   delete from public.call_sfu_session_reservations
     where call_session_id=p_call_session_id and user_id=p_actor_id
       and reservation_token=p_claim_token;
