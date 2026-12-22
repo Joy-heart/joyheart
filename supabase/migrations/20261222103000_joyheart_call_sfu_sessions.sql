@@ -153,6 +153,9 @@ as $claim$
 declare v_call public.call_sessions%rowtype; v_token uuid; v_new_token uuid := gen_random_uuid(); v_existing text;
 begin
   if p_actor_id is null then raise exception 'Call unavailable' using errcode='42501'; end if;
+  perform pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended(p_call_session_id::text || ':' || p_actor_id::text, 90210)
+  );
   select * into v_call from public.call_sessions where id=p_call_session_id;
   if not found or v_call.status <> 'active'
      or p_actor_id not in (v_call.caller_id,v_call.callee_id) then
@@ -194,6 +197,9 @@ begin
      or length(p_provider_session_id) not between 1 and 256 then
     raise exception 'Call unavailable' using errcode='42501';
   end if;
+  perform pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended(p_call_session_id::text || ':' || p_actor_id::text, 90210)
+  );
   select r.reservation_token into v_token
     from public.call_sfu_session_reservations r
     where r.call_session_id=p_call_session_id and r.user_id=p_actor_id
