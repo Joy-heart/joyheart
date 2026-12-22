@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { areCommunicationCallsAvailable } from "@/app/lib/messaging/communication-call-availability";
-import { requireVoiceUser, voiceAdmin, voiceJsonError, voiceSameOrigin } from "@/app/lib/messaging/voice-note-server";
+import { requireVoiceUser, voiceAdmin, voiceJsonError, voiceReadJsonBody, voiceSameOrigin } from "@/app/lib/messaging/voice-note-server";
 
 export const dynamic = "force-dynamic";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{12}$/i;
@@ -18,8 +18,9 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
   const { conversationId } = await context.params;
   if (!UUID.test(conversationId)) return voiceJsonError("Conversation not found.", 404);
 
-  let body: unknown;
-  try { body = await request.json(); } catch { return voiceJsonError("Invalid request body.", 400); }
+  const parsedBody = await voiceReadJsonBody(request);
+  if (!parsedBody.ok) return voiceJsonError(parsedBody.status === 413 ? "Request body is too large." : "Invalid request body.", parsedBody.status);
+  const body = parsedBody.value;
   if (!body || typeof body !== "object" || !("callType" in body)
       || (body.callType !== "audio" && body.callType !== "video")) {
     return voiceJsonError("Choose audio or video.", 400);
