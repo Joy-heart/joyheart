@@ -1,13 +1,19 @@
 import { NextRequest } from "next/server";
 import { areCommunicationCallsAvailable } from "@/app/lib/messaging/communication-call-availability";
-import { cloudflareTurnCredentialsUnavailable, createTurnIceServers } from "@/app/lib/messaging/cloudflare-realtime-server";
+import { createTurnIceServers } from "@/app/lib/messaging/cloudflare-realtime-server";
 import { requireVoiceUser, voiceAdmin, voiceJsonError } from "@/app/lib/messaging/voice-note-server";
 
 export const dynamic = "force-dynamic";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{12}$/i;
 const HEADERS = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff" };
 
-export async function GET(_request: NextRequest, context: { params: Promise<{ sessionId: string }> }) {
+export async function GET(request: NextRequest, context: { params: Promise<{ sessionId: string }> }) {
+  const origin = request.headers.get("origin");
+  const fetchSite = request.headers.get("sec-fetch-site");
+  const sameOriginSignal = origin === request.nextUrl.origin || fetchSite === "same-origin";
+  if ((origin !== null && origin !== request.nextUrl.origin)
+      || (fetchSite !== null && fetchSite !== "same-origin")
+      || !sameOriginSignal) return voiceJsonError("Cross-origin requests are not allowed.", 403);
   if (!areCommunicationCallsAvailable()) return voiceJsonError("Live calls are not available yet.", 503);
   let auth: Awaited<ReturnType<typeof requireVoiceUser>>;
   try { auth = await requireVoiceUser(); } catch { return voiceJsonError("Please sign in again.", 401); }
