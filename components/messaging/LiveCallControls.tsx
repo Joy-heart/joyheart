@@ -79,20 +79,20 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
    setStatus("Connecting to the media service…");
    await waitConnected(pc);
    setStatus("Waiting for the other member's media…");
-   let subscribed=false;
-   for(let attempt=0;attempt<15&&!subscribed;attempt++){
-    try{
-     const names=session.call_type==="video"?["microphone","camera"]:["microphone"];
-     const received=await api("/api/calls/"+encodeURIComponent(session.id)+"/sfu/tracks","POST",{action:"subscribe",trackNames:names});
-     if(!received.sessionDescription)throw new Error("The other member has not published media yet.");
-     {
-      await pc.setRemoteDescription(received.sessionDescription);
-      const answer=await pc.createAnswer();await pc.setLocalDescription(answer);await waitIce(pc);
-      await api("/api/calls/"+encodeURIComponent(session.id)+"/sfu/renegotiate","PUT",{sessionDescription:pc.localDescription});
-     }
-     subscribed=true;
-    }catch(error){if(attempt===14)throw error;await new Promise(r=>setTimeout(r,1800));}
+   const names=session.call_type==="video"?["microphone","camera"]:["microphone"];
+   let ready=false;
+   for(let attempt=0;attempt<15&&!ready;attempt++){
+    const publication=await api("/api/calls/"+encodeURIComponent(session.id)+"/sfu");
+    const available=Array.isArray(publication.availableTracks)?publication.availableTracks:[];
+    ready=names.every(name=>available.includes(name));
+    if(!ready)await new Promise(r=>setTimeout(r,1800));
    }
+   if(!ready)throw new Error("The other member has not published the required media. Please try the call again.");
+   const received=await api("/api/calls/"+encodeURIComponent(session.id)+"/sfu/tracks","POST",{action:"subscribe",trackNames:names});
+   if(!received.sessionDescription)throw new Error("The media service did not return a subscription offer.");
+   await pc.setRemoteDescription(received.sessionDescription);
+   const answer=await pc.createAnswer();await pc.setLocalDescription(answer);await waitIce(pc);
+   await api("/api/calls/"+encodeURIComponent(session.id)+"/sfu/renegotiate","PUT",{sessionDescription:pc.localDescription});
    setStatus("Media connection ready.");
   }catch(error){stopMedia();setStatus(error instanceof Error?error.message:"Could not connect the call.");}
   finally{busyNegotiating.current=false;}
