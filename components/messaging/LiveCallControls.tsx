@@ -40,7 +40,7 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
  },[]);
  const refresh=useCallback(async()=>{
   const generation=++refreshGeneration.current;
-  try{const data=await api("/api/conversations/"+encodeURIComponent(conversationId)+"/calls");if(alive.current&&refreshGeneration.current===generation)setCall(data.call??null);}catch(error){if(alive.current&&refreshGeneration.current===generation&&error instanceof CallRequestError&&(error.status===403||error.status===404)){setCall(null);setStatus("Call ended because access or consent is no longer active.");}}
+  try{const data=await api("/api/conversations/"+encodeURIComponent(conversationId)+"/calls");if(alive.current&&refreshGeneration.current===generation)setCall(data.call??null);}catch(error){if(alive.current&&refreshGeneration.current===generation&&error instanceof CallRequestError&&(error.status===401||error.status===403||error.status===404)){setCall(null);setStatus("Call ended because access or consent is no longer active.");}}
  },[api,conversationId]);
  useEffect(()=>{void refresh();const timer=setInterval(()=>void refresh(),2500);return()=>clearInterval(timer);},[refresh]);
  useEffect(()=>{
