@@ -71,8 +71,9 @@ export async function POST(request: NextRequest, context: { params: Promise<{ se
       p_provider_session_id: created.sessionId,
     });
     if (error) {
-      await releaseClaim();
-      return voiceJsonError("The call media session could not be registered. Please retry.", 409);
+      // Keep the lease until expiry: the provider session may already exist,
+      // so immediate release could allow a retry to allocate a duplicate.
+      return voiceJsonError("The call media session could not be registered. Please retry after a short wait.", 409);
     }
     const registered = Array.isArray(data) ? data[0] : data;
     if (!registered?.own_provider_session_id) {
