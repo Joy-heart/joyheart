@@ -40,10 +40,21 @@ export async function PUT(request: NextRequest, context: { params: Promise<{ ses
       .select("provider_session_id").eq("call_session_id", sessionId).eq("user_id", auth.user.id).maybeSingle();
     if (ownError || !own?.provider_session_id) return voiceJsonError("Your media session is unavailable.", 404);
 
+    const { data: claimRows, error: claimError } = await admin.rpc("joyheart_server_claim_sfu_mutation", {
+      p_call_session_id: sessionId, p_actor_id: auth.user.id,
+    });
+    const claim = Array.isArray(claimRows) ? claimRows[0] : claimRows;
+    if (claimError || !claim?.claimed || typeof claim.mutation_token !== "string") {
+      return voiceJsonError("Another media change is already running. Please wait and try again.", 409);
+    }
+    const mutationToken = claim.mutation_token;
     const result = await cloudflareSfuRequest<Record<string, unknown>>(
       "/sessions/" + encodeURIComponent(String(own.provider_session_id)) + "/renegotiate",
       { method: "PUT", body: JSON.stringify({ sessionDescription: description }) },
     );
+    await admin.rpc("joyheart_server_release_sfu_mutation", {
+      p_call_session_id: sessionId, p_actor_id: auth.user.id, p_mutation_token: mutationToken,
+    });
     return Response.json({ ok: true, ...result }, { headers: HEADERS });
   } catch {
     return voiceJsonError("The media answer could not be submitted.", 502);
