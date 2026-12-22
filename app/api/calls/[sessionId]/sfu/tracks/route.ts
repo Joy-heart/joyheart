@@ -59,6 +59,16 @@ export async function POST(request: NextRequest, context: { params: Promise<{ se
   const access = await authorize(sessionId, auth.user.id);
   if (!access) return voiceJsonError("This call media session is unavailable.", 404);
 
+  let mutationToken: string | null = null;
+  const releaseMutation = async () => {
+    if (!mutationToken) return;
+    const token = mutationToken;
+    mutationToken = null;
+    await access.admin.rpc("joyheart_server_release_sfu_mutation", {
+      p_call_session_id: sessionId, p_actor_id: auth.user.id, p_mutation_token: token,
+    }).catch(() => null);
+  };
+
   try {
     if (body.action === "publish") {
       if (!("sessionDescription" in body) || !validDescription(body.sessionDescription, "offer")
@@ -77,13 +87,16 @@ export async function POST(request: NextRequest, context: { params: Promise<{ se
         names.add(item.trackName);
         tracks.push({ location: "local", mid: item.mid, trackName: item.trackName });
       }
-      const mutationToken = await claimMutation(access.admin, sessionId, auth.user.id);
+      mutationToken = await claimMutation(access.admin, sessionId, auth.user.id);
       if (!mutationToken) return voiceJsonError("Another media change is already running. Please wait and try again.", 409);
       const result = await cloudflareSfuRequest<Record<string, unknown>>(
         "/sessions/" + encodeURIComponent(access.ownSessionId) + "/tracks/new",
         { method: "POST", body: JSON.stringify({ sessionDescription: body.sessionDescription, tracks }) },
       );
-      if (!validDescription(result.sessionDescription, "answer") || !Array.isArray(result.tracks) || result.tracks.length !== tracks.length || result.tracks.some((item) => !item || typeof item !== "object" || "errorCode" in item)) return voiceJsonError("The media publication was not accepted by the call service.", 502);
+      if (!validDescription(result.sessionDescription, "answer") || !Array.isArray(result.tracks) || result.tracks.length !== tracks.length || result.tracks.some((item) => !item || typeof item !== "object" || "errorCode" in item)) {
+        await releaseMutation();
+        return voiceJsonError("The media publication was not accepted by the call service.", 502);
+      }
       // Keep the mutation lease until the browser has applied the SFU answer
       // and confirmed its PeerConnection is connected.
       return Response.json({ ok: true, ...result, mutationToken }, { headers: HEADERS });
@@ -99,19 +112,23 @@ export async function POST(request: NextRequest, context: { params: Promise<{ se
       const tracks = body.trackNames.map((trackName: "microphone" | "camera") => ({
         location: "remote" as const, sessionId: access.peerSessionId, trackName,
       }));
-      const mutationToken = await claimMutation(access.admin, sessionId, auth.user.id);
+      mutationToken = await claimMutation(access.admin, sessionId, auth.user.id);
       if (!mutationToken) return voiceJsonError("Another media change is already running. Please wait and try again.", 409);
       const result = await cloudflareSfuRequest<Record<string, unknown>>(
         "/sessions/" + encodeURIComponent(access.ownSessionId) + "/tracks/new",
         { method: "POST", body: JSON.stringify({ tracks }) },
       );
-      if (!validDescription(result.sessionDescription, "offer") || result.requiresImmediateRenegotiation !== true || !Array.isArray(result.tracks) || result.tracks.length !== tracks.length || result.tracks.some((item) => !item || typeof item !== "object" || "errorCode" in item)) return voiceJsonError("The remote media subscription was not accepted by the call service.", 502);
+      if (!validDescription(result.sessionDescription, "offer") || result.requiresImmediateRenegotiation !== true || !Array.isArray(result.tracks) || result.tracks.length !== tracks.length || result.tracks.some((item) => !item || typeof item !== "object" || "errorCode" in item)) {
+        await releaseMutation();
+        return voiceJsonError("The remote media subscription was not accepted by the call service.", 502);
+      }
       // Keep the lease across the follow-up SDP renegotiation request.
       return Response.json({ ok: true, ...result, mutationToken }, { headers: HEADERS });
     }
 
     return voiceJsonError("Unknown media operation.", 400);
   } catch {
+    await releaseMutation();
     return voiceJsonError("The media negotiation request failed.", 502);
   }
 }
