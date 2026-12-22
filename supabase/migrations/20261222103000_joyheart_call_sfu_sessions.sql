@@ -16,9 +16,12 @@ alter table public.call_sfu_participant_sessions enable row level security;
 alter table public.call_sfu_participant_sessions force row level security;
 revoke all on public.call_sfu_participant_sessions from public, anon, authenticated, service_role;
 
-create or replace function private.joyheart_server_register_sfu_session(
+drop function if exists public.joyheart_server_register_sfu_session(uuid,uuid,text);
+drop function if exists private.joyheart_server_register_sfu_session(uuid,uuid,text);
+
+create function private.joyheart_server_register_sfu_session(
   p_call_session_id uuid, p_actor_id uuid, p_provider_session_id text
-) returns table(peer_provider_session_id text)
+) returns table(own_provider_session_id text, peer_provider_session_id text)
 language plpgsql volatile security definer set search_path = ''
 as $sfu$
 declare v_call public.call_sessions%rowtype; v_pair record; v_peer uuid;
@@ -40,11 +43,13 @@ begin
   perform set_config('joyheart.v2_rpc_write','on',true);
   insert into public.call_sfu_participant_sessions(call_session_id,user_id,provider_session_id)
     values(p_call_session_id,p_actor_id,p_provider_session_id)
-  on conflict(call_session_id,user_id) do update
-    set provider_session_id=excluded.provider_session_id,updated_at=now();
-  return query select s.provider_session_id
-    from public.call_sfu_participant_sessions s
-    where s.call_session_id=p_call_session_id and s.user_id=v_peer;
+  on conflict(call_session_id,user_id) do nothing;
+  return query
+    select own.provider_session_id, peer.provider_session_id
+    from public.call_sfu_participant_sessions own
+    left join public.call_sfu_participant_sessions peer
+      on peer.call_session_id=own.call_session_id and peer.user_id=v_peer
+    where own.call_session_id=p_call_session_id and own.user_id=p_actor_id;
 end;
 $sfu$;
 alter function private.joyheart_server_register_sfu_session(uuid,uuid,text) owner to postgres;
@@ -78,8 +83,8 @@ revoke all on function private.joyheart_server_register_sfu_session(uuid,uuid,te
 grant execute on function private.joyheart_server_register_sfu_session(uuid,uuid,text),
   private.joyheart_server_get_sfu_peer_session(uuid,uuid) to service_role;
 
-create or replace function public.joyheart_server_register_sfu_session(uuid,uuid,text)
-returns table(peer_provider_session_id text)
+create function public.joyheart_server_register_sfu_session(uuid,uuid,text)
+returns table(own_provider_session_id text, peer_provider_session_id text)
 language sql security invoker set search_path=''
 as $sfu$ select * from private.joyheart_server_register_sfu_session($1,$2,$3); $sfu$;
 create or replace function public.joyheart_server_get_sfu_peer_session(uuid,uuid)
