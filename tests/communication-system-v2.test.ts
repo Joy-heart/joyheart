@@ -371,3 +371,23 @@ test("live call polling ignores responses from older overlapping refresh request
   assert.match(controls, /refreshGeneration\.current===generation\)setCall\(data\.call\?\?null\)/);
   assert.match(controls, /refreshGeneration\.current\+\+;connectionGeneration\.current\+\+/);
 });
+
+
+test("live call JSON endpoints enforce a bounded request body before parsing", () => {
+  const helper = readFileSync(new URL("../app/lib/messaging/voice-note-server.ts", import.meta.url), "utf8");
+  assert.match(helper, /voiceReadJsonBody\(request: NextRequest, maxBytes = 128 \* 1024\)/);
+  assert.match(helper, /Number\(declaredLength\) > maxBytes/);
+  assert.match(helper, /total > maxBytes/);
+  assert.match(helper, /reader\.cancel\(\)/);
+  assert.match(helper, /TextDecoder\("utf-8", \{ fatal: true \}\)/);
+  for (const file of [
+    "../app/api/calls/[sessionId]/route.ts",
+    "../app/api/conversations/[conversationId]/calls/route.ts",
+    "../app/api/calls/[sessionId]/sfu/tracks/route.ts",
+    "../app/api/calls/[sessionId]/sfu/renegotiate/route.ts",
+  ]) {
+    const route = readFileSync(new URL(file, import.meta.url), "utf8");
+    assert.match(route, /voiceReadJsonBody\(request\)/);
+    assert.doesNotMatch(route, /request\.json\(\)/);
+  }
+});
