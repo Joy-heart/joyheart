@@ -39,6 +39,22 @@ jobs:
       - name: Install locked dependencies
         run: npm ci
 
+      - name: Install media fixture generator
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      - name: Test Mediabunny parsing inside Cloudflare workerd
+        run: node scripts/test-mediabunny-worker-compatibility.mjs
+
+      - name: Preserve Mediabunny Worker compatibility evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: joyheart-mediabunny-worker-compatibility
+          path: artifacts/mediabunny-worker-compatibility.json
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Test orphan cleanup selection
         run: npm run test:photo-cleanup
 
@@ -52,6 +68,9 @@ jobs:
 
       - name: Test opening an empty conversation
         run: npm run test:messaging
+
+      - name: Test voice-note route authorization and request-stream failures
+        run: npm run test:voice-note-routes
 
       - name: Test staff login destination and responsive staff layout
         run: npm run test:staff-dashboard
@@ -207,6 +226,43 @@ jobs:
 
       - name: Run two-session opening races
         run: node tests/opening-acts-concurrency.mjs
+
+
+  communication-v2-migration:
+    name: Communication V2 PostgreSQL migration and reveal security
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: joyheart_communication_v2
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d joyheart_communication_v2"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/joyheart_communication_v2
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+      - name: Apply Communication V2 dependency fixture and migration
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/fixtures/communication_system_v2_fixture.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261220120000_joyheart_communication_system_v2_draft.sql
+      - name: Verify Communication V2 grants and two-step reveal
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/communication_system_v2_security.sql
 
   conversation-images:
     name: Conversation image security

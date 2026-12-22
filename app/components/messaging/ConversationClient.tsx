@@ -11,7 +11,7 @@ import { canSendTyping, otherIsTyping, shouldRefreshTyping, typingPayload, typin
 import { imageCommitCaption, imageDraftsSendable, MAX_IMAGES_PER_MESSAGE, messageText } from "@/app/lib/messaging/conversation-images";
 import { isSupportedPhotoFile } from "@/app/lib/photos/photo-mime";
 import ConversationMenu from "@/app/components/messaging/ConversationMenu";
-import OpeningActs from "@/app/components/messaging/OpeningActs";
+import CommunicationLounge from "@/components/messaging/CommunicationLounge";
 
 type ChatImage = { id: string; messageId: string; position: number | null; width: number | null; height: number | null; caption: string };
 type ImageDraft = { key: string; previewUrl: string; status: "uploading" | "ready" | "error"; id?: string; width?: number; height?: number; file?: File };
@@ -44,7 +44,7 @@ export default function ConversationClient({ conversationId, matchId, currentUse
   const [photoFailed, setPhotoFailed] = useState<Record<string, boolean>>({});
   const [prefs, setPrefs] = useState(initialPrefs);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [openingOpen, setOpeningOpen] = useState(false);
+  const [communicationOpen, setCommunicationOpen] = useState(false);
   const [undoPrefs, setUndoPrefs] = useState<ConversationPrefs | null>(null);
   const [reactions, setReactions] = useState<MessageReaction[]>([]);
   const [reactionsReady, setReactionsReady] = useState(false);
@@ -410,6 +410,25 @@ export default function ConversationClient({ conversationId, matchId, currentUse
     else { setConversationClosed(true); setBody(""); setNotice("You have unmatched. This conversation is now closed."); }
   }
 
+  async function passWithKindness() {
+    if (!supabase || conversationClosed || busy) return;
+    const confirmed = window.confirm("Archive this conversation for yourself? The other person will not be blocked or unmatched, and they can still message you.");
+    if (!confirmed) return;
+    const previous = prefs;
+    const next = applyPrefsPatch(prefs, { archivedAt: new Date().toISOString() });
+    setPrefs(next);
+    setBusy(true);
+    const saved = await saveConversationPrefs(supabase, currentUserId, conversationId, next);
+    setBusy(false);
+    if (!saved.ok) {
+      setPrefs(previous);
+      setNotice("We could not archive this conversation. Nothing was changed.");
+      return;
+    }
+    setNotice("Conversation archived for you. No block or unmatch was made.");
+    router.push("/matches");
+  }
+
   async function blockMember() {
     if (!supabase || !window.confirm("Block this member? They will no longer be able to message you.")) return;
     stopTyping();
@@ -417,6 +436,13 @@ export default function ConversationClient({ conversationId, matchId, currentUse
     if (error) setNotice("We could not block this member. Please try again.");
     else { setConversationClosed(true); setBody(""); setNotice("This member has been blocked. This conversation is now closed."); }
   }
+
+  const latestVisibleMessage = [...messages]
+    .filter((message) => !message.deleted_at && (!prefs.hiddenBefore || message.created_at > prefs.hiddenBefore))
+    .sort((left, right) => right.created_at.localeCompare(left.created_at))[0] ?? null;
+  const turnStatus = !latestVisibleMessage ? "Start the conversation when you feel ready."
+    : latestVisibleMessage.sender_id === currentUserId ? "Their turn — give them time to reply."
+    : "Your turn — reply whenever you feel ready.";
 
   return <section className={"member-panel chat-layout chat-theme-" + prefs.theme + (menuOpen ? " with-menu" : "")}>
     <div className="chat-main-column">
@@ -427,11 +453,13 @@ export default function ConversationClient({ conversationId, matchId, currentUse
       <button type="button" className="chat-topbar-menu" aria-expanded={menuOpen} aria-controls="conversation-menu" onClick={() => setMenuOpen((open) => !open)} aria-label="Conversation options">⋮</button>
     </header>
     <div className="conversation-toolbar">
+      {!conversationClosed ? <p className="conversation-turn-indicator" role="status">{turnStatus}</p> : null}
       <button type="button" className="member-action secondary" aria-expanded={menuOpen} aria-controls="conversation-menu" onClick={() => setMenuOpen((open) => !open)}>{menuOpen ? "Close menu" : "Conversation menu"}</button>
-      {!conversationClosed ? <button type="button" className="member-action secondary" aria-expanded={openingOpen} onClick={() => setOpeningOpen((open) => !open)}>{openingOpen ? "Close Opening Acts" : "Opening Acts"}</button> : null}
+      <button type="button" className="member-action secondary" aria-expanded={communicationOpen} onClick={() => setCommunicationOpen((open) => !open)}>{communicationOpen ? "Close connection lounge" : conversationClosed ? "Manage voice notes" : "Connection lounge"}</button>
+      {!conversationClosed ? <button type="button" className="member-action secondary" onClick={() => void passWithKindness()} disabled={busy}>Pass with Kindness</button> : null}
       {prefs.milestoneVisible && matchedAt ? <p className="conversation-milestone">Matched {new Date(matchedAt).toLocaleDateString()}</p> : null}
     </div>
-    {openingOpen && !conversationClosed ? <OpeningActs conversationId={conversationId} otherName={otherDisplayName} onDraft={(text) => { setEditing(null); setReplyTo(null); setBody(text); }} onClose={() => setOpeningOpen(false)} /> : null}
+    {communicationOpen ? <CommunicationLounge conversationId={conversationId} closed={conversationClosed} otherName={otherDisplayName} onDraft={(text) => { setEditing(null); setReplyTo(null); setBody(text); }} onClose={() => setCommunicationOpen(false)} /> : null}
     {!prefs.safetyReminderDismissedAt ? <p className="conversation-safety"><span aria-hidden="true">♡</span> Keep personal details and meeting plans private. <button type="button" onClick={() => void updatePrefs({ safetyReminderDismissedAt: new Date().toISOString() })} aria-label="Dismiss safety reminder">×</button></p> : null}
     <div className="chat-messages" ref={scrollerRef} onScroll={() => {
       const scroller = scrollerRef.current;

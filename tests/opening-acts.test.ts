@@ -82,7 +82,7 @@ test("opening acts do not replace messages, icebreakers, discovery, or realtime 
   assert.match(opening, /onDraft\(text\)/);
   assert.doesNotMatch(opening, /joyheart_send_message|\.channel\(/);
   assert.match(opening, /Opening Acts is not available in this conversation yet/);
-  assert.match(client, /Opening Acts/);
+  assert.match(client, /CommunicationLounge/);
   assert.match(client, /setBody\(text\)/);
   assert.doesNotMatch(client, /joyheart_opening_state/);
   assert.match(css, /\.opening-acts button,\.opening-acts textarea,\.opening-acts select\{min-height:44px\}/);

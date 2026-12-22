@@ -4,6 +4,13 @@ import { workersCacheCdnAdapter } from "@vinext/cloudflare/cache/workers-cache-c
 import { defineConfig } from "vite";
 import vinext from "vinext";
 
+// Browser configuration must be supplied by the build environment. Never
+// silently fall back to production credentials: a PR preview without its own
+// isolated Supabase configuration should fail closed (the browser client
+// remains disabled) rather than connect to the live JoyHeart database.
+const publicSupabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+const publicSupabasePublishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? "";
+
 const jsquashWorkerImportMetaCompat = {
   name: "joyheart-jsquash-worker-import-meta-compat",
   enforce: "pre" as const,
@@ -34,6 +41,12 @@ const jsquashWorkerImportMetaCompat = {
 };
 
 export default defineConfig({
+  // Empty values deliberately disable the browser Supabase client when a
+  // build environment has not supplied its own public project configuration.
+  define: {
+    "process.env.NEXT_PUBLIC_SUPABASE_URL": JSON.stringify(publicSupabaseUrl),
+    "process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY": JSON.stringify(publicSupabasePublishableKey),
+  },
   // Keep jSquash native ESM so explicitly imported WASM modules remain intact.
   optimizeDeps: {
     exclude: ["@jsquash/jpeg", "@jsquash/png", "@jsquash/webp"],
