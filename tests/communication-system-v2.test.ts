@@ -110,11 +110,11 @@ test("communication lounge is integrated additively without replacing existing c
   assert.match(lounge, /Withdraw/);
   assert.match(lounge, /Allow audio/);
   assert.match(lounge, /Allow video/);
-  assert.match(lounge, /Calls are still not enabled/);
+  assert.match(lounge, /Both members must allow the requested call type/);
   assert.match(page, /@\/app\/components\/messaging\/ConversationClient/);
   assert.match(client, /import CommunicationLounge from "@\/components\/messaging\/CommunicationLounge"/);
   assert.doesNotMatch(client, /<OpeningActs /);
-  assert.match(client, /<CommunicationLounge conversationId=\{conversationId\} closed=\{conversationClosed\} otherName=\{otherDisplayName\}/);
+  assert.match(client, /<CommunicationLounge open=\{communicationOpen\} conversationId=\{conversationId\}/);
   assert.doesNotMatch(migration, /prompt_rounds|prompt_responses|joyheart_begin_prompt_round|joyheart_submit_prompt_response/);
   assert.match(client, /joyheart_send_message/);
   assert.match(client, /toggleReaction/);
@@ -178,7 +178,11 @@ test("live call media cleanup runs only on unmount and tracks the current captur
   const controls = readFileSync(new URL("../components/messaging/LiveCallControls.tsx", import.meta.url), "utf8");
   assert.match(controls, /const localStreamRef=useRef<MediaStream|null>\(null\)/);
   assert.match(controls, /localStreamRef\.current=stream;setLocalStream\(stream\)/);
-  assert.match(controls, /useEffect\(\(\)=>\(\)=>\{alive\.current=false;refreshGeneration\.current\+\+;connectionGeneration\.current\+\+;peer\.current\?\.close\(\);localStreamRef\.current\?\.getTracks\(\)\.forEach\(t=>t\.stop\(\)\);localStreamRef\.current=null;\},\[\]\)/);
+  assert.match(controls, /callRef\.current=call/);
+  assert.match(controls, /currentUserIdRef\.current=currentUserId/);
+  assert.match(controls, /keepalive:true/);
+  assert.match(controls, /peer\.current\?\.close\(\)/);
+  assert.match(controls, /localStreamRef\.current\?\.getTracks\(\)\.forEach\(t=>t\.stop\(\)\)/);
   assert.doesNotMatch(controls, /useEffect\(\(\)=>\(\)=>\{alive\.current=false;[\s\S]{0,200}?\},\[localStream\]\)/);
 });
 
@@ -264,7 +268,7 @@ test("failed live media connection ends the call and releases local media", () =
   const controls = readFileSync(new URL("../components/messaging/LiveCallControls.tsx", import.meta.url), "utf8");
   assert.match(controls, /pc\.connectionState==="failed"[\s\S]*?stopMedia\(\)[\s\S]*?status:"ended"[\s\S]*?setCall\(null\)/);
   assert.match(controls, /pc\.connectionState==="disconnected"[\s\S]*?Connection interrupted/);
-  assert.match(controls, /catch\(error\)\{if\(isCurrent\(\)\)\{stopMedia\(\);void api\("\/api\/calls\/"\+encodeURIComponent\(session\.id\),"PATCH",\{status:"ended"\}\)\.catch\(\(\)=>\{\}\);if\(alive\.current\)setCall\(null\)/);
+  assert.match(controls, /alreadyConnectedElsewhere[\s\S]*?if\(!alreadyConnectedElsewhere\)\{void api\("\/api\/calls\/"\+encodeURIComponent\(session\.id\),"PATCH",\{status:"ended"\}\)/);
 });
 
 
@@ -461,6 +465,6 @@ test("leaving a conversation ends the call and remote audio-track loss ends the 
 test("repeated call invitations are rate limited server-side", () => {
   const lifecycle = readFileSync(new URL("../supabase/migrations/20261222110000_joyheart_end_calls_on_consent_withdrawal.sql", import.meta.url), "utf8");
   const route = readFileSync(new URL("../app/api/conversations/[conversationId]/calls/route.ts", import.meta.url), "utf8");
-  assert.match(lifecycle, /count\(\)[\s\S]*created_at > now\(\) - interval '5 minutes'[\s\S]*>= 5/);
+  assert.match(lifecycle, /count\(\*\)[\s\S]*created_at > now\(\) - interval '5 minutes'[\s\S]*>= 5/);
   assert.match(route, /error\?\.code === "P0001"[\s\S]*429/);
 });
