@@ -456,3 +456,11 @@ test("leaving a conversation ends the call and remote audio-track loss ends the 
   assert.match(controls, /remaining\.length===0&&isCurrent\(\)/);
   assert.match(controls, /The other member left the call/);
 });
+
+
+test("repeated call invitations are rate limited server-side", () => {
+  const lifecycle = readFileSync(new URL("../supabase/migrations/20261222110000_joyheart_end_calls_on_consent_withdrawal.sql", import.meta.url), "utf8");
+  const route = readFileSync(new URL("../app/api/conversations/[conversationId]/calls/route.ts", import.meta.url), "utf8");
+  assert.match(lifecycle, /count\(\)[\s\S]*created_at > now\(\) - interval '5 minutes'[\s\S]*>= 5/);
+  assert.match(route, /error\?\.code === "P0001"[\s\S]*429/);
+});
