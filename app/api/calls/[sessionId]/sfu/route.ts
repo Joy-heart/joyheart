@@ -56,12 +56,14 @@ export async function POST(request: NextRequest, context: { params: Promise<{ se
         method: "POST",
       });
     } catch {
-      await releaseClaim();
-      return voiceJsonError("The call media session could not be created. Please retry.", 502);
+      // A timeout or lost response may happen after Cloudflare created the
+      // session. Keep the lease rather than risk allocating a duplicate.
+      return voiceJsonError("The call media session could not be confirmed. Please retry after a short wait.", 502);
     }
     if (!created.sessionId || typeof created.sessionId !== "string" || created.sessionId.length > 256) {
-      await releaseClaim();
-      return voiceJsonError("The call media session could not be created. Please retry.", 502);
+      // The provider may have allocated a session but returned an unusable
+      // response. Keep the lease until expiry to avoid a duplicate allocation.
+      return voiceJsonError("The call media session could not be confirmed. Please retry after a short wait.", 502);
     }
 
     const { data, error } = await authorized.admin.rpc("joyheart_server_finalize_sfu_session", {
