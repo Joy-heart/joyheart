@@ -69,6 +69,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ se
         "/sessions/" + encodeURIComponent(access.ownSessionId) + "/tracks/new",
         { method: "POST", body: JSON.stringify({ sessionDescription: body.sessionDescription, tracks }) },
       );
+      if (!validDescription(result.sessionDescription, "answer") || !Array.isArray(result.tracks) || result.tracks.length !== tracks.length || result.tracks.some((item) => !item || typeof item !== "object" || "errorCode" in item)) return voiceJsonError("The media publication was not accepted by the call service.", 502);
       return Response.json({ ok: true, peerSessionId: access.peerSessionId, ...result }, { headers: HEADERS });
     }
 
@@ -86,6 +87,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ se
         "/sessions/" + encodeURIComponent(access.ownSessionId) + "/tracks/new",
         { method: "POST", body: JSON.stringify({ tracks }) },
       );
+      if (!validDescription(result.sessionDescription, "offer") || result.requiresImmediateRenegotiation !== true || !Array.isArray(result.tracks) || result.tracks.length !== tracks.length || result.tracks.some((item) => !item || typeof item !== "object" || "errorCode" in item)) return voiceJsonError("The remote media subscription was not accepted by the call service.", 502);
       return Response.json({ ok: true, ...result }, { headers: HEADERS });
     }
 
