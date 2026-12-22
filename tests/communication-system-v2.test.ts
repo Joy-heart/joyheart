@@ -222,3 +222,10 @@ test("SFU publication response does not expose the peer provider session locator
   const route = readFileSync(new URL("../app/api/calls/[sessionId]/sfu/tracks/route.ts", import.meta.url), "utf8");
   assert.doesNotMatch(route, /peerSessionId:\s*access\.peerSessionId/);
 });
+
+
+test("failed live media connection ends the call and releases local media", () => {
+  const controls = readFileSync(new URL("../components/messaging/LiveCallControls.tsx", import.meta.url), "utf8");
+  assert.match(controls, /pc\.connectionState==="failed"[\s\S]*?stopMedia\(\)[\s\S]*?status:"ended"[\s\S]*?setCall\(null\)/);
+  assert.match(controls, /pc\.connectionState==="disconnected"[\s\S]*?Connection interrupted/);
+});
