@@ -235,3 +235,10 @@ test("live call stopMedia callback stays stable when local stream state changes"
   const controls = readFileSync(new URL("../components/messaging/LiveCallControls.tsx", import.meta.url), "utf8");
   assert.match(controls, /const stopMedia=useCallback\(\(\)=>\{[\s\S]*?setCameraOn\(true\);\s*\},\[\]\);/);
 });
+
+
+test("SFU session creation does not expose the peer provider session identifier", () => {
+  const route = readFileSync(new URL("../app/api/calls/[sessionId]/sfu/route.ts", import.meta.url), "utf8");
+  assert.match(route, /sessionId: registered\.own_provider_session_id/);
+  assert.doesNotMatch(route, /peerSessionId:\s*registered\.peer_provider_session_id/);
+});
