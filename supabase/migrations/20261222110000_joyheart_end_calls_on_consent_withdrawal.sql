@@ -183,6 +183,16 @@ begin
     raise exception 'Both members must enable this call type' using errcode = '42501';
   end if;
 
+  -- Limit repeated call invitations in one conversation to reduce harassment.
+  if (
+    select count(*) from public.call_sessions s
+     where s.conversation_id = p_conversation_id
+       and s.caller_id = p_actor_id
+       and s.created_at > now() - interval '5 minutes'
+  ) >= 5 then
+    raise exception 'Too many call attempts. Please wait before calling again' using errcode = 'P0001';
+  end if;
+
   perform set_config('joyheart.v2_rpc_write', 'on', true);
   update public.call_sessions s
      set status = 'missed', updated_at = now(), ended_at = now()
