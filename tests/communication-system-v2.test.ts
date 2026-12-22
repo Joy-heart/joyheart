@@ -330,3 +330,14 @@ test("SFU subscription holds the participant mutation lease through SDP renegoti
   assert.match(migration, /p_existing_token uuid default null/);
   assert.match(migration, /lock_token=p_existing_token and lease_expires_at > now\(\)/);
 });
+
+
+test("SFU track and renegotiation routes use protected RPCs for own-session lookup", () => {
+  const tracks = readFileSync(new URL("../app/api/calls/[sessionId]/sfu/tracks/route.ts", import.meta.url), "utf8");
+  const renegotiate = readFileSync(new URL("../app/api/calls/[sessionId]/sfu/renegotiate/route.ts", import.meta.url), "utf8");
+  for (const route of [tracks, renegotiate]) {
+    assert.match(route, /joyheart_server_get_own_sfu_session/);
+    assert.doesNotMatch(route, /\.from\(["']call_sfu_participant_sessions["']\)/);
+    assert.match(route, /own_provider_session_id/);
+  }
+});
