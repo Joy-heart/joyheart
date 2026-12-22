@@ -69,6 +69,9 @@ jobs:
       - name: Test opening an empty conversation
         run: npm run test:messaging
 
+      - name: Test Cloudflare Realtime server API helpers
+        run: npm run test:cloudflare-realtime
+
       - name: Test voice-note route authorization and request-stream failures
         run: npm run test:voice-note-routes
 
