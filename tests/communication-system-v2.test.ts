@@ -198,15 +198,21 @@ test("SFU readiness inspects active peer publications before making one subscrip
 });
 
 
-test("SFU session creation reuses an existing participant session before allocating another", () => {
+test("SFU session creation is protected by an atomic participant reservation", () => {
   const route = readFileSync(new URL("../app/api/calls/[sessionId]/sfu/route.ts", import.meta.url), "utf8");
-  const lookup = route.indexOf('rpc("joyheart_server_get_own_sfu_session"');
+  const claim = route.indexOf('rpc("joyheart_server_claim_sfu_session"');
   const create = route.indexOf('"/sessions/new"');
-  assert.ok(lookup >= 0 && create > lookup);
-  assert.match(route, /existing\?\.own_provider_session_id/);
+  const finalize = route.indexOf('rpc("joyheart_server_finalize_sfu_session"');
+  assert.ok(claim >= 0 && create > claim && finalize > create);
+  assert.match(route, /claim_state === "ready"/);
+  assert.match(route, /claim_state !== "claimed"/);
+  assert.match(route, /p_claim_token: claim\.claim_token/);
   const migration = readFileSync(new URL("../supabase/migrations/20261222103000_joyheart_call_sfu_sessions.sql", import.meta.url), "utf8");
-  assert.match(migration, /create function private\.joyheart_server_get_own_sfu_session/);
-  assert.match(migration, /private\\.joyheart_server_get_own_sfu_session\\(uuid,uuid\\)[\\s\\S]*?to service_role/);
+  assert.match(migration, /create table if not exists public\.call_sfu_session_reservations/);
+  assert.match(migration, /lease_expires_at < now\(\)/);
+  assert.match(migration, /create function private\.joyheart_server_claim_sfu_session/);
+  assert.match(migration, /create function private\.joyheart_server_finalize_sfu_session/);
+  assert.match(migration, /private\.joyheart_server_claim_sfu_session\(uuid,uuid\)[\s\S]*?to service_role/);
 });
 
 
