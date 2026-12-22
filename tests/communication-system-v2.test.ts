@@ -213,6 +213,9 @@ test("SFU session creation is protected by an atomic participant reservation", (
   assert.match(migration, /create function private\.joyheart_server_claim_sfu_session/);
   assert.match(migration, /create function private\.joyheart_server_finalize_sfu_session/);
   assert.match(migration, /private\.joyheart_server_claim_sfu_session\(uuid,uuid\)[\s\S]*?to service_role/);
+  assert.match(migration, /create function private\.joyheart_server_release_sfu_session_claim/);
+  assert.match(route, /joyheart_server_release_sfu_session_claim/);
+  assert.match(route, /await releaseClaim\(\)/);
 });
 
 
