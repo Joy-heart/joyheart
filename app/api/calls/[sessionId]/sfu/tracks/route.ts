@@ -108,8 +108,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ se
         { method: "POST", body: JSON.stringify({ tracks }) },
       );
       if (!validDescription(result.sessionDescription, "offer") || result.requiresImmediateRenegotiation !== true || !Array.isArray(result.tracks) || result.tracks.length !== tracks.length || result.tracks.some((item) => !item || typeof item !== "object" || "errorCode" in item)) return voiceJsonError("The remote media subscription was not accepted by the call service.", 502);
-      await releaseMutation(access.admin, sessionId, auth.user.id, mutationToken);
-      return Response.json({ ok: true, ...result }, { headers: HEADERS });
+      // Keep the lease across the follow-up SDP renegotiation request.
+      return Response.json({ ok: true, ...result, mutationToken }, { headers: HEADERS });
     }
 
     return voiceJsonError("Unknown media operation.", 400);
