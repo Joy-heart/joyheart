@@ -178,7 +178,7 @@ test("live call media cleanup runs only on unmount and tracks the current captur
   const controls = readFileSync(new URL("../components/messaging/LiveCallControls.tsx", import.meta.url), "utf8");
   assert.match(controls, /const localStreamRef=useRef<MediaStream|null>\(null\)/);
   assert.match(controls, /localStreamRef\.current=stream;setLocalStream\(stream\)/);
-  assert.match(controls, /useEffect\(\(\)=>\(\)=>\{alive\.current=false;peer\.current\?\.close\(\);localStreamRef\.current\?\.getTracks\(\)\.forEach\(t=>t\.stop\(\)\);localStreamRef\.current=null;\},\[\]\)/);
+  assert.match(controls, /useEffect\(\(\)=>\(\)=>\{alive\.current=false;refreshGeneration\.current\+\+;connectionGeneration\.current\+\+;peer\.current\?\.close\(\);localStreamRef\.current\?\.getTracks\(\)\.forEach\(t=>t\.stop\(\)\);localStreamRef\.current=null;\},\[\]\)/);
   assert.doesNotMatch(controls, /useEffect\(\(\)=>\(\)=>\{alive\.current=false;[\s\S]{0,200}?\},\[localStream\]\)/);
 });
 
@@ -264,7 +264,7 @@ test("failed live media connection ends the call and releases local media", () =
   const controls = readFileSync(new URL("../components/messaging/LiveCallControls.tsx", import.meta.url), "utf8");
   assert.match(controls, /pc\.connectionState==="failed"[\s\S]*?stopMedia\(\)[\s\S]*?status:"ended"[\s\S]*?setCall\(null\)/);
   assert.match(controls, /pc\.connectionState==="disconnected"[\s\S]*?Connection interrupted/);
-  assert.match(controls, /catch\(error\)\{stopMedia\(\);void api\("\/api\/calls\/"\+encodeURIComponent\(session\.id\),"PATCH",\{status:"ended"\}\)\.catch\(\(\)=>\{\}\);if\(alive\.current\)setCall\(null\)/);
+  assert.match(controls, /catch\(error\)\{if\(isCurrent\(\)\)\{stopMedia\(\);void api\("\/api\/calls\/"\+encodeURIComponent\(session\.id\),"PATCH",\{status:"ended"\}\)\.catch\(\(\)=>\{\}\);if\(alive\.current\)setCall\(null\)/);
 });
 
 
