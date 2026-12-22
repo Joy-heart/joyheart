@@ -273,4 +273,87 @@ revoke all on function public.joyheart_server_claim_sfu_session(uuid,uuid),
   from public,anon,authenticated;
 grant execute on function public.joyheart_server_claim_sfu_session(uuid,uuid),
   public.joyheart_server_finalize_sfu_session(uuid,uuid,uuid,text) to service_role;
+
+-- Serialize every mutating Cloudflare operation for a participant's shared SFU
+-- session across browser tabs and server instances. A lost provider response keeps
+-- the lease until expiry because the provider may already have applied the mutation.
+create table if not exists public.call_sfu_mutation_locks (
+  call_session_id uuid not null references public.call_sessions(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  lock_token uuid not null,
+  lease_expires_at timestamptz not null,
+  created_at timestamptz not null default now(),
+  primary key (call_session_id,user_id)
+);
+alter table public.call_sfu_mutation_locks enable row level security;
+alter table public.call_sfu_mutation_locks force row level security;
+revoke all on public.call_sfu_mutation_locks from public,anon,authenticated,service_role;
+
+create function private.joyheart_server_claim_sfu_mutation(
+  p_call_session_id uuid,p_actor_id uuid
+) returns table(claimed boolean,mutation_token uuid)
+language plpgsql volatile security definer set search_path=''
+as $mutation$
+declare v_call public.call_sessions%rowtype; v_token uuid := gen_random_uuid(); v_claimed uuid;
+begin
+  if p_actor_id is null then raise exception 'Call unavailable' using errcode='42501'; end if;
+  perform pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended(p_call_session_id::text || ':' || p_actor_id::text,90210)
+  );
+  select * into v_call from public.call_sessions where id=p_call_session_id;
+  if not found or v_call.status <> 'active'
+     or p_actor_id not in (v_call.caller_id,v_call.callee_id) then
+    raise exception 'Call unavailable' using errcode='42501';
+  end if;
+  perform 1 from private.joyheart_server_voice_pair(v_call.conversation_id,p_actor_id);
+  insert into public.call_sfu_mutation_locks(call_session_id,user_id,lock_token,lease_expires_at)
+    values(p_call_session_id,p_actor_id,v_token,now()+interval '90 seconds')
+  on conflict(call_session_id,user_id) do update
+    set lock_token=excluded.lock_token,lease_expires_at=excluded.lease_expires_at
+    where public.call_sfu_mutation_locks.lease_expires_at < now()
+  returning lock_token into v_claimed;
+  return query select v_claimed is not null,v_claimed;
+end;
+$mutation$;
+alter function private.joyheart_server_claim_sfu_mutation(uuid,uuid) owner to postgres;
+
+create function private.joyheart_server_release_sfu_mutation(
+  p_call_session_id uuid,p_actor_id uuid,p_mutation_token uuid
+) returns boolean
+language plpgsql volatile security definer set search_path=''
+as $mutation$
+declare v_count integer; v_call public.call_sessions%rowtype; v_pair record;
+begin
+  if p_actor_id is null or p_mutation_token is null then return false; end if;
+  perform pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended(p_call_session_id::text || ':' || p_actor_id::text,90210)
+  );
+  select * into v_call from public.call_sessions where id=p_call_session_id;
+  if not found or v_call.status <> 'active'
+     or p_actor_id not in (v_call.caller_id,v_call.callee_id) then return false; end if;
+  select * into v_pair from private.joyheart_server_voice_pair(v_call.conversation_id,p_actor_id);
+  delete from public.call_sfu_mutation_locks
+    where call_session_id=p_call_session_id and user_id=p_actor_id and lock_token=p_mutation_token;
+  get diagnostics v_count=row_count;
+  return v_count=1;
+end;
+$mutation$;
+alter function private.joyheart_server_release_sfu_mutation(uuid,uuid,uuid) owner to postgres;
+
+create function public.joyheart_server_claim_sfu_mutation(uuid,uuid)
+returns table(claimed boolean,mutation_token uuid)
+language sql security invoker set search_path=''
+as $mutation$ select * from private.joyheart_server_claim_sfu_mutation($1,$2); $mutation$;
+create function public.joyheart_server_release_sfu_mutation(uuid,uuid,uuid)
+returns boolean language sql security invoker set search_path=''
+as $mutation$ select private.joyheart_server_release_sfu_mutation($1,$2,$3); $mutation$;
+revoke all on function private.joyheart_server_claim_sfu_mutation(uuid,uuid),
+  private.joyheart_server_release_sfu_mutation(uuid,uuid,uuid) from public,anon,authenticated;
+grant execute on function private.joyheart_server_claim_sfu_mutation(uuid,uuid),
+  private.joyheart_server_release_sfu_mutation(uuid,uuid,uuid) to service_role;
+revoke all on function public.joyheart_server_claim_sfu_mutation(uuid,uuid),
+  public.joyheart_server_release_sfu_mutation(uuid,uuid,uuid) from public,anon,authenticated;
+grant execute on function public.joyheart_server_claim_sfu_mutation(uuid,uuid),
+  public.joyheart_server_release_sfu_mutation(uuid,uuid,uuid) to service_role;
+
 commit;
