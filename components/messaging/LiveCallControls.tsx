@@ -13,6 +13,7 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
  const [cameraOn,setCameraOn]=useState(true);
  const [remoteStream,setRemoteStream]=useState<MediaStream|null>(null);
  const [localStream,setLocalStream]=useState<MediaStream|null>(null);
+ const localStreamRef=useRef<MediaStream|null>(null);
  const peer=useRef<RTCPeerConnection|null>(null);
  const mediaSession=useRef<string|null>(null);
  const audioEl=useRef<HTMLAudioElement|null>(null);
@@ -34,10 +35,10 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
  useEffect(()=>{if(audioEl.current&&remoteStream)audioEl.current.srcObject=remoteStream;if(videoEl.current&&remoteStream)videoEl.current.srcObject=remoteStream;if(localVideoEl.current&&localStream)localVideoEl.current.srcObject=localStream;},[remoteStream,localStream]);
  const stopMedia=useCallback(()=>{
   peer.current?.close();peer.current=null;
-  localStream?.getTracks().forEach(t=>t.stop());setLocalStream(null);setRemoteStream(null);
+  localStreamRef.current?.getTracks().forEach(t=>t.stop());localStreamRef.current=null;setLocalStream(null);setRemoteStream(null);
   mediaSession.current=null;busyNegotiating.current=false;setMuted(false);setCameraOn(true);
  },[localStream]);
- useEffect(()=>()=>{alive.current=false;peer.current?.close();localStream?.getTracks().forEach(t=>t.stop());},[localStream]);
+ useEffect(()=>()=>{alive.current=false;peer.current?.close();localStreamRef.current?.getTracks().forEach(t=>t.stop());localStreamRef.current=null;},[]);
  const waitIce=async(pc:RTCPeerConnection)=>{
   if(pc.iceGatheringState==="complete")return;
   await new Promise<void>(resolve=>{const timeout=setTimeout(()=>{pc.removeEventListener("icegatheringstatechange",check);resolve();},8000);const check=()=>{if(pc.iceGatheringState==="complete"){clearTimeout(timeout);pc.removeEventListener("icegatheringstatechange",check);resolve();}};pc.addEventListener("icegatheringstatechange",check);});
@@ -60,7 +61,7 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
    if(!navigator.mediaDevices?.getUserMedia||typeof RTCPeerConnection==="undefined")throw new Error("Live calling is not supported by this browser.");
    setStatus("Requesting microphone and camera permission…");
    const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},video:session.call_type==="video"?{facingMode:"user"}:false});
-   if(!alive.current){stream.getTracks().forEach(t=>t.stop());return;}setLocalStream(stream);
+   if(!alive.current){stream.getTracks().forEach(t=>t.stop());return;}localStreamRef.current=stream;setLocalStream(stream);
    const ice=await api("/api/calls/"+encodeURIComponent(session.id)+"/ice");
    const pc=new RTCPeerConnection({iceServers:ice.iceServers});peer.current=pc;
    const incoming=new MediaStream();setRemoteStream(incoming);
