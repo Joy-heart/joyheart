@@ -307,3 +307,21 @@ test("Cloudflare SFU mutations are serialized across tabs with expiring server l
   assert.match(tracks, /await releaseMutation\(access\.admin, sessionId, auth\.user\.id, mutationToken\)/);
   assert.match(renegotiate, /p_mutation_token: mutationToken/);
 });
+
+
+test("SFU subscription holds the participant mutation lease through SDP renegotiation", () => {
+  const tracks = readFileSync(new URL("../app/api/calls/[sessionId]/sfu/tracks/route.ts", import.meta.url), "utf8");
+  const renegotiate = readFileSync(new URL("../app/api/calls/[sessionId]/sfu/renegotiate/route.ts", import.meta.url), "utf8");
+  const controls = readFileSync(new URL("../components/messaging/LiveCallControls.tsx", import.meta.url), "utf8");
+  const subscribeStart = tracks.indexOf('if (body.action === "subscribe")');
+  const subscribeEnd = tracks.indexOf('return voiceJsonError("Unknown media operation."', subscribeStart);
+  const subscribe = tracks.slice(subscribeStart, subscribeEnd);
+  assert.match(subscribe, /return Response\.json\(\{ ok: true, \.\.\.result, mutationToken \}/);
+  assert.doesNotMatch(subscribe, /releaseMutation\(/);
+  assert.match(renegotiate, /p_existing_token: mutationToken/);
+  assert.match(renegotiate, /joyheart_server_release_sfu_mutation/);
+  assert.match(controls, /mutationToken:received\.mutationToken/);
+  const migration = readFileSync(new URL("../supabase/migrations/20261222103000_joyheart_call_sfu_sessions.sql", import.meta.url), "utf8");
+  assert.match(migration, /p_existing_token uuid default null/);
+  assert.match(migration, /lock_token=p_existing_token and lease_expires_at > now\(\)/);
+});
