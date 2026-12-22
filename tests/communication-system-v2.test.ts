@@ -362,3 +362,12 @@ test("call API does not allow clients to mark invitations missed", () => {
   assert.match(route, /!\["active", "rejected", "ended"\]\.includes\(String\(body\.status\)\)/);
   assert.doesNotMatch(route, /!\["active", "rejected", "ended", "missed"\]/);
 });
+
+
+test("live call polling ignores responses from older overlapping refresh requests", () => {
+  const controls = readFileSync(new URL("../components/messaging/LiveCallControls.tsx", import.meta.url), "utf8");
+  assert.match(controls, /const refreshGeneration=useRef\(0\)/);
+  assert.match(controls, /const generation=\+\+refreshGeneration\.current/);
+  assert.match(controls, /refreshGeneration\.current===generation\)setCall\(data\.call\?\?null\)/);
+  assert.match(controls, /refreshGeneration\.current\+\+;connectionGeneration\.current\+\+/);
+});
