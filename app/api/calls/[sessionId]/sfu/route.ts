@@ -49,7 +49,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ se
     if (!registered?.own_provider_session_id) {
       return voiceJsonError("The registered media session could not be confirmed.", 502);
     }
-    return Response.json({ ok: true, sessionId: registered.own_provider_session_id, peerSessionId: registered.peer_provider_session_id ?? null }, { status: 201, headers: HEADERS });
+    return Response.json({ ok: true, sessionId: registered.own_provider_session_id }, { status: 201, headers: HEADERS });
   } catch {
     return voiceJsonError("Call media is temporarily unavailable.", 503);
   }
