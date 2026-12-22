@@ -2510,6 +2510,10 @@ html[data-theme="dark"] .opening-acts textarea,html[data-theme="dark"] .opening-
 .chat-topbar-copy{min-width:0;display:grid;gap:3px;flex:1}
 .chat-topbar-copy strong{font-size:1rem;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .chat-topbar-copy span{font-size:.76rem;color:rgba(255,255,255,.78)}
+.chat-call-actions{display:flex;align-items:center;gap:4px;flex:0 0 auto}
+.chat-call-button{display:grid;place-items:center;width:40px;height:40px;border:0;border-radius:50%;background:transparent;color:#fff;font-size:1.45rem;cursor:pointer}
+.chat-call-button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+@media(max-width:420px){.chat-topbar{gap:7px;padding-inline:10px}.chat-call-button{width:36px;height:36px;font-size:1.25rem}.chat-back,.chat-topbar-menu{width:34px;height:36px;flex-basis:34px}}
 .chat-back,.chat-topbar-menu{width:40px;height:40px;flex:0 0 40px;border:0;border-radius:50%;background:transparent;color:#fff;font:inherit;font-size:1.8rem;cursor:pointer}
 .chat-topbar-menu{font-size:1.5rem}
 .chat-layout .conversation-toolbar{justify-content:flex-start;gap:8px;padding:10px 14px;border-bottom:1px solid #f2e8eb;background:#fff}
