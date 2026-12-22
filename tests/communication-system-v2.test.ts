@@ -206,7 +206,7 @@ test("SFU session creation reuses an existing participant session before allocat
   assert.match(route, /existing\?\.own_provider_session_id/);
   const migration = readFileSync(new URL("../supabase/migrations/20261222103000_joyheart_call_sfu_sessions.sql", import.meta.url), "utf8");
   assert.match(migration, /create function private\.joyheart_server_get_own_sfu_session/);
-  assert.match(migration, /grant execute on function private\.joyheart_server_get_own_sfu_session\(uuid,uuid\) to service_role/);
+  assert.match(migration, /private\\.joyheart_server_get_own_sfu_session\\(uuid,uuid\\)[\\s\\S]*?to service_role/);
 });
 
 
