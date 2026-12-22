@@ -267,6 +267,7 @@ jobs:
         run: |
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261222100000_joyheart_server_call_lifecycle.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261222103000_joyheart_call_sfu_sessions.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261222110000_joyheart_end_calls_on_consent_withdrawal.sql
       - name: Verify live call and SFU database security
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/joyheart_call_sfu_security.sql
 
