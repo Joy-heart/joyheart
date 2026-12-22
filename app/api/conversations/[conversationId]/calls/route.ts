@@ -77,6 +77,12 @@ export async function GET(request: NextRequest, context: { params: Promise<{ con
         return Response.json({ ok: true, call: null }, { headers: HEADERS });
       }
     }
+    if (call.status === "active") {
+      const lastHeartbeat = Date.parse(call.updated_at);
+      if (!Number.isFinite(lastHeartbeat) || Date.now() - lastHeartbeat >= 120_000) {
+        return Response.json({ ok: true, call: null }, { headers: HEADERS });
+      }
+    }
     return Response.json({ ok: true, call }, { headers: HEADERS });
   } catch {
     return voiceJsonError("Call status is temporarily unavailable.", 503);
