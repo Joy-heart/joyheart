@@ -22,6 +22,7 @@ test("TURN credentials are generated server-side with a bounded three-hour TTL",
   });
   assert.equal(request?.url, "https://rtc.live.cloudflare.com/v1/turn/keys/turn-key-id/credentials/generate-ice-servers");
   assert.equal(request?.init.method, "POST");
+  assert.ok(request?.init.signal, "provider requests must have a bounded timeout signal");
   assert.equal(request?.init.headers && new Headers(request.init.headers).get("authorization"), "Bearer turn-key-secret");
   assert.deepEqual(JSON.parse(String(request?.init.body)), { ttl: 10800 });
   assert.equal(result.iceServers[0]?.username, "short-lived");
@@ -44,6 +45,7 @@ test("SFU requests are scoped to the configured app and keep the app secret in A
   });
   assert.equal(request?.url, "https://rtc.live.cloudflare.com/v1/apps/app-id/sessions/new");
   assert.equal(new Headers(request?.init.headers).get("authorization"), "Bearer app-secret");
+  assert.ok(request?.init.signal, "SFU provider requests must have a bounded timeout signal");
   assert.equal(response.sessionId, "session-1");
 });
 
