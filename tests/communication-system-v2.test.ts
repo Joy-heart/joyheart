@@ -500,6 +500,8 @@ test("inactive call availability stays out of the chat until call controls are o
   const styles = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
   assert.match(controls, /if\(!open&&!call\)return null/);
   assert.match(styles, /grid-template-areas:[\s\S]*"input voice photo send"/);
+  assert.match(styles, /\.chat-compose \.chat-voice-open\s*\{\s*grid-area:\s*voice/);
+  assert.match(styles, /\.chat-compose \.chat-image-picker\s*\{\s*grid-area:\s*photo/);
   assert.match(styles, /\.chat-compose textarea[\s\S]*min-height:\s*42px/);
 });
 
