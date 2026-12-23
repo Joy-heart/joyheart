@@ -466,7 +466,7 @@ export default function ConversationClient({ conversationId, matchId, currentUse
     <header className="chat-topbar">
       <button type="button" className="chat-back" onClick={() => router.push("/matches")} aria-label="Back to matches">‹</button>
       <ChatAvatar name={otherDisplayName} src={avatarDisplay(photos[otherMemberId], photoFailed[otherMemberId] === true) === "photo" ? photos[otherMemberId] ?? null : null} onFail={() => setPhotoFailed((current) => ({ ...current, [otherMemberId]: true }))} />
-      <div className="chat-topbar-copy"><strong>{otherDisplayName}</strong><span>{otherTyping ? "typing…" : "Your private conversation"}</span></div>
+      <div className="chat-topbar-copy"><strong>{otherDisplayName}</strong><span>{otherTyping ? "typing…" : otherMemberOnline ? "Online now" : "Offline"}</span></div>
       {!conversationClosed ? <div className="chat-call-actions" role="group" aria-label="Call this member"><button type="button" className="chat-call-button" aria-label="Start audio call" title="Audio call" onClick={() => { setCallRequest({ type: "audio", id: Date.now() }); setCommunicationOpen(false); }}>☎</button><button type="button" className="chat-call-button" aria-label="Start video call" title="Video call" onClick={() => { setCallRequest({ type: "video", id: Date.now() }); setCommunicationOpen(false); }}>▣</button></div> : null}
       <button type="button" className="chat-topbar-menu" aria-expanded={menuOpen} aria-controls="conversation-menu" onClick={() => setMenuOpen((open) => !open)} aria-label="Conversation options">⋮</button>
     </header>
