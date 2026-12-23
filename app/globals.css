@@ -3617,3 +3617,19 @@ body:has(.member-route-shell) {
     flex: 1 1 auto;
   }
 }
+
+/* When live calling is disabled, keep the notice compact and remove dead-end controls. */
+.chat-main-column > .communication-lounge .communication-live-call.calls-unavailable {
+  gap: 4px;
+  padding: 8px 10px;
+}
+.chat-main-column > .communication-lounge .communication-live-call.calls-unavailable > div {
+  gap: 4px;
+}
+.chat-main-column > .communication-lounge .communication-live-call.calls-unavailable strong {
+  font-size: .9rem;
+}
+.chat-main-column > .communication-lounge .communication-live-call.calls-unavailable span {
+  font-size: .82rem;
+  line-height: 1.35;
+}
