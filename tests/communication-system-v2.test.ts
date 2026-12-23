@@ -484,3 +484,11 @@ test("mobile connection tools stay compact and leave the message composer availa
   assert.match(compact, /\.communication-call-media/);
   assert.doesNotMatch(compact, /position:\s*fixed/);
 });
+
+
+test("chat presence refreshes on sync, join and leave, and disabled calls explain the actual state", () => {
+  const conversation = readFileSync(new URL("../app/components/messaging/ConversationClient.tsx", import.meta.url), "utf8");
+  const controls = readFileSync(new URL("../components/messaging/LiveCallControls.tsx", import.meta.url), "utf8");
+  assert.match(conversation, /event: "sync"[\s\S]*event: "join"[\s\S]*event: "leave"/);
+  assert.match(controls, /error\.status===503\)setStatus\("Live calling is not enabled right now\. You can keep messaging\."\)/);
+});
