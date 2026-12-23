@@ -539,7 +539,7 @@ test("mobile chat keeps cookie consent controls compact and accessible", () => {
 test("mobile composer reserves a dedicated gallery slot when photo attachments exist", () => {
   const conversation = readFileSync(new URL("../app/components/messaging/ConversationClient.tsx", import.meta.url), "utf8");
   const styles = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
-  assert.match(conversation, /className="chat-gallery-button"/);
+  assert.match(conversation, /className="[^"]*\bchat-gallery-button\b[^"]*"/);
   assert.match(styles, /\.chat-compose:has\(\.chat-gallery-button\)[\s\S]*"input voice photo gallery send"/);
   assert.match(styles, /\.chat-compose \.chat-gallery-button\s*\{\s*grid-area:\s*gallery/);
 });
