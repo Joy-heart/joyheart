@@ -50,6 +50,34 @@ export default function ConversationDesk({ items, prefsAvailable, userId }: { it
     }));
     return () => { cancelled = true; urls.forEach((url) => URL.revokeObjectURL(url)); };
   }, [items]);
+  useEffect(() => {
+    if (!supabase || items.length === 0) return;
+    let active = true;
+    const ids = new Set(items.map((item) => item.conversationId));
+    const channel = supabase.channel("joyheart-inbox-live-" + userId)
+      .on("postgres_changes", { event: "*", schema: "public", table: "messages" }, (payload) => {
+        const row = (payload.new ?? payload.old) as { conversation_id?: string } | undefined;
+        const conversationId = row?.conversation_id;
+        if (!conversationId || !ids.has(conversationId)) return;
+        void (async () => {
+          const [unread, latest] = await Promise.all([
+            supabase.from("messages").select("id", { count: "exact", head: true }).eq("conversation_id", conversationId).neq("sender_id", userId).is("read_at", null),
+            supabase.from("messages").select("body,created_at,deleted_at").eq("conversation_id", conversationId).order("created_at", { ascending: false }).limit(1).maybeSingle(),
+          ]);
+          if (!active || unread.error || latest.error) return;
+          const message = latest.data;
+          setRows((current) => current.map((item) => item.conversationId !== conversationId ? item : {
+            ...item,
+            unreadCount: unread.count ?? 0,
+            lastMessage: message?.deleted_at ? "Message deleted" : message?.body || "Say hello and start your conversation.",
+            lastMessageAt: message?.created_at || item.matchedAt,
+          }));
+        })();
+      })
+      .subscribe();
+    return () => { active = false; void supabase.removeChannel(channel); };
+  }, [items, userId]);
+
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("all");
   const [selected, setSelected] = useState<string[]>([]);
