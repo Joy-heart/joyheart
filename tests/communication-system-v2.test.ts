@@ -482,7 +482,8 @@ test("mobile connection tools stay compact and leave the message composer availa
   assert.match(compact, /max-height:\s*min\(22dvh,\s*170px\)/);
   assert.match(compact, /\.chat-messages\s*\{[\s\S]*?flex:\s*1 1 auto/);
   assert.match(compact, /\.communication-call-media/);
-  assert.doesNotMatch(compact, /position:\s*fixed/);
+  assert.match(compact, /position:\s*static/);
+  assert.match(compact, /inset:\s*auto/);
 });
 
 
