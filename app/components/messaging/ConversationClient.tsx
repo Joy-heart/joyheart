@@ -474,7 +474,6 @@ export default function ConversationClient({ conversationId, matchId, currentUse
       {!conversationClosed ? <p className="conversation-turn-indicator" role="status">{turnStatus}</p> : <p className="conversation-turn-indicator" role="status">Conversation closed</p>}
       {prefs.milestoneVisible && matchedAt ? <p className="conversation-milestone">Matched {new Date(matchedAt).toLocaleDateString()}</p> : null}
     </div>
-    <CommunicationLounge open={communicationOpen} conversationId={conversationId} otherMemberOnline={otherMemberOnline} closed={conversationClosed} otherName={otherDisplayName} callRequest={callRequest} onDraft={(text) => { setEditing(null); setReplyTo(null); setBody(text); setCommunicationOpen(false); }} onClose={() => setCommunicationOpen(false)} />
     {!prefs.safetyReminderDismissedAt ? <p className="conversation-safety"><span aria-hidden="true">♡</span> Keep personal details and meeting plans private. <button type="button" onClick={() => void updatePrefs({ safetyReminderDismissedAt: new Date().toISOString() })} aria-label="Dismiss safety reminder">×</button></p> : null}
     <div className="chat-messages" ref={scrollerRef} onScroll={() => {
       const scroller = scrollerRef.current;
@@ -519,6 +518,7 @@ export default function ConversationClient({ conversationId, matchId, currentUse
     </div>
     {notice && <p className="member-alert" role="status">{notice} {undoPrefs ? <button type="button" onClick={() => { const previous = undoPrefs; setUndoPrefs(null); void updatePrefs(previous); }}>Undo</button> : null}</p>}
     <p className="chat-typing" role="status" aria-live="polite">{otherTyping ? "Typing…" : ""}</p>
+    <CommunicationLounge open={communicationOpen} conversationId={conversationId} otherMemberOnline={otherMemberOnline} closed={conversationClosed} otherName={otherDisplayName} callRequest={callRequest} onDraft={(text) => { setEditing(null); setReplyTo(null); setBody(text); setCommunicationOpen(false); }} onClose={() => setCommunicationOpen(false)} />
     {!conversationClosed && <form className="chat-compose" onSubmit={editing ? saveEdit : sendMessage}>
       {(replyTo || editing) && <div className="chat-compose-context">
         <div className="chat-compose-context-copy">
