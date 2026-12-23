@@ -205,7 +205,7 @@ export default function LiveCallControls({conversationId,otherName,otherMemberOn
  }
  useEffect(()=>{if(call?.status==="active"){if(!peer.current)void connect(call);}else{if(busyNegotiating.current||peer.current||localStreamRef.current)stopMedia();}},[call?.id,call?.status,stopMedia]);
 
- if(!open&&!call&&!status)return null;
+ if(!open&&!call)return null;
  const callsUnavailable=status.startsWith("Live calling is not enabled right now.");
 
  return <div className={"communication-coming communication-live-call"+(callsUnavailable?" calls-unavailable":"")}><div><strong>Audio and video calls</strong>{callsUnavailable?<span role="status">Live calling is currently unavailable. You can keep messaging.</span>:<><span>{otherMemberOnline?"Active in this chat · calls require mutual permission.":"Not active in this chat · calls may be unavailable right now."}</span><div className="communication-actions" role="group" aria-label="Start an audio or video call"><button type="button" className="member-action secondary" disabled={closed||busy||!!call||myPermission==="none"||partnerPermission==="none"} onClick={()=>void start("audio")}>Call audio</button><button type="button" className="member-action secondary" disabled={closed||busy||!!call||myPermission!=="video"||partnerPermission!=="video"} onClick={()=>void start("video")}>Call video</button></div></>}
