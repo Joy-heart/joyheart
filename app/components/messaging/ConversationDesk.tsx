@@ -23,6 +23,14 @@ function initials(name: string) {
   return name.trim().split(/\s+/).slice(0, 2).map((part) => part[0] ?? "").join("").toUpperCase() || "J";
 }
 
+function messageTime(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const today = new Date();
+  const sameDay = date.getFullYear() === today.getFullYear() && date.getMonth() === today.getMonth() && date.getDate() === today.getDate();
+  return sameDay ? date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : date.toLocaleDateString([], { month: "short", day: "numeric" });
+}
+
 export default function ConversationDesk({ items, prefsAvailable, userId }: { items: DeskConversation[]; prefsAvailable: boolean; userId: string }) {
   const [rows, setRows] = useState(items);
   const [photos, setPhotos] = useState<Record<string, string>>({});
@@ -129,7 +137,7 @@ export default function ConversationDesk({ items, prefsAvailable, userId }: { it
         return <article className="member-list-item conversation-desk-item inbox-row" key={item.conversationId}>
           <label className="conversation-select"><input type="checkbox" checked={selected.includes(item.conversationId)} onChange={() => toggle(item.conversationId)} aria-label={"Select conversation with " + item.displayName} /></label>
           <Link className="inbox-person-avatar" href={"/messages/" + item.conversationId} aria-hidden="true" tabIndex={-1}>{photos[item.otherMemberId] ? <img src={photos[item.otherMemberId]} alt="" /> : initials(item.displayName)}</Link>
-          <div className="inbox-person-details"><strong>{item.displayName}</strong><small className="inbox-last-message">{item.lastMessage || "Say hello and start your conversation."}</small><div className="inbox-status">{item.prefs.pinnedAt ? "Pinned · " : ""}{item.prefs.favoritedAt ? "Favorite · " : ""}{item.prefs.notifications === "muted" ? "Muted · " : ""}{item.place}</div></div>
+          <div className="inbox-person-details"><div className="inbox-person-heading"><strong>{item.displayName}</strong><time dateTime={item.lastMessageAt}>{messageTime(item.lastMessageAt)}</time></div><small className="inbox-last-message">{item.lastMessage || "Say hello and start your conversation."}</small><div className="inbox-status">{item.prefs.pinnedAt ? "Pinned · " : ""}{item.prefs.favoritedAt ? "Favorite · " : ""}{item.prefs.notifications === "muted" ? "Muted · " : ""}{item.place}</div></div>
           <div className="inbox-row-actions"><Link className="member-action" href={"/messages/" + item.conversationId}>Open chat{item.unreadCount > 0 ? <span className="inbox-unread-count">{item.unreadCount}</span> : null}</Link><MemberShareButton memberId={item.otherMemberId} /></div>
         </article>;
       })}</div>}
