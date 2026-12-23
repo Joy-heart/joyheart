@@ -493,3 +493,12 @@ test("chat presence refreshes on sync, join and leave, and disabled calls explai
   assert.match(conversation, /event: "sync"[\s\S]*event: "join"[\s\S]*event: "leave"/);
   assert.match(controls, /error\.status===503\)setStatus\("Live calling is not enabled right now\. You can keep messaging\."\)/);
 });
+
+
+test("inactive call availability stays out of the chat until call controls are opened", () => {
+  const controls = readFileSync(new URL("../components/messaging/LiveCallControls.tsx", import.meta.url), "utf8");
+  const styles = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+  assert.match(controls, /if\(!open&&!call\)return null/);
+  assert.match(styles, /grid-template-areas:[\s\S]*"input voice photo send"/);
+  assert.match(styles, /\.chat-compose textarea[\s\S]*min-height:\s*42px/);
+});
