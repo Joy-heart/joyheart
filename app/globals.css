@@ -3630,3 +3630,62 @@ body:has(.chat-layout) .joyheart-notices > * { pointer-events:auto; }
   .chat-compose .chat-send-button { width:42px; min-width:42px; height:42px; min-height:42px; }
   .chat-privacy-note { font-size:.65rem; }
 }
+
+
+/* Keep cookie choices available without consuming the conversation viewport. */
+@media (max-width: 640px) {
+  body:has(.chat-layout) .joyheart-notices:has(.jh-consent) {
+    left: 10px;
+    right: 10px;
+    bottom: calc(70px + env(safe-area-inset-bottom));
+    max-height: min(112px, 18dvh);
+    align-items: stretch;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  body:has(.chat-layout) .joyheart-notices .jh-consent {
+    width: 100%;
+    max-height: inherit;
+    padding: 8px 10px;
+    border-radius: 16px;
+    box-shadow: 0 5px 20px rgba(48,37,42,.12);
+  }
+  body:has(.chat-layout) .joyheart-notices .jh-consent-copy-eyebrow,
+  body:has(.chat-layout) .joyheart-notices .jh-consent-copy .jh-consent-eyebrow {
+    font-size: .62rem;
+    letter-spacing: .1em;
+  }
+  body:has(.chat-layout) .joyheart-notices .jh-consent-copy h2 {
+    margin: 0 0 2px;
+    font-size: .92rem;
+    line-height: 1.2;
+  }
+  body:has(.chat-layout) .joyheart-notices .jh-consent-copy p {
+    display: -webkit-box;
+    -webkit-line-clamp: 1;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    margin: 2px 0;
+    font-size: .68rem;
+    line-height: 1.25;
+  }
+  body:has(.chat-layout) .joyheart-notices .jh-consent-copy a {
+    margin-top: 2px;
+    font-size: .72rem;
+  }
+  body:has(.chat-layout) .joyheart-notices .jh-consent-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 5px;
+  }
+  body:has(.chat-layout) .joyheart-notices .jh-consent-actions button {
+    min-height: 30px;
+    padding: 4px 8px;
+    font-size: .68rem;
+  }
+  body:has(.chat-layout) .joyheart-notices .jh-consent-options {
+    max-height: 30dvh;
+    overflow: auto;
+  }
+}
