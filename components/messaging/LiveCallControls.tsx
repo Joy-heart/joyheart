@@ -40,7 +40,7 @@ export default function LiveCallControls({conversationId,otherName,otherMemberOn
  },[]);
  const refresh=useCallback(async()=>{
   const generation=++refreshGeneration.current;
-  try{const data=await api("/api/conversations/"+encodeURIComponent(conversationId)+"/calls");if(alive.current&&refreshGeneration.current===generation)setCall(data.call??null);}catch(error){if(alive.current&&refreshGeneration.current===generation&&error instanceof CallRequestError&&(error.status===401||error.status===403||error.status===404)){setCall(null);setStatus("Call ended because access or consent is no longer active.");}}
+  try{const data=await api("/api/conversations/"+encodeURIComponent(conversationId)+"/calls");if(alive.current&&refreshGeneration.current===generation){setCall(data.call??null);if(data.call)setStatus("");}}catch(error){if(alive.current&&refreshGeneration.current===generation&&error instanceof CallRequestError){setCall(null);if(error.status===401)setStatus("Your session has expired. Sign in again to use calls.");else if(error.status===403)setStatus("Call access is not currently permitted for this conversation.");else if(error.status===404)setStatus("No active call is available right now.");else setStatus("Call status could not be checked. Please try again.");}}
  },[api,conversationId]);
  useEffect(()=>{void refresh();const timer=setInterval(()=>void refresh(),2500);return()=>clearInterval(timer);},[refresh]);
  useEffect(()=>{
@@ -49,7 +49,7 @@ export default function LiveCallControls({conversationId,otherName,otherMemberOn
   const beat=()=>{void api("/api/calls/"+encodeURIComponent(call.id)+"/heartbeat","POST",{}).catch(error=>{
    if(!stopped&&error instanceof CallRequestError&&(error.status===401||error.status===403||error.status===404)){
     setCall(null);
-    setStatus("Call ended because access or consent is no longer active.");
+    setStatus(error.status===401?"Your session has expired. Sign in again to continue the call.":error.status===403?"Call access was withdrawn or is no longer permitted.":"The call session could not be found. The call may have ended.");
    }
   });};
   void beat();

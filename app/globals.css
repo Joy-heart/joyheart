@@ -3521,3 +3521,50 @@ body:has(.member-route-shell) {
 .chat-main-column > .communication-lounge .communication-coming {
   padding:10px;
 }
+
+
+/* Compact, accessible connection tools on small screens. */
+.chat-main-column > .communication-lounge[aria-label="Communication lounge"]:has(.communication-lounge-heading) {
+  max-height:min(38dvh,320px);
+  padding:10px;
+  gap:8px;
+}
+.communication-lounge-heading { grid-template-columns:minmax(0,1fr) auto; align-items:center; padding:2px 0 8px; }
+.communication-lounge-heading h2 { font-family:inherit; font-size:1rem; font-weight:750; line-height:1.25; letter-spacing:0; }
+.communication-lounge-heading .communication-eyebrow { font-size:.62rem; }
+.communication-lounge-heading .communication-private { display:block; grid-column:auto; font-size:.75rem; }
+.communication-accordion {
+  min-width:0;
+  border:1px solid var(--joy-border);
+  border-radius:13px;
+  background:#fff;
+  overflow:hidden;
+}
+.communication-accordion > summary {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  min-height:44px;
+  padding:10px 12px;
+  color:var(--joy-burgundy);
+  font-weight:750;
+  font-size:.9rem;
+  cursor:pointer;
+  list-style:none;
+}
+.communication-accordion > summary::-webkit-details-marker { display:none; }
+.communication-accordion > summary::after { content:"＋"; flex:none; font-size:1.1rem; }
+.communication-accordion[open] > summary::after { content:"−"; }
+.communication-accordion > :not(summary) { margin:0 10px 10px; }
+.communication-accordion .communication-coming { border:0; padding:0; box-shadow:none; }
+.communication-accordion .communication-actions > * { min-height:40px; }
+.communication-accordion .communication-voice-list audio { max-width:100%; }
+@media(max-width:640px) {
+  .chat-main-column > .communication-lounge[aria-label="Communication lounge"]:has(.communication-lounge-heading) {
+    max-height:min(34dvh,280px);
+    padding:8px;
+    margin-bottom:6px;
+  }
+  .communication-lounge-close { min-height:38px; padding:0 11px; font-size:.82rem; }
+}

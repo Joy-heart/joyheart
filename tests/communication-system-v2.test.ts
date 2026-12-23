@@ -380,8 +380,11 @@ test("live call polling ignores responses from older overlapping refresh request
   const controls = readFileSync(new URL("../components/messaging/LiveCallControls.tsx", import.meta.url), "utf8");
   assert.match(controls, /const refreshGeneration=useRef\(0\)/);
   assert.match(controls, /const generation=\+\+refreshGeneration\.current/);
-  assert.match(controls, /refreshGeneration\.current===generation\)setCall\(data\.call\?\?null\)/);
+  assert.match(controls, /refreshGeneration\.current===generation\)\{setCall\(data\.call\?\?null\);if\(data\.call\)setStatus\(""\);\}/);
   assert.match(controls, /refreshGeneration\.current\+\+;connectionGeneration\.current\+\+/);
+  assert.match(controls, /Your session has expired\. Sign in again to use calls\./);
+  assert.match(controls, /Call access is not currently permitted for this conversation\./);
+  assert.match(controls, /No active call is available right now\./);
 });
 
 
