@@ -473,3 +473,14 @@ test("repeated call invitations are rate limited server-side", () => {
   assert.match(lifecycle, /count\(\*\)[\s\S]*created_at > now\(\) - interval '5 minutes'[\s\S]*>= 5/);
   assert.match(route, /error\?\.code === "P0001"[\s\S]*429/);
 });
+
+
+test("mobile connection tools stay compact and leave the message composer available", () => {
+  const styles = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+  const compact = styles.slice(styles.lastIndexOf("/* Keep the call drawer compact"));
+  assert.match(compact, /max-height:\s*min\(22dvh,\s*180px\)/);
+  assert.match(compact, /max-height:\s*min\(22dvh,\s*170px\)/);
+  assert.match(compact, /\.chat-messages\s*\{[\s\S]*?flex:\s*1 1 auto/);
+  assert.match(compact, /\.communication-call-media/);
+  assert.doesNotMatch(compact, /position:\s*fixed/);
+});
