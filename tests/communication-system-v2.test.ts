@@ -524,3 +524,13 @@ test("chat overlays cannot cover the composer and sent bubbles align to the righ
   assert.match(safeguards, /body:has\(\.chat-layout\) \.joyheart-notices \.pwa-install-banner\s*\{[\s\S]*display:\s*none\s*!important/);
   assert.match(safeguards, /\.chat-compose\s*\{[\s\S]*z-index:\s*6/);
 });
+
+
+test("mobile chat keeps cookie consent controls compact and accessible", () => {
+  const styles = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+  const consent = styles.slice(styles.lastIndexOf("/* Keep cookie choices available"));
+  assert.match(consent, /body:has\(\.chat-layout\) \.joyheart-notices:has\(\.jh-consent\)/);
+  assert.match(consent, /max-height:\s*min\(112px,\s*18dvh\)/);
+  assert.match(consent, /\.jh-consent-actions button[\s\S]*min-height:\s*30px/);
+  assert.match(consent, /\.jh-consent-options[\s\S]*overflow:\s*auto/);
+});
