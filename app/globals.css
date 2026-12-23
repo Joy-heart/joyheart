@@ -3593,6 +3593,8 @@ body:has(.member-route-shell) {
 .chat-compose { position:sticky; bottom:0; z-index:6; display:grid; grid-template-columns:minmax(0,1fr) 40px 40px 44px; grid-template-areas:"context context context context" "drafts drafts drafts drafts" "input voice photo send"; align-items:end; gap:5px; flex:0 0 auto; margin-bottom:max(4px,env(safe-area-inset-bottom)); padding:6px; border:1px solid rgba(100,29,59,.13); border-radius:24px; background:#fff; box-shadow:0 -4px 18px rgba(48,37,42,.05); }
 .chat-compose textarea { grid-area:input; width:100%; min-width:0; min-height:42px; max-height:112px; padding:10px 13px; border:0; border-radius:22px; outline-offset:2px; background:#f8f6f5; color:var(--joy-charcoal,#30252a); font:inherit; line-height:1.35; }
 .chat-compose textarea:focus-visible { outline:2px solid rgba(139,49,84,.45); }
+.chat-compose .chat-voice-open { grid-area:voice; }
+.chat-compose .chat-image-picker { grid-area:photo; }
 .chat-compose .chat-voice-open,.chat-compose .chat-image-picker { display:inline-grid; place-items:center; align-self:end; width:40px; min-width:40px; height:42px; min-height:42px; margin:0; padding:0; border:0; border-radius:50%; background:transparent; color:var(--joy-burgundy,#641d3b); font-size:1.15rem; }
 .chat-compose .chat-voice-open:hover,.chat-compose .chat-image-picker:hover { background:#f8edf1; }
 .chat-compose .chat-send-button { align-self:end; width:44px; min-width:44px; height:44px; min-height:44px; border:0; border-radius:50%; background:var(--joy-burgundy,#641d3b); color:#fff; box-shadow:0 2px 5px rgba(100,29,59,.18); }
