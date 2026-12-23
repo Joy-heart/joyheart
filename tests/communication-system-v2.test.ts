@@ -477,9 +477,9 @@ test("repeated call invitations are rate limited server-side", () => {
 
 test("mobile connection tools stay compact and leave the message composer available", () => {
   const styles = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
-  const compact = styles.slice(styles.lastIndexOf("/* Keep the call drawer compact"));
-  assert.match(compact, /max-height:\s*min\(22dvh,\s*180px\)/);
-  assert.match(compact, /max-height:\s*min\(22dvh,\s*170px\)/);
+  const compact = styles.slice(styles.lastIndexOf("/* Mobile conversation layout:"));
+  assert.match(compact, /max-height:\s*min\(28dvh,\s*220px\)/);
+  assert.match(compact, /max-height:\s*min\(28dvh,\s*210px\)/);
   assert.match(compact, /\.chat-messages\s*\{[\s\S]*?flex:\s*1 1 auto/);
   assert.match(compact, /\.communication-call-media/);
   assert.match(compact, /position:\s*static/);
@@ -515,7 +515,7 @@ test("JoyHeart conversation uses distinct message bubbles and a unified mobile c
 
 test("chat overlays cannot cover the composer and sent bubbles align to the right", () => {
   const styles = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
-  const safeguards = styles.slice(styles.lastIndexOf("/* Final mobile conversation safeguards"));
+  const safeguards = styles.slice(styles.lastIndexOf("/* Mobile conversation layout:"));
   assert.match(safeguards, /\.chat-row\.mine\s*\{[\s\S]*justify-content:\s*flex-end\s*!important/);
   assert.match(safeguards, /\.chat-row\.mine \.chat-stack\s*\{[\s\S]*margin-left:\s*auto/);
   assert.match(safeguards, /\.chat-main-column > \.communication-lounge[\s\S]*position:\s*static\s*!important/);
