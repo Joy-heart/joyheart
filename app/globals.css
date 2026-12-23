@@ -3568,3 +3568,47 @@ body:has(.member-route-shell) {
   }
   .communication-lounge-close { min-height:38px; padding:0 11px; font-size:.82rem; }
 }
+
+
+/* Keep the call drawer compact so the message timeline remains the main surface. */
+.chat-main-column > .communication-lounge[aria-label="Communication lounge"]:has(.communication-lounge-heading) {
+  max-height: min(22dvh, 180px);
+  padding: 8px 10px;
+  gap: 6px;
+}
+.chat-main-column > .communication-lounge .communication-lounge-heading {
+  gap: 8px;
+  padding: 0 0 6px;
+}
+.chat-main-column > .communication-lounge .communication-lounge-heading h2 {
+  margin-top: 2px;
+  font-size: .92rem;
+}
+.chat-main-column > .communication-lounge .communication-lounge-heading .communication-private {
+  display: none;
+}
+.chat-main-column > .communication-lounge .communication-accordion > summary {
+  min-height: 38px;
+  padding: 7px 10px;
+  font-size: .82rem;
+}
+.chat-main-column > .communication-lounge .communication-accordion > :not(summary) {
+  margin: 0 8px 8px;
+}
+.chat-main-column > .communication-lounge .communication-live-call {
+  gap: 6px;
+  padding: 8px 10px;
+}
+.chat-main-column > .communication-lounge:has(.communication-call-media) {
+  max-height: min(56dvh, 480px);
+}
+@media (max-width: 640px) {
+  .chat-main-column > .communication-lounge[aria-label="Communication lounge"]:has(.communication-lounge-heading) {
+    max-height: min(22dvh, 170px);
+    margin-bottom: 4px;
+  }
+  .chat-layout .chat-messages {
+    min-height: 48dvh;
+    flex: 1 1 auto;
+  }
+}
