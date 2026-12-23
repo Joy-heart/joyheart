@@ -3515,9 +3515,6 @@ body:has(.member-route-shell) {
   background:var(--joy-ivory,#fffaf7);
   box-shadow:0 4px 18px rgba(48,37,42,.08);
 }
-.chat-main-column > .communication-lounge[aria-label="Communication lounge"]:not(:has(.communication-lounge-heading)) {
-  display:none;
-}
 .chat-main-column > .communication-lounge .communication-lounge-heading {
   padding:0 0 8px;
 }
