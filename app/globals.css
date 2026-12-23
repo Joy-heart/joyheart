@@ -3490,3 +3490,34 @@ body:has(.member-route-shell) {
     margin-top: 2px;
   }
 }
+
+
+/* WhatsApp-style inbox row metadata */
+.inbox-page .inbox-person-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; min-width:0; }
+.inbox-page .inbox-person-heading strong { min-width:0; }
+.inbox-page .inbox-person-heading time { flex:none; color:var(--joy-muted); font-size:.72rem; white-space:nowrap; }
+
+
+/* Keep the communication controls inline with the chat composer instead of
+   covering the conversation as a full-screen modal. */
+.chat-main-column > .communication-lounge[aria-label="Communication lounge"]:has(.communication-lounge-heading) {
+  display:grid;
+  position:relative;
+  inset:auto;
+  z-index:2;
+  max-height:min(48vh,420px);
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  padding:12px;
+  margin:0 0 8px;
+  border:1px solid var(--joy-border);
+  border-radius:16px;
+  background:var(--joy-ivory,#fffaf7);
+  box-shadow:0 4px 18px rgba(48,37,42,.08);
+}
+.chat-main-column > .communication-lounge .communication-lounge-heading {
+  padding:0 0 8px;
+}
+.chat-main-column > .communication-lounge .communication-coming {
+  padding:10px;
+}

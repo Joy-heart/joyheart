@@ -46,6 +46,7 @@ export default function ConversationClient({ conversationId, matchId, currentUse
   const [menuOpen, setMenuOpen] = useState(false);
   const [communicationOpen, setCommunicationOpen] = useState(false);
   const [callRequest, setCallRequest] = useState<{ type: "audio" | "video"; id: number } | null>(null);
+  const [otherMemberOnline, setOtherMemberOnline] = useState(false);
   const [undoPrefs, setUndoPrefs] = useState<ConversationPrefs | null>(null);
   const [reactions, setReactions] = useState<MessageReaction[]>([]);
   const [reactionsReady, setReactionsReady] = useState(false);
@@ -81,6 +82,21 @@ export default function ConversationClient({ conversationId, matchId, currentUse
       for (const url of urls) URL.revokeObjectURL(url);
     };
   }, [currentUserId, otherMemberId]);
+
+  useEffect(() => {
+    if (!supabase) return;
+    const channel = supabase.channel("joyheart-call-presence-" + conversationId, { config: { presence: { key: currentUserId } } });
+    const sync = () => {
+      const state = channel.presenceState() as Record<string, Array<{ online?: boolean }>>;
+      setOtherMemberOnline((state[otherMemberId] ?? []).some((entry) => entry.online === true));
+    };
+    channel.on("presence", { event: "sync" }, sync);
+    channel.subscribe((status) => {
+      if (status === "SUBSCRIBED") { void channel.track({ online: true, joinedAt: new Date().toISOString() }); sync(); }
+      else if (status === "CLOSED" || status === "CHANNEL_ERROR" || status === "TIMED_OUT") setOtherMemberOnline(false);
+    });
+    return () => { setOtherMemberOnline(false); void channel.untrack(); void supabase.removeChannel(channel); };
+  }, [conversationId, currentUserId, otherMemberId]);
 
   useEffect(() => {
     if (!prefs.markedUnreadAt || !prefsAvailable || !supabase) return;
@@ -450,7 +466,7 @@ export default function ConversationClient({ conversationId, matchId, currentUse
     <header className="chat-topbar">
       <button type="button" className="chat-back" onClick={() => router.push("/matches")} aria-label="Back to matches">‹</button>
       <ChatAvatar name={otherDisplayName} src={avatarDisplay(photos[otherMemberId], photoFailed[otherMemberId] === true) === "photo" ? photos[otherMemberId] ?? null : null} onFail={() => setPhotoFailed((current) => ({ ...current, [otherMemberId]: true }))} />
-      <div className="chat-topbar-copy"><strong>{otherDisplayName}</strong><span>{otherTyping ? "typing…" : "Your private conversation"}</span></div>
+      <div className="chat-topbar-copy"><strong>{otherDisplayName}</strong><span>{otherTyping ? "typing…" : otherMemberOnline ? "Active in this chat" : "Not active in this chat"}</span></div>
       {!conversationClosed ? <div className="chat-call-actions" role="group" aria-label="Call this member"><button type="button" className="chat-call-button" aria-label="Start audio call" title="Audio call" onClick={() => { setCallRequest({ type: "audio", id: Date.now() }); setCommunicationOpen(true); }}>☎</button><button type="button" className="chat-call-button" aria-label="Start video call" title="Video call" onClick={() => { setCallRequest({ type: "video", id: Date.now() }); setCommunicationOpen(true); }}>▣</button></div> : null}
       <button type="button" className="chat-topbar-menu" aria-expanded={menuOpen} aria-controls="conversation-menu" onClick={() => setMenuOpen((open) => !open)} aria-label="Conversation options">⋮</button>
     </header>
@@ -458,7 +474,6 @@ export default function ConversationClient({ conversationId, matchId, currentUse
       {!conversationClosed ? <p className="conversation-turn-indicator" role="status">{turnStatus}</p> : <p className="conversation-turn-indicator" role="status">Conversation closed</p>}
       {prefs.milestoneVisible && matchedAt ? <p className="conversation-milestone">Matched {new Date(matchedAt).toLocaleDateString()}</p> : null}
     </div>
-    <CommunicationLounge open={communicationOpen} conversationId={conversationId} closed={conversationClosed} otherName={otherDisplayName} callRequest={callRequest} onDraft={(text) => { setEditing(null); setReplyTo(null); setBody(text); setCommunicationOpen(false); }} onClose={() => setCommunicationOpen(false)} />
     {!prefs.safetyReminderDismissedAt ? <p className="conversation-safety"><span aria-hidden="true">♡</span> Keep personal details and meeting plans private. <button type="button" onClick={() => void updatePrefs({ safetyReminderDismissedAt: new Date().toISOString() })} aria-label="Dismiss safety reminder">×</button></p> : null}
     <div className="chat-messages" ref={scrollerRef} onScroll={() => {
       const scroller = scrollerRef.current;
@@ -480,7 +495,7 @@ export default function ConversationClient({ conversationId, matchId, currentUse
           {message.reply_to_message_id ? <div className="chat-reply-preview"><strong>{quoted ? (quoted.sender_id === currentUserId ? "You" : otherDisplayName) : "Earlier message"}</strong><span>{quoted ? replyExcerpt(quoted.deleted_at ? "Deleted message" : messageText(quoted.body)) : "Not in this view"}</span></div> : null}
           <div>{message.deleted_at ? "This message was deleted" : messageText(message.body)}</div>
           {!message.deleted_at && images.some((image) => image.messageId === message.id) ? <div className="chat-image-grid">{images.filter((image) => image.messageId === message.id).map((image) => <button type="button" key={image.id} onClick={() => setViewer({ items: images.filter((item) => item.messageId === message.id), index: images.filter((item) => item.messageId === message.id).findIndex((item) => item.id === image.id) })}><img src={"/api/conversation-media/images/" + image.id + "/thumb"} alt="" referrerPolicy="no-referrer" /></button>)}</div> : null}
-          <small style={{display:"block",opacity:.7,marginTop:6}}>{new Date(message.created_at).toLocaleString()}{message.edited_at && !message.deleted_at ? " · edited" : ""}{own && message.read_at ? " · Seen" : ""}</small>
+          <small style={{display:"block",opacity:.7,marginTop:6}}>{new Date(message.created_at).toLocaleString()}{message.edited_at && !message.deleted_at ? " · edited" : ""}{own && !message.deleted_at ? (message.read_at ? " · ✓✓ Seen" : " · ✓ Sent") : ""}</small>
           {!message.deleted_at && <div className="chat-message-tools">
             <button type="button" className="chat-message-more" aria-label="Message actions" aria-expanded={actionsFor === message.id} onClick={() => setActionsFor((current) => current === message.id ? null : message.id)}>⋯</button>
             {actionsFor === message.id && <div className="chat-message-actions" role="menu" aria-label="Message actions">
@@ -503,6 +518,7 @@ export default function ConversationClient({ conversationId, matchId, currentUse
     </div>
     {notice && <p className="member-alert" role="status">{notice} {undoPrefs ? <button type="button" onClick={() => { const previous = undoPrefs; setUndoPrefs(null); void updatePrefs(previous); }}>Undo</button> : null}</p>}
     <p className="chat-typing" role="status" aria-live="polite">{otherTyping ? "Typing…" : ""}</p>
+    <CommunicationLounge open={communicationOpen} conversationId={conversationId} otherMemberOnline={otherMemberOnline} closed={conversationClosed} otherName={otherDisplayName} callRequest={callRequest} onDraft={(text) => { setEditing(null); setReplyTo(null); setBody(text); setCommunicationOpen(false); }} onClose={() => setCommunicationOpen(false)} />
     {!conversationClosed && <form className="chat-compose" onSubmit={editing ? saveEdit : sendMessage}>
       {(replyTo || editing) && <div className="chat-compose-context">
         <div className="chat-compose-context-copy">

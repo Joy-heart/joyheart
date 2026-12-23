@@ -9,7 +9,7 @@ class CallRequestError extends Error {
 }
 type LiveCall = { id:string; conversation_id:string; caller_id:string; callee_id:string; call_type:"audio"|"video"; status:"ringing"|"active"|"ended"|"rejected"|"missed"; created_at:string };
 
-export default function LiveCallControls({conversationId,otherName,closed,myPermission,partnerPermission,currentUserId,permissionsLoaded,callRequest,open}:{conversationId:string;otherName:string;closed:boolean;myPermission:CallPermission;partnerPermission:CallPermission;currentUserId:string|null;permissionsLoaded:boolean;callRequest:{type:"audio"|"video";id:number}|null;open:boolean}) {
+export default function LiveCallControls({conversationId,otherName,otherMemberOnline,closed,myPermission,partnerPermission,currentUserId,permissionsLoaded,callRequest,open}:{conversationId:string;otherMemberOnline:boolean;otherName:string;closed:boolean;myPermission:CallPermission;partnerPermission:CallPermission;currentUserId:string|null;permissionsLoaded:boolean;callRequest:{type:"audio"|"video";id:number}|null;open:boolean}) {
  const [call,setCall]=useState<LiveCall|null>(null);
  const [busy,setBusy]=useState(false);
  const [status,setStatus]=useState("");
@@ -158,12 +158,13 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
  };
  async function start(type:"audio"|"video"){
   if(closed||busy||call)return;
+  if(!otherMemberOnline){setStatus(otherName+" is offline right now.");return;}
   if(myPermission==="none"||partnerPermission==="none"||(type==="video"&&(myPermission!=="video"||partnerPermission!=="video"))){setStatus("Both members must allow this call type first.");return;}
   setBusy(true);setStatus("Calling "+otherName+"…");
   try{const data=await api("/api/conversations/"+encodeURIComponent(conversationId)+"/calls","POST",{callType:type});setCall(data.call);}
   catch(e){setStatus(e instanceof Error?e.message:"Could not start the call.");}finally{setBusy(false);}
  }
- useEffect(()=>{if(!callRequest||!permissionsLoaded||!currentUserId||handledCallRequest.current===callRequest.id)return;const allowed=callRequest.type==="audio"?myPermission!=="none"&&partnerPermission!=="none":myPermission==="video"&&partnerPermission==="video";if(!allowed)return;handledCallRequest.current=callRequest.id;void start(callRequest.type);},[callRequest,permissionsLoaded,currentUserId,myPermission,partnerPermission]);
+ useEffect(()=>{if(!callRequest||!permissionsLoaded||!currentUserId||handledCallRequest.current===callRequest.id)return;const allowed=callRequest.type==="audio"?myPermission!=="none"&&partnerPermission!=="none":myPermission==="video"&&partnerPermission==="video";if(!allowed){handledCallRequest.current=callRequest.id;setStatus("Call permission is not enabled by both members yet. Open Connection Lounge to grant consent.");return;}if(!otherMemberOnline){handledCallRequest.current=callRequest.id;setStatus(otherName+" is offline right now.");return;}handledCallRequest.current=callRequest.id;void start(callRequest.type);},[callRequest,permissionsLoaded,currentUserId,myPermission,partnerPermission,otherMemberOnline,otherName]);
  async function transition(next:"active"|"rejected"|"ended"){
   if(!call||busy)return;setBusy(true);
   try{
@@ -204,9 +205,9 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
  }
  useEffect(()=>{if(call?.status==="active"){if(!peer.current)void connect(call);}else{if(busyNegotiating.current||peer.current||localStreamRef.current)stopMedia();}},[call?.id,call?.status,stopMedia]);
 
- if(!open&&!call)return null;
+ if(!open&&!call&&!status)return null;
 
- return <div className="communication-coming communication-live-call"><div><strong>Audio and video calls</strong><span>Calls are available only when both members have granted the matching permission.</span><div className="communication-actions" role="group" aria-label="Start an audio or video call"><button type="button" className="member-action secondary" disabled={closed||busy||!!call||myPermission==="none"||partnerPermission==="none"} onClick={()=>void start("audio")}>Call audio</button><button type="button" className="member-action secondary" disabled={closed||busy||!!call||myPermission!=="video"||partnerPermission!=="video"} onClick={()=>void start("video")}>Call video</button></div>
+ return <div className="communication-coming communication-live-call"><div><strong>Audio and video calls</strong><span>{otherMemberOnline?"Active in this chat · calls require mutual permission.":"Not active in this chat · calls may be unavailable right now."}</span><div className="communication-actions" role="group" aria-label="Start an audio or video call"><button type="button" className="member-action secondary" disabled={closed||busy||!!call||myPermission==="none"||partnerPermission==="none"} onClick={()=>void start("audio")}>Call audio</button><button type="button" className="member-action secondary" disabled={closed||busy||!!call||myPermission!=="video"||partnerPermission!=="video"} onClick={()=>void start("video")}>Call video</button></div>
  {call?<><span>{call.status==="ringing"?(call.caller_id===currentUserId?"Calling "+otherName+"…":otherName+" is calling you."):"Call in progress · "+call.call_type}</span><div className="communication-call-media"><video ref={videoEl} autoPlay muted playsInline className={call.call_type==="video"?"communication-call-video":"communication-call-video audio-only"}/><audio ref={audioEl} autoPlay playsInline/></div>{localStream&&call.call_type==="video"?<video ref={localVideoEl} autoPlay muted playsInline className="communication-call-local-video"/>:null}<div className="communication-actions" role="group" aria-label="Call controls">{call.status==="ringing"&&call.callee_id===currentUserId?<><button type="button" className="member-action secondary" disabled={busy} onClick={()=>void transition("active")}>Answer</button><button type="button" className="member-action secondary" disabled={busy} onClick={()=>void transition("rejected")}>Decline</button></>:null}{call.status==="ringing"&&call.caller_id===currentUserId?<button type="button" className="member-action secondary" disabled={busy} onClick={()=>void transition("ended")}>Cancel</button>:null}{call.status==="active"?<><button type="button" className="member-action secondary" disabled={!localStream} onClick={toggleMute}>{muted?"Unmute":"Mute"}</button>{call.call_type==="video"?<><button type="button" className="member-action secondary" disabled={!localStream} onClick={toggleCamera}>{cameraOn?"Camera off":"Camera on"}</button><button type="button" className="member-action secondary" disabled={busy||!localStream} onClick={()=>void switchCamera()}>Switch camera</button></>:null}<button type="button" className="member-action secondary" disabled={busy} onClick={()=>void transition("ended")}>End call</button></>:null}</div></>:null}
  {status?<span role="status" aria-live="polite">{status}</span>:null}</div><span className="communication-disabled">{call?.status??"Ready"}</span></div>;
 }

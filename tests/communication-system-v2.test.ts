@@ -427,7 +427,7 @@ test("incoming call polling stays mounted while the connection lounge is collaps
   assert.doesNotMatch(conversation, /\{communicationOpen \? <CommunicationLounge/);
   assert.match(lounge, /<LiveCallControls open=\{open\}/);
   assert.match(controls, /setInterval\(\(\)=>void refresh\(\),2500\)/);
-  assert.match(controls, /if\(!open&&!call\)return null/);
+  assert.match(controls, /if\(!open&&!call&&!status\)return null/);
 });
 
 
