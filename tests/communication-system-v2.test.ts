@@ -502,3 +502,12 @@ test("inactive call availability stays out of the chat until call controls are o
   assert.match(styles, /grid-template-areas:[\s\S]*"input voice photo send"/);
   assert.match(styles, /\.chat-compose textarea[\s\S]*min-height:\s*42px/);
 });
+
+
+test("JoyHeart conversation uses distinct message bubbles and a unified mobile composer", () => {
+  const styles = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+  assert.match(styles, /\.chat-bubble\.mine[\s\S]*background:\s*#f9e6ed/);
+  assert.match(styles, /\.chat-row\.mine \.chat-stack/);
+  assert.match(styles, /\.chat-compose textarea[\s\S]*border:\s*0/);
+  assert.match(styles, /\.chat-compose \.chat-send-button[\s\S]*border-radius:\s*50%/);
+});
