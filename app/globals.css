@@ -3572,6 +3572,11 @@ body:has(.member-route-shell) {
 
 /* Keep the call drawer compact so the message timeline remains the main surface. */
 .chat-main-column > .communication-lounge[aria-label="Communication lounge"]:has(.communication-lounge-heading) {
+  position: static;
+  inset: auto;
+  z-index: auto;
+  overflow: visible;
+  width: auto;
   max-height: min(22dvh, 180px);
   padding: 8px 10px;
   gap: 6px;
