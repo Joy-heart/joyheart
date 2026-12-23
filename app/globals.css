@@ -3490,3 +3490,9 @@ body:has(.member-route-shell) {
     margin-top: 2px;
   }
 }
+
+
+/* WhatsApp-style inbox row metadata */
+.inbox-page .inbox-person-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; min-width:0; }
+.inbox-page .inbox-person-heading strong { min-width:0; }
+.inbox-page .inbox-person-heading time { flex:none; color:var(--joy-muted); font-size:.72rem; white-space:nowrap; }
