@@ -511,3 +511,14 @@ test("JoyHeart conversation uses distinct message bubbles and a unified mobile c
   assert.match(styles, /\.chat-compose textarea[\s\S]*border:\s*0/);
   assert.match(styles, /\.chat-compose \.chat-send-button[\s\S]*border-radius:\s*50%/);
 });
+
+
+test("chat overlays cannot cover the composer and sent bubbles align to the right", () => {
+  const styles = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+  const safeguards = styles.slice(styles.lastIndexOf("/* Final mobile conversation safeguards"));
+  assert.match(safeguards, /\.chat-row\.mine\s*\{[\s\S]*justify-content:\s*flex-end\s*!important/);
+  assert.match(safeguards, /\.chat-row\.mine \.chat-stack\s*\{[\s\S]*margin-left:\s*auto/);
+  assert.match(safeguards, /\.chat-main-column > \.communication-lounge[\s\S]*position:\s*static\s*!important/);
+  assert.match(safeguards, /body:has\(\.chat-layout\) \.joyheart-notices \.pwa-install-banner\s*\{[\s\S]*display:\s*none\s*!important/);
+  assert.match(safeguards, /\.chat-compose\s*\{[\s\S]*z-index:\s*6/);
+});
