@@ -3949,3 +3949,75 @@ body:has(.member-route-shell) {
   .chat-compose .chat-image-picker { width: 36px; min-width: 36px; height: 40px; min-height: 40px; }
   .chat-compose .chat-send-button { width: 42px; min-width: 42px; height: 42px; min-height: 42px; }
 }
+
+
+/* Final mobile conversation safeguards: no floating UI may cover chat controls. */
+.chat-row.mine {
+  justify-content: flex-end !important;
+}
+.chat-row.mine .chat-stack {
+  width: fit-content;
+  margin-left: auto;
+  align-self: flex-end;
+  align-items: flex-end;
+}
+.chat-row:not(.mine) .chat-stack {
+  margin-right: auto;
+  align-self: flex-start;
+  align-items: flex-start;
+}
+.chat-main-column > .communication-lounge[aria-label="Communication lounge"]:has(.communication-lounge-heading) {
+  position: static !important;
+  inset: auto !important;
+  z-index: 1;
+  display: grid;
+  width: 100%;
+  max-width: 100%;
+  max-height: min(28dvh, 220px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin: 0;
+}
+.chat-main-column > .communication-lounge:has(.communication-call-media) {
+  max-height: min(42dvh, 320px);
+}
+.chat-main-column > .communication-lounge .communication-call-video {
+  max-height: min(24dvh, 180px);
+}
+body:has(.chat-layout) .joyheart-notices .pwa-install-banner {
+  display: none !important;
+}
+body:has(.chat-layout) .joyheart-notices {
+  pointer-events: none;
+}
+body:has(.chat-layout) .joyheart-notices > * {
+  pointer-events: auto;
+}
+@media (max-width: 760px) {
+  .chat-layout.member-panel {
+    min-height: calc(100dvh - 64px);
+  }
+  .chat-main-column {
+    min-height: calc(100dvh - 82px);
+    display: flex;
+    flex-direction: column;
+  }
+  .chat-main-column > .communication-lounge[aria-label="Communication lounge"]:has(.communication-lounge-heading) {
+    flex: 0 1 auto;
+    max-height: min(28dvh, 210px);
+  }
+  .chat-main-column > .communication-lounge:has(.communication-call-media) {
+    max-height: min(38dvh, 280px);
+  }
+  .chat-messages {
+    min-height: 28dvh;
+    flex: 1 1 auto;
+  }
+  .chat-compose {
+    position: sticky;
+    bottom: 0;
+    z-index: 6;
+    flex: 0 0 auto;
+    margin-bottom: max(4px, env(safe-area-inset-bottom));
+  }
+}
