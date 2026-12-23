@@ -3689,3 +3689,11 @@ body:has(.chat-layout) .joyheart-notices > * { pointer-events:auto; }
     overflow: auto;
   }
 }
+
+/* Reserve a composer slot for the photo gallery when attachments already exist. */
+.chat-compose:has(.chat-gallery-button) { grid-template-columns:minmax(0,1fr) 40px 40px 40px 44px; grid-template-areas:"context context context context context" "drafts drafts drafts drafts drafts" "input voice photo gallery send"; }
+.chat-compose .chat-gallery-button { grid-area:gallery; align-self:end; width:40px; min-width:40px; height:42px; min-height:42px; margin:0; padding:0; border:0; border-radius:50%; }
+@media (max-width:760px) {
+  .chat-compose:has(.chat-gallery-button) { grid-template-columns:minmax(0,1fr) 36px 36px 36px 42px; }
+  .chat-compose .chat-gallery-button { width:36px; min-width:36px; height:40px; min-height:40px; }
+}
