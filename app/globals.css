@@ -3530,7 +3530,7 @@ body:has(.member-route-shell) {
   gap:8px;
 }
 .communication-lounge-heading { grid-template-columns:minmax(0,1fr) auto; align-items:center; padding:2px 0 8px; }
-.communication-lounge-heading h2 { font:750 1rem/1.25 inherit; letter-spacing:0; }
+.communication-lounge-heading h2 { font-family:inherit; font-size:1rem; font-weight:750; line-height:1.25; letter-spacing:0; }
 .communication-lounge-heading .communication-eyebrow { font-size:.62rem; }
 .communication-lounge-heading .communication-private { display:block; grid-column:auto; font-size:.75rem; }
 .communication-accordion {
