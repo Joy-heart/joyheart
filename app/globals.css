@@ -3895,3 +3895,16 @@ body:has(.chat-layout) .joyheart-notices > * { pointer-events:auto; }
     max-height: 42px !important;
   }
 }
+
+
+/* Keep the mobile message field to a single compact line until the user types
+   enough text to scroll; the previous intrinsic textarea height wasted space. */
+@media (max-width: 760px) {
+  .chat-layout .chat-compose textarea {
+    height: 44px !important;
+    min-height: 44px !important;
+    max-height: 44px !important;
+    padding: 10px 13px !important;
+    overflow-y: auto !important;
+  }
+}
