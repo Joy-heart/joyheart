@@ -3908,3 +3908,109 @@ body:has(.chat-layout) .joyheart-notices > * { pointer-events:auto; }
     overflow-y: auto !important;
   }
 }
+
+
+/* WhatsApp-inspired mobile conversation surface, retaining JoyHeart colours. */
+@media (max-width: 760px) {
+  .chat-layout {
+    gap: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+    border-radius: 18px !important;
+    background: #fffdfc !important;
+  }
+  .chat-layout .chat-main-column {
+    display: flex !important;
+    flex-direction: column !important;
+    min-width: 0 !important;
+    min-height: min(72dvh, 760px) !important;
+    gap: 0 !important;
+  }
+  .chat-layout .chat-topbar {
+    min-height: 62px !important;
+    padding: 8px 12px !important;
+    gap: 10px !important;
+    border-bottom: 1px solid rgba(100,29,59,.09) !important;
+    background: #fff !important;
+  }
+  .chat-layout .chat-topbar .chat-avatar,
+  .chat-layout .chat-topbar .chat-avatar-fallback {
+    width: 42px !important;
+    height: 42px !important;
+    min-width: 42px !important;
+    flex-basis: 42px !important;
+  }
+  .chat-layout .chat-topbar-copy {
+    min-width: 0 !important;
+    flex: 1 1 auto !important;
+  }
+  .chat-layout .chat-topbar-copy strong {
+    display: block !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+    font-size: 1rem !important;
+  }
+  .chat-layout .chat-topbar-copy span {
+    display: block !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+    font-size: .72rem !important;
+  }
+  .chat-layout .chat-call-actions { gap: 2px !important; }
+  .chat-layout .chat-call-button,
+  .chat-layout .chat-topbar-menu {
+    width: 38px !important;
+    min-width: 38px !important;
+    height: 40px !important;
+    min-height: 40px !important;
+    padding: 0 !important;
+  }
+  .chat-layout .chat-simple-status {
+    min-height: 0 !important;
+    padding: 5px 12px !important;
+    background: #fff8f4 !important;
+    border-bottom: 1px solid rgba(100,29,59,.06) !important;
+  }
+  .chat-layout .chat-simple-status .conversation-turn-indicator {
+    margin: 0 !important;
+    color: #76656d !important;
+    font-size: .72rem !important;
+    line-height: 1.35 !important;
+  }
+  .chat-layout .chat-simple-status .conversation-milestone { display: none !important; }
+  .chat-layout .chat-messages {
+    flex: 1 1 auto !important;
+    min-height: 280px !important;
+    max-height: min(62dvh, 680px) !important;
+    gap: 9px !important;
+    padding: 14px 12px !important;
+    border-radius: 0 !important;
+    background-color: #fbf6f2 !important;
+    background-image:
+      radial-gradient(circle at 18px 18px, rgba(100,29,59,.035) 1.2px, transparent 1.5px),
+      radial-gradient(circle at 54px 54px, rgba(217,130,145,.04) 1.2px, transparent 1.5px) !important;
+    background-size: 72px 72px !important;
+  }
+  .chat-layout .chat-row > .chat-avatar,
+  .chat-layout .chat-row > .chat-avatar-fallback { display: none !important; }
+  .chat-layout .chat-row { width: 100% !important; gap: 0 !important; }
+  .chat-layout .chat-stack { max-width: 88% !important; }
+  .chat-layout .chat-row .chat-bubble {
+    max-width: 100% !important;
+    padding: 9px 12px !important;
+    border: 1px solid rgba(100,29,59,.045) !important;
+    border-radius: 16px 16px 16px 5px !important;
+    background: #fff !important;
+    color: #30252a !important;
+    line-height: 1.45 !important;
+    box-shadow: 0 1px 2px rgba(40,25,32,.05) !important;
+  }
+  .chat-layout .chat-row.mine .chat-bubble {
+    border-radius: 16px 16px 5px 16px !important;
+    background: #f6dfe6 !important;
+    color: #30252a !important;
+  }
+  .chat-layout .chat-compose { margin-top: 0 !important; }
+}
