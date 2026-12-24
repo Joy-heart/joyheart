@@ -26,7 +26,7 @@ test("image captions stay empty only for a real image and never clear text by ac
   assert.equal(imageDraftsSendable("   ", [{ status: "ready" }]), false);
   assert.equal(imageDraftsSendable("caption", [{ status: "uploading" }]), false);
   assert.equal(imageDraftsSendable("caption", [{ status: "ready" }, { status: "ready" }, { status: "ready" }, { status: "ready" }, { status: "ready" }]), false);
-  assert.equal(MESSAGE_FIELDS, "id,sender_id,body,created_at,read_at,reply_to_message_id,edited_at,deleted_at");
+  assert.equal(MESSAGE_FIELDS, "id,sender_id,body,created_at,delivered_at,read_at,reply_to_message_id,edited_at,deleted_at");
 });
 
 test("conversation image delivery does not use the profile photo bucket or message columns", () => {
