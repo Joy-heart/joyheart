@@ -36,7 +36,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
     const session = Array.isArray(data) ? data[0] : data;
     if (error?.code === "P0001") return voiceJsonError("Too many call attempts. Please wait a few minutes.", 429);
     if (error || !session || typeof session.id !== "string" || !UUID.test(session.id)) {
-      return voiceJsonError("A call could not be started. Check mutual call consent and try again.", 409);
+      return voiceJsonError("A call invitation could not be created. Check that this conversation is still available and try again.", 409);
     }
     return Response.json({ ok: true, call: session }, { status: 201, headers: HEADERS });
   } catch {
