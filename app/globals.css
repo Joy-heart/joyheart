@@ -4037,3 +4037,26 @@ body:has(.chat-layout) .joyheart-notices > * { pointer-events:auto; }
     box-shadow: 0 16px 48px rgba(48,37,42,.22);
   }
 }
+
+
+/* Compact mobile call panel: keep the approved chat surface unchanged. */
+@media (max-width: 640px) {
+  .chat-layout.communication-open .chat-compose { display: none !important; }
+  .chat-layout.communication-open .communication-lounge[aria-label="Communication lounge"]:has(.communication-lounge-heading) {
+    position: fixed !important;
+    inset: calc(12px + env(safe-area-inset-top)) 10px calc(82px + env(safe-area-inset-bottom)) !important;
+    z-index: 120 !important;
+    display: grid !important;
+    width: auto !important;
+    max-width: none !important;
+    max-height: none !important;
+    overflow-y: auto !important;
+    margin: 0 !important;
+    padding: 14px !important;
+    gap: 10px !important;
+    border: 1px solid var(--joy-border);
+    border-radius: 20px;
+    background: var(--joy-ivory, #fffaf7);
+    box-shadow: 0 16px 48px rgba(48,37,42,.22);
+  }
+}
