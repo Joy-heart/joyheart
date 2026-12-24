@@ -79,6 +79,7 @@ test("communication lounge is integrated additively without replacing existing c
   const client = readFileSync(new URL("../app/components/messaging/ConversationClient.tsx", import.meta.url), "utf8");
   const page = readFileSync(new URL("../app/messages/[conversationId]/page.tsx", import.meta.url), "utf8");
   const voicePlayback = readFileSync(new URL("../app/api/conversation-media/voice-notes/[id]/route.ts", import.meta.url), "utf8");
+  const liveCallControls = readFileSync(new URL("../components/messaging/LiveCallControls.tsx", import.meta.url), "utf8");
   assert.match(lounge, /<OpeningActs/);
   assert.match(lounge, /<OpeningActs/);
   assert.match(lounge, /Private voice notes/);
@@ -99,8 +100,8 @@ test("communication lounge is integrated additively without replacing existing c
   assert.match(lounge, /conversation-media\/voice-notes/);
   assert.match(lounge, /deleteVoiceNote/);
   assert.match(lounge, /preload="none"/);
-  assert.match(lounge, /Calls require mutual permission/);
-  assert.match(lounge, /recipient gives permission by choosing Answer/);
+  assert.doesNotMatch(lounge, /Calls require mutual permission|recipient gives permission by choosing Answer/);
+  assert.match(liveCallControls, /call\.status===\"ringing\"&&call\.callee_id===currentUserId[\s\S]*>Answer<\/button>/);
   assert.doesNotMatch(lounge, /joyheart_set_call_permission|conversation_call_permissions/);
   assert.match(lounge, /if\(voiceBusy\)return/);
   assert.match(lounge, /You can still remove voice notes you sent/);
