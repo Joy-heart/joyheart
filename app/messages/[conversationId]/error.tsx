@@ -21,6 +21,7 @@ export default function ConversationError({
   }, [error]);
 
   const reference = error.digest?.trim() || "No error reference supplied";
+  const technicalMessage = `${error.name || "Error"}: ${error.message || "No error message supplied"}`.slice(0, 400);
 
   return (
     <main className="member-area">
@@ -32,6 +33,10 @@ export default function ConversationError({
         <details className="member-alert">
           <summary>Error reference</summary>
           <p>{reference}</p>
+        </details>
+        <details className="member-alert">
+          <summary>Technical details</summary>
+          <p>{technicalMessage}</p>
         </details>
         <div className="member-actions">
           <button type="button" className="member-action" onClick={() => reset()}>
