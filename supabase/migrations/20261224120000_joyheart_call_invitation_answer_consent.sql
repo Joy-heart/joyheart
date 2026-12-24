@@ -10,7 +10,6 @@ language plpgsql volatile security definer set search_path = ''
 as $call$
 declare
   v_pair record;
-  v_callee uuid;
   v_id uuid;
 begin
   if p_actor_id is null or p_call_type not in ('audio', 'video') then
@@ -27,11 +26,13 @@ begin
     pg_catalog.hashtextextended(v_pair.member_low::text || ':' || v_pair.member_high::text, 481516)
   );
 
-  select user_id into v_callee
-    from public.conversation_call_permissions p
-    where p.conversation_id = p_conversation_id and p.user_id <> p_actor_id;
-
-  if v_callee is null then
+  -- The verified conversation pair is the source of the invited member.
+  -- Do not depend on legacy call-permission rows: Answer is the consent action.
+  if p_actor_id = v_pair.member_low then
+    v_callee := v_pair.member_high;
+  elsif p_actor_id = v_pair.member_high then
+    v_callee := v_pair.member_low;
+  else
     raise exception 'Call unavailable' using errcode = '42501';
   end if;
 
