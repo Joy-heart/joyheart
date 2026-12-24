@@ -158,13 +158,12 @@ export default function LiveCallControls({conversationId,otherName,otherMemberOn
  };
  async function start(type:"audio"|"video"){
   if(closed||busy||call)return;
-  if(!otherMemberOnline){setStatus(otherName+" is offline right now.");return;}
   if(myPermission==="none"||partnerPermission==="none"||(type==="video"&&(myPermission!=="video"||partnerPermission!=="video"))){setStatus("Both members must allow this call type first.");return;}
   setBusy(true);setStatus("Calling "+otherName+"…");
   try{const data=await api("/api/conversations/"+encodeURIComponent(conversationId)+"/calls","POST",{callType:type});setCall(data.call);}
   catch(e){setStatus(e instanceof Error?e.message:"Could not start the call.");}finally{setBusy(false);}
  }
- useEffect(()=>{if(!callRequest||!permissionsLoaded||!currentUserId||handledCallRequest.current===callRequest.id)return;const allowed=callRequest.type==="audio"?myPermission!=="none"&&partnerPermission!=="none":myPermission==="video"&&partnerPermission==="video";if(!allowed){handledCallRequest.current=callRequest.id;setStatus("Call permission is not enabled by both members yet. Open Connection Lounge to grant consent.");return;}if(!otherMemberOnline){handledCallRequest.current=callRequest.id;setStatus(otherName+" is offline right now.");return;}handledCallRequest.current=callRequest.id;void start(callRequest.type);},[callRequest,permissionsLoaded,currentUserId,myPermission,partnerPermission,otherMemberOnline,otherName]);
+ useEffect(()=>{if(!callRequest||!permissionsLoaded||!currentUserId||handledCallRequest.current===callRequest.id)return;const allowed=callRequest.type==="audio"?myPermission!=="none"&&partnerPermission!=="none":myPermission==="video"&&partnerPermission==="video";if(!allowed){handledCallRequest.current=callRequest.id;setStatus("Call permission is not enabled by both members yet. Open Connection Lounge to grant consent.");return;}handledCallRequest.current=callRequest.id;void start(callRequest.type);},[callRequest,permissionsLoaded,currentUserId,myPermission,partnerPermission,otherMemberOnline,otherName]);
  async function transition(next:"active"|"rejected"|"ended"){
   if(!call||busy)return;setBusy(true);
   try{
