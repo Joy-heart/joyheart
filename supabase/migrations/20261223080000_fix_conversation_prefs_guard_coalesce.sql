@@ -1,6 +1,6 @@
 -- Repair the conversation preference guard installed by
 -- 20261218140000_joyheart_conversation_member_prefs.sql.
--- COALESCE is SQL syntax, not a schema-qualified function in pg_catalog.
+-- COALESCE and NULLIF are SQL syntax, not schema-qualified functions.
 
 create or replace function private.joyheart_guard_conversation_prefs()
 returns trigger
@@ -21,7 +21,7 @@ begin
   ) then
     raise exception 'JOYHEART_CONVERSATION_UNAVAILABLE' using errcode = '42501';
   end if;
-  new.list_label := pg_catalog.nullif(pg_catalog.btrim(coalesce(new.list_label, '')), '');
+  new.list_label := nullif(pg_catalog.btrim(coalesce(new.list_label, '')), '');
   if new.list_label is not null and pg_catalog.char_length(new.list_label) > 40 then
     raise exception 'JOYHEART_LIST_LABEL' using errcode = '22023';
   end if;
