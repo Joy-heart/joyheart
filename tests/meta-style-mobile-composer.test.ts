@@ -1,0 +1,23 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
+const styles = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+const conversation = readFileSync(new URL("../app/components/messaging/ConversationClient.tsx", import.meta.url), "utf8");
+
+test("mobile chat composer uses one compact Meta-style control row", () => {
+  assert.match(styles, /\.member-route-shell \.chat-layout \.chat-compose\s*\{[\s\S]*?grid-template-areas:[\s\S]*?"input voice photo send"/);
+  assert.match(styles, /\.member-route-shell \.chat-layout \.chat-compose textarea\s*\{[\s\S]*?min-height:\s*44px[\s\S]*?max-height:\s*116px/);
+  assert.match(styles, /\.member-route-shell \.chat-layout \.chat-compose \.chat-voice-open\s*\{[\s\S]*?grid-area:\s*voice/);
+  assert.match(styles, /\.member-route-shell \.chat-layout \.chat-compose \.chat-image-picker\s*\{[\s\S]*?grid-area:\s*photo/);
+  assert.match(styles, /\.member-route-shell \.chat-layout \.chat-compose > button\[type="submit"\]\s*\{[\s\S]*?grid-area:\s*send/);
+  assert.match(styles, /@media \(max-width:\s*420px\)/);
+  assert.match(conversation, /className="member-action secondary chat-voice-open"/);
+  assert.match(conversation, /className="member-action secondary chat-image-picker"/);
+  assert.match(conversation, /className="member-action chat-send-button"/);
+});
+
+test("reply context and image drafts remain full-width rows above the composer controls", () => {
+  assert.match(styles, /\.member-route-shell \.chat-layout \.chat-compose \.chat-compose-context,[\s\S]*?grid-column:\s*1 \/ -1/);
+  assert.match(styles, /\.member-route-shell \.chat-layout \.chat-compose \.chat-drafts\s*\{[\s\S]*?grid-column:\s*1 \/ -1/);
+});
