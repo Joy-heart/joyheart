@@ -90,7 +90,7 @@ export default function ConversationClient({ conversationId, matchId, currentUse
       const state = channel.presenceState() as Record<string, Array<{ online?: boolean }>>;
       setOtherMemberOnline((state[otherMemberId] ?? []).some((entry) => entry.online === true));
     };
-    channel.on("presence", { event: "sync" }, sync);
+    channel.on("presence", { event: "sync" }, sync).on("presence", { event: "join" }, sync).on("presence", { event: "leave" }, sync);
     channel.subscribe((status) => {
       if (status === "SUBSCRIBED") { void channel.track({ online: true, joinedAt: new Date().toISOString() }); sync(); }
       else if (status === "CLOSED" || status === "CHANNEL_ERROR" || status === "TIMED_OUT") setOtherMemberOnline(false);

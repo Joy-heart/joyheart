@@ -430,7 +430,7 @@ test("incoming call polling stays mounted while the connection lounge is collaps
   assert.doesNotMatch(conversation, /\{communicationOpen \? <CommunicationLounge/);
   assert.match(lounge, /<LiveCallControls open=\{open\}/);
   assert.match(controls, /setInterval\(\(\)=>void refresh\(\),2500\)/);
-  assert.match(controls, /if\(!open&&!call&&!status\)return null/);
+  assert.match(controls, /if\(!open&&!call\)return null/);
 });
 
 
@@ -472,4 +472,74 @@ test("repeated call invitations are rate limited server-side", () => {
   const route = readFileSync(new URL("../app/api/conversations/[conversationId]/calls/route.ts", import.meta.url), "utf8");
   assert.match(lifecycle, /count\(\*\)[\s\S]*created_at > now\(\) - interval '5 minutes'[\s\S]*>= 5/);
   assert.match(route, /error\?\.code === "P0001"[\s\S]*429/);
+});
+
+
+test("mobile connection tools stay compact and leave the message composer available", () => {
+  const styles = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+  const compact = styles.slice(styles.lastIndexOf("/* Mobile conversation layout:"));
+  assert.match(compact, /max-height:\s*min\(28dvh,\s*220px\)/);
+  assert.match(compact, /max-height:\s*min\(28dvh,\s*210px\)/);
+  assert.match(compact, /\.chat-messages\s*\{[\s\S]*?flex:\s*1 1 auto/);
+  assert.match(compact, /\.communication-call-media/);
+  assert.match(compact, /position:\s*static/);
+  assert.match(compact, /inset:\s*auto/);
+});
+
+
+test("chat presence refreshes on sync, join and leave, and disabled calls explain the actual state", () => {
+  const conversation = readFileSync(new URL("../app/components/messaging/ConversationClient.tsx", import.meta.url), "utf8");
+  const controls = readFileSync(new URL("../components/messaging/LiveCallControls.tsx", import.meta.url), "utf8");
+  assert.match(conversation, /event: "sync"[\s\S]*event: "join"[\s\S]*event: "leave"/);
+  assert.match(controls, /error\.status===503\)setStatus\("Live calling is not enabled right now\. You can keep messaging\."\)/);
+});
+
+
+test("inactive call availability stays out of the chat until call controls are opened", () => {
+  const controls = readFileSync(new URL("../components/messaging/LiveCallControls.tsx", import.meta.url), "utf8");
+  const styles = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+  assert.match(controls, /if\(!open&&!call\)return null/);
+  assert.match(styles, /grid-template-areas:[\s\S]*"input voice photo send"/);
+  assert.match(styles, /\.chat-compose \.chat-voice-open\s*\{\s*grid-area:\s*voice/);
+  assert.match(styles, /\.chat-compose \.chat-image-picker\s*\{\s*grid-area:\s*photo/);
+  assert.match(styles, /\.chat-compose textarea[\s\S]*min-height:\s*42px/);
+});
+
+
+test("JoyHeart conversation uses distinct message bubbles and a unified mobile composer", () => {
+  const styles = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+  assert.match(styles, /\.chat-bubble\.mine[\s\S]*background:\s*#f9e6ed/);
+  assert.match(styles, /\.chat-row\.mine \.chat-stack/);
+  assert.match(styles, /\.chat-compose textarea[\s\S]*border:\s*0/);
+  assert.match(styles, /\.chat-compose \.chat-send-button[\s\S]*border-radius:\s*50%/);
+});
+
+
+test("chat overlays cannot cover the composer and sent bubbles align to the right", () => {
+  const styles = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+  const safeguards = styles.slice(styles.lastIndexOf("/* Mobile conversation layout:"));
+  assert.match(safeguards, /\.chat-row\.mine\s*\{[\s\S]*justify-content:\s*flex-end\s*!important/);
+  assert.match(safeguards, /\.chat-row\.mine \.chat-stack\s*\{[\s\S]*margin-left:\s*auto/);
+  assert.match(safeguards, /\.chat-main-column > \.communication-lounge[\s\S]*position:\s*static\s*!important/);
+  assert.match(safeguards, /body:has\(\.chat-layout\) \.joyheart-notices \.pwa-install-banner\s*\{[\s\S]*display:\s*none\s*!important/);
+  assert.match(safeguards, /\.chat-compose\s*\{[\s\S]*z-index:\s*6/);
+});
+
+
+test("mobile chat keeps cookie consent controls compact and accessible", () => {
+  const styles = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+  const consent = styles.slice(styles.lastIndexOf("/* Keep cookie choices available"));
+  assert.match(consent, /body:has\(\.chat-layout\) \.joyheart-notices:has\(\.jh-consent\)/);
+  assert.match(consent, /max-height:\s*min\(112px,\s*18dvh\)/);
+  assert.match(consent, /\.jh-consent-actions button[\s\S]*min-height:\s*30px/);
+  assert.match(consent, /\.jh-consent-options[\s\S]*overflow:\s*auto/);
+});
+
+
+test("mobile composer reserves a dedicated gallery slot when photo attachments exist", () => {
+  const conversation = readFileSync(new URL("../app/components/messaging/ConversationClient.tsx", import.meta.url), "utf8");
+  const styles = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+  assert.match(conversation, /className="[^"]*\bchat-gallery-button\b[^"]*"/);
+  assert.match(styles, /\.chat-compose:has\(\.chat-gallery-button\)[\s\S]*"input voice photo gallery send"/);
+  assert.match(styles, /\.chat-compose \.chat-gallery-button\s*\{\s*grid-area:\s*gallery/);
 });
