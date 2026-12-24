@@ -7,11 +7,11 @@ const conversation = readFileSync(new URL("../app/components/messaging/Conversat
 
 test("mobile chat composer uses one compact Meta-style control row", () => {
   assert.match(styles, /\.chat-layout \.chat-compose\s*\{[\s\S]*?grid-template-areas:[\s\S]*?"input voice photo send"/);
-  assert.match(styles, /\.chat-layout \.chat-compose textarea\s*\{[\s\S]*?min-height:\s*44px[\s\S]*?max-height:\s*116px/);
+  assert.match(styles, /\.chat-layout \.chat-compose textarea\s*\{[\s\S]*?min-height:\s*40px[\s\S]*?max-height:\s*84px/);
   assert.match(styles, /\.chat-layout \.chat-compose \.chat-voice-open\s*\{[\s\S]*?grid-area:\s*voice/);
   assert.match(styles, /\.chat-layout \.chat-compose \.chat-image-picker\s*\{[\s\S]*?grid-area:\s*photo/);
   assert.match(styles, /\.chat-layout \.chat-compose > button\[type="submit"\]\s*\{[\s\S]*?grid-area:\s*send/);
-  assert.match(styles, /@media \(max-width:\s*420px\)/);
+  assert.match(styles, /@media \(max-width:\s*420px\)/);\n  assert.doesNotMatch(conversation, /Keep personal details and meeting plans private/);
   assert.match(conversation, /className="member-action secondary chat-voice-open"/);
   assert.match(conversation, /className="member-action secondary chat-image-picker"/);
   assert.match(conversation, /className="member-action chat-send-button"/);
