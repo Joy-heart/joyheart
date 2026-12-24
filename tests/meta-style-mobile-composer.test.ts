@@ -22,3 +22,7 @@ test("reply context and image drafts remain full-width rows above the composer c
   assert.match(styles, /\.chat-layout \.chat-compose \.chat-compose-context,[\s\S]*?grid-column:\s*1 \/ -1/);
   assert.match(styles, /\.chat-layout \.chat-compose \.chat-drafts\s*\{[\s\S]*?grid-column:\s*1 \/ -1/);
 });
+
+test("mobile composer textarea stays a single compact line", () => {
+  assert.match(styles, /@media \(max-width:\s*760px\)\s*\{[\s\S]*?\.chat-layout \.chat-compose textarea\s*\{[\s\S]*?height:\s*44px !important[\s\S]*?min-height:\s*44px !important[\s\S]*?max-height:\s*44px !important/);
+});
