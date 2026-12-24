@@ -537,3 +537,24 @@ test("mobile composer reserves a dedicated gallery slot when photo attachments e
   assert.match(styles, /\.chat-compose:has\(\.chat-gallery-button\)[\s\S]*"input voice photo gallery send"/);
   assert.match(styles, /\.chat-compose \.chat-gallery-button\s*\{\s*grid-area:\s*gallery/);
 });
+
+
+test("answer-to-accept invitations do not depend on legacy permission rows", () => {
+  const migration = readFileSync(new URL("../supabase/migrations/20261224120000_joyheart_call_invitation_answer_consent.sql", import.meta.url), "utf8");
+  const controls = readFileSync(new URL("../components/messaging/LiveCallControls.tsx", import.meta.url), "utf8");
+  const route = readFileSync(new URL("../app/api/conversations/[conversationId]/calls/route.ts", import.meta.url), "utf8");
+  const createStart = migration.indexOf("create or replace function private.joyheart_server_create_call_session");
+  const createEnd = migration.indexOf("alter function private.joyheart_server_create_call_session", createStart);
+  const create = migration.slice(createStart, createEnd);
+  const transitionStart = migration.indexOf("create or replace function private.joyheart_server_transition_call_session");
+  const transitionEnd = migration.indexOf("alter function private.joyheart_server_transition_call_session", transitionStart);
+  const transition = migration.slice(transitionStart, transitionEnd);
+  assert.match(create, /v_pair\.member_low/);
+  assert.match(create, /v_pair\.member_high/);
+  assert.doesNotMatch(migration, /conversation_call_permissions|joyheart_set_call_permission/);
+  assert.doesNotMatch(transition, /Call consent is no longer active/);
+  assert.match(transition, /Only the invited member can answer or decline the call/);
+  assert.match(controls, /disabled=\{closed\|\|busy\|\|!!call\}/);
+  assert.doesNotMatch(controls, /Both members must allow this call type|Call permission is not enabled by both members/);
+  assert.match(route, /Check that this conversation is still available/);
+});
