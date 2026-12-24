@@ -28,3 +28,20 @@ test("delivery acknowledgement never changes read state or message content", () 
   assert.doesNotMatch(migration, /set body\s*=/i);
   assert.doesNotMatch(migration, /force row level security/i);
 });
+
+test("chat acknowledges delivery on realtime subscription and new inbound events", () => {
+  const client = readFileSync(
+    new URL("../app/components/messaging/ConversationClient.tsx", import.meta.url),
+    "utf8",
+  );
+  const history = readFileSync(
+    new URL("../app/lib/messaging/message-history.ts", import.meta.url),
+    "utf8",
+  );
+  assert.match(history, /delivered_at\?: string \| null/);
+  assert.match(history, /created_at,delivered_at,read_at/);
+  assert.match(client, /joyheart_mark_conversation_delivered/);
+  assert.match(client, /SUBSCRIBED/);
+  assert.match(client, /Delivered/);
+  assert.match(client, /Seen/);
+});
