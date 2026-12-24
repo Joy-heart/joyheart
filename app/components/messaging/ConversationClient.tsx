@@ -474,7 +474,7 @@ export default function ConversationClient({ conversationId, matchId, currentUse
       {!conversationClosed ? <p className="conversation-turn-indicator" role="status">{turnStatus}</p> : <p className="conversation-turn-indicator" role="status">Conversation closed</p>}
       {prefs.milestoneVisible && matchedAt ? <p className="conversation-milestone">Matched {new Date(matchedAt).toLocaleDateString()}</p> : null}
     </div>
-    {!prefs.safetyReminderDismissedAt ? <p className="conversation-safety"><span aria-hidden="true">♡</span> Keep personal details and meeting plans private. <button type="button" onClick={() => void updatePrefs({ safetyReminderDismissedAt: new Date().toISOString() })} aria-label="Dismiss safety reminder">×</button></p> : null}
+    {!prefs.safetyReminderDismissedAt ?  : null}
     <div className="chat-messages" ref={scrollerRef} onScroll={() => {
       const scroller = scrollerRef.current;
       if (!scroller) return;
