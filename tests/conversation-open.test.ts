@@ -56,7 +56,7 @@ function reader(userId: string | null, options: { messages?: unknown[] | null; m
 
 test("the server page does not import a runtime value from the client conversation module", () => {
   assert.equal(typeof MESSAGE_FIELDS, "string");
-  assert.match(MESSAGE_FIELDS, /^id,sender_id,body,created_at,read_at,reply_to_message_id,edited_at,deleted_at$/);
+  assert.match(MESSAGE_FIELDS, /^id,sender_id,body,created_at,delivered_at,read_at,reply_to_message_id,edited_at,deleted_at$/);
   assert.doesNotMatch(fields, /^["']use client["']/m);
   assert.doesNotMatch(page, /MESSAGE_FIELDS/);
   assert.match(page, /import ConversationClient from "@\/app\/components\/messaging\/ConversationClient"/);

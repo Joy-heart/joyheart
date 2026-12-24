@@ -186,8 +186,16 @@ export default function ConversationClient({ conversationId, matchId, currentUse
         if (!row?.id) return;
         setMessages((current) => mergeMessages(current, [row]));
         if (row.deleted_at) setReactions((current) => current.filter((reaction) => reaction.message_id !== row.id));
-        if (row.sender_id !== currentUserId && !row.read_at) void supabase.rpc("joyheart_mark_conversation_read", { p_conversation_id: conversationId });
-      }).subscribe();
+        if (row.sender_id !== currentUserId) {
+          if (!row.delivered_at) void supabase.rpc("joyheart_mark_conversation_delivered", { p_conversation_id: conversationId });
+          if (!row.read_at) void supabase.rpc("joyheart_mark_conversation_read", { p_conversation_id: conversationId });
+        }
+      }).subscribe((status) => {
+        if (status === "SUBSCRIBED") {
+          // A subscribed recipient client has received the current conversation history.
+          void supabase.rpc("joyheart_mark_conversation_delivered", { p_conversation_id: conversationId });
+        }
+      });
     return () => { void supabase.removeChannel(channel); };
   }, [conversationId, currentUserId]);
 
@@ -495,7 +503,7 @@ export default function ConversationClient({ conversationId, matchId, currentUse
           {message.reply_to_message_id ? <div className="chat-reply-preview"><strong>{quoted ? (quoted.sender_id === currentUserId ? "You" : otherDisplayName) : "Earlier message"}</strong><span>{quoted ? replyExcerpt(quoted.deleted_at ? "Deleted message" : messageText(quoted.body)) : "Not in this view"}</span></div> : null}
           <div>{message.deleted_at ? "This message was deleted" : messageText(message.body)}</div>
           {!message.deleted_at && images.some((image) => image.messageId === message.id) ? <div className="chat-image-grid">{images.filter((image) => image.messageId === message.id).map((image) => <button type="button" key={image.id} onClick={() => setViewer({ items: images.filter((item) => item.messageId === message.id), index: images.filter((item) => item.messageId === message.id).findIndex((item) => item.id === image.id) })}><img src={"/api/conversation-media/images/" + image.id + "/thumb"} alt="" referrerPolicy="no-referrer" /></button>)}</div> : null}
-          <small style={{display:"block",opacity:.7,marginTop:6}}>{new Date(message.created_at).toLocaleString()}{message.edited_at && !message.deleted_at ? " · edited" : ""}{own && !message.deleted_at ? (message.read_at ? " · ✓✓ Seen" : " · ✓ Sent") : ""}</small>
+          <small style={{display:"block",opacity:.7,marginTop:6}}>{new Date(message.created_at).toLocaleString()}{message.edited_at && !message.deleted_at ? " · edited" : ""}{own && !message.deleted_at ? (message.read_at ? " · ✓✓ Seen" : message.delivered_at ? " · ✓✓ Delivered" : " · ✓ Sent") : ""}</small>
           {!message.deleted_at && <div className="chat-message-tools">
             <button type="button" className="chat-message-more" aria-label="Message actions" aria-expanded={actionsFor === message.id} onClick={() => setActionsFor((current) => current === message.id ? null : message.id)}>⋯</button>
             {actionsFor === message.id && <div className="chat-message-actions" role="menu" aria-label="Message actions">
