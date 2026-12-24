@@ -10,6 +10,7 @@ language plpgsql volatile security definer set search_path = ''
 as $call$
 declare
   v_pair record;
+  v_callee uuid;
   v_id uuid;
 begin
   if p_actor_id is null or p_call_type not in ('audio', 'video') then
