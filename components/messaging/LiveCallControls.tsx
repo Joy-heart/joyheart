@@ -9,7 +9,7 @@ class CallRequestError extends Error {
 }
 type LiveCall = { id:string; conversation_id:string; caller_id:string; callee_id:string; call_type:"audio"|"video"; status:"ringing"|"active"|"ended"|"rejected"|"missed"; created_at:string };
 
-export default function LiveCallControls({conversationId,otherName,otherMemberOnline,closed,myPermission,partnerPermission,currentUserId,permissionsLoaded,callRequest,open}:{conversationId:string;otherMemberOnline:boolean;otherName:string;closed:boolean;myPermission:CallPermission;partnerPermission:CallPermission;currentUserId:string|null;permissionsLoaded:boolean;callRequest:{type:"audio"|"video";id:number}|null;open:boolean}) {
+export default function LiveCallControls({conversationId,otherName,closed,myPermission,partnerPermission,currentUserId,permissionsLoaded,callRequest,open}:{conversationId:string;otherName:string;closed:boolean;myPermission:CallPermission;partnerPermission:CallPermission;currentUserId:string|null;permissionsLoaded:boolean;callRequest:{type:"audio"|"video";id:number}|null;open:boolean}) {
  const [call,setCall]=useState<LiveCall|null>(null);
  const [busy,setBusy]=useState(false);
  const [status,setStatus]=useState("");
