@@ -2749,7 +2749,7 @@ body:has(.member-route-shell) {
     overflow-x: clip;
     padding-bottom: calc(76px + env(safe-area-inset-bottom));
   }
-  .member-route-shell .chat-layout .chat-compose {
+  .chat-layout .chat-compose {
     padding-bottom: max(12px, env(safe-area-inset-bottom));
   }
 }
@@ -2853,16 +2853,16 @@ body:has(.member-route-shell) {
     max-height: 620px;
     border-radius: 24px;
   }
-  .member-route-shell .chat-layout .chat-main-column {
+  .chat-layout .chat-main-column {
     min-height: calc(100dvh - 150px);
     gap: 10px;
   }
-  .member-route-shell .chat-layout .chat-messages {
+  .chat-layout .chat-messages {
     min-height: 35dvh;
     max-height: calc(100dvh - 250px);
     padding: 10px 4px;
   }
-  .member-route-shell .chat-layout .chat-compose {
+  .chat-layout .chat-compose {
     position: sticky;
     bottom: calc(66px + env(safe-area-inset-bottom));
     display: flex;
@@ -2877,7 +2877,7 @@ body:has(.member-route-shell) {
     box-shadow: 0 -5px 18px rgba(58,25,40,.07);
     z-index: 20;
   }
-  .member-route-shell .chat-layout .chat-compose textarea {
+  .chat-layout .chat-compose textarea {
     width: 100%;
     min-width: 0;
     min-height: 46px;
@@ -2886,16 +2886,16 @@ body:has(.member-route-shell) {
     padding: 11px 12px;
     font-size: 16px;
   }
-  .member-route-shell .chat-layout .chat-compose button,
-  .member-route-shell .chat-layout .chat-compose .chat-image-picker {
+  .chat-layout .chat-compose button,
+  .chat-layout .chat-compose .chat-image-picker {
     width: auto;
     flex: 0 0 auto;
     min-height: 44px;
   }
-  .member-route-shell .chat-layout .chat-compose button {
+  .chat-layout .chat-compose button {
     padding-inline: 13px;
   }
-  .member-route-shell .chat-layout .chat-compose .chat-image-picker {
+  .chat-layout .chat-compose .chat-image-picker {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -2911,13 +2911,13 @@ body:has(.member-route-shell) {
     margin: 0 auto;
     padding: 0 0 20px;
   }
-  .member-route-shell .chat-layout.member-panel {
+  .chat-layout.member-panel {
     width: 100%;
     max-width: 100%;
     margin: 0;
     border-radius: 0;
   }
-  .member-route-shell .chat-layout .chat-compose {
+  .chat-layout .chat-compose {
     bottom: calc(66px + env(safe-area-inset-bottom));
   }
 }
@@ -2966,7 +2966,7 @@ body:has(.member-route-shell) {
 
 /* Final mobile composer layout: keep message entry and Send on one compact row. */
 @media (max-width: 640px) {
-  .member-route-shell .chat-layout .chat-compose {
+  .chat-layout .chat-compose {
     display: grid !important;
     grid-template-columns: minmax(0, 1fr) 42px 42px 48px !important;
     grid-auto-rows: minmax(48px, auto);
@@ -2977,7 +2977,7 @@ body:has(.member-route-shell) {
     padding: 8px !important;
     border-radius: 18px;
   }
-  .member-route-shell .chat-layout .chat-compose textarea {
+  .chat-layout .chat-compose textarea {
     grid-column: 1;
     grid-row: 1;
     align-self: center;
@@ -2992,9 +2992,9 @@ body:has(.member-route-shell) {
     border-radius: 17px;
     box-sizing: border-box;
   }
-  .member-route-shell .chat-layout .chat-compose .chat-image-picker,
-  .member-route-shell .chat-layout .chat-compose .chat-gallery-button,
-  .member-route-shell .chat-layout .chat-compose > button[type="submit"] {
+  .chat-layout .chat-compose .chat-image-picker,
+  .chat-layout .chat-compose .chat-gallery-button,
+  .chat-layout .chat-compose > button[type="submit"] {
     grid-row: 1;
     align-self: center;
     justify-self: stretch;
@@ -3005,13 +3005,13 @@ body:has(.member-route-shell) {
     margin: 0;
     padding: 0 !important;
   }
-  .member-route-shell .chat-layout .chat-compose .chat-image-picker {
+  .chat-layout .chat-compose .chat-image-picker {
     grid-column: 2;
   }
-  .member-route-shell .chat-layout .chat-compose .chat-gallery-button {
+  .chat-layout .chat-compose .chat-gallery-button {
     grid-column: 3;
   }
-  .member-route-shell .chat-layout .chat-compose > button[type="submit"] {
+  .chat-layout .chat-compose > button[type="submit"] {
     grid-column: 4;
     width: 48px;
     height: 48px;
@@ -3020,47 +3020,47 @@ body:has(.member-route-shell) {
     border-radius: 50%;
     font-size: 1.15rem !important;
   }
-  .member-route-shell .chat-layout .chat-compose:not(:has(.chat-gallery-button)) {
+  .chat-layout .chat-compose:not(:has(.chat-gallery-button)) {
     grid-template-columns: minmax(0, 1fr) 42px 48px !important;
   }
-  .member-route-shell .chat-layout .chat-compose:not(:has(.chat-gallery-button)) .chat-image-picker {
+  .chat-layout .chat-compose:not(:has(.chat-gallery-button)) .chat-image-picker {
     grid-column: 2;
   }
-  .member-route-shell .chat-layout .chat-compose:not(:has(.chat-gallery-button)) > button[type="submit"] {
+  .chat-layout .chat-compose:not(:has(.chat-gallery-button)) > button[type="submit"] {
     grid-column: 3;
   }
-  .member-route-shell .chat-layout .chat-compose:has(.chat-compose-context) textarea,
-  .member-route-shell .chat-layout .chat-compose:has(.chat-compose-context) .chat-image-picker,
-  .member-route-shell .chat-layout .chat-compose:has(.chat-compose-context) .chat-gallery-button,
-  .member-route-shell .chat-layout .chat-compose:has(.chat-compose-context) > button[type="submit"] {
+  .chat-layout .chat-compose:has(.chat-compose-context) textarea,
+  .chat-layout .chat-compose:has(.chat-compose-context) .chat-image-picker,
+  .chat-layout .chat-compose:has(.chat-compose-context) .chat-gallery-button,
+  .chat-layout .chat-compose:has(.chat-compose-context) > button[type="submit"] {
     grid-row: 2;
   }
-  .member-route-shell .chat-layout .chat-compose:has(.chat-drafts) textarea,
-  .member-route-shell .chat-layout .chat-compose:has(.chat-drafts) .chat-image-picker,
-  .member-route-shell .chat-layout .chat-compose:has(.chat-drafts) .chat-gallery-button,
-  .member-route-shell .chat-layout .chat-compose:has(.chat-drafts) > button[type="submit"] {
+  .chat-layout .chat-compose:has(.chat-drafts) textarea,
+  .chat-layout .chat-compose:has(.chat-drafts) .chat-image-picker,
+  .chat-layout .chat-compose:has(.chat-drafts) .chat-gallery-button,
+  .chat-layout .chat-compose:has(.chat-drafts) > button[type="submit"] {
     grid-row: 2;
   }
-  .member-route-shell .chat-layout .chat-compose:has(.chat-compose-context):has(.chat-drafts) textarea,
-  .member-route-shell .chat-layout .chat-compose:has(.chat-compose-context):has(.chat-drafts) .chat-image-picker,
-  .member-route-shell .chat-layout .chat-compose:has(.chat-compose-context):has(.chat-drafts) .chat-gallery-button,
-  .member-route-shell .chat-layout .chat-compose:has(.chat-compose-context):has(.chat-drafts) > button[type="submit"] {
+  .chat-layout .chat-compose:has(.chat-compose-context):has(.chat-drafts) textarea,
+  .chat-layout .chat-compose:has(.chat-compose-context):has(.chat-drafts) .chat-image-picker,
+  .chat-layout .chat-compose:has(.chat-compose-context):has(.chat-drafts) .chat-gallery-button,
+  .chat-layout .chat-compose:has(.chat-compose-context):has(.chat-drafts) > button[type="submit"] {
     grid-row: 3;
   }
-  .member-route-shell .chat-layout .chat-compose .chat-compose-context,
-  .member-route-shell .chat-layout .chat-compose .chat-drafts {
+  .chat-layout .chat-compose .chat-compose-context,
+  .chat-layout .chat-compose .chat-drafts {
     grid-column: 1 / -1;
     min-width: 0;
     width: 100%;
     box-sizing: border-box;
   }
-  .member-route-shell .chat-layout .chat-compose .chat-compose-context {
+  .chat-layout .chat-compose .chat-compose-context {
     grid-row: 1;
   }
-  .member-route-shell .chat-layout .chat-compose .chat-drafts {
+  .chat-layout .chat-compose .chat-drafts {
     grid-row: 1;
   }
-  .member-route-shell .chat-layout .chat-compose:has(.chat-compose-context) .chat-drafts {
+  .chat-layout .chat-compose:has(.chat-compose-context) .chat-drafts {
     grid-row: 2;
   }
 }
@@ -3068,12 +3068,12 @@ body:has(.member-route-shell) {
 
 /* Mobile composer height correction: do not let the form stretch over the message history. */
 @media (max-width: 640px) {
-  .member-route-shell .chat-layout .chat-main-column {
+  .chat-layout .chat-main-column {
     min-height: 0 !important;
     height: calc(100dvh - 150px);
     gap: 0 !important;
   }
-  .member-route-shell .chat-layout .chat-compose {
+  .chat-layout .chat-compose {
     position: sticky;
     flex: 0 0 auto !important;
     align-self: stretch;
@@ -3086,21 +3086,21 @@ body:has(.member-route-shell) {
     margin: 0;
     overflow: visible;
   }
-  .member-route-shell .chat-layout .chat-compose textarea {
+  .chat-layout .chat-compose textarea {
     height: 52px !important;
     min-height: 52px !important;
     max-height: 104px !important;
     overflow-y: auto;
     white-space: pre-wrap;
   }
-  .member-route-shell .chat-layout .chat-messages {
+  .chat-layout .chat-messages {
     min-height: 0 !important;
     max-height: none !important;
     flex: 1 1 0 !important;
     overflow-y: auto;
   }
-  .member-route-shell .chat-layout .chat-typing,
-  .member-route-shell .chat-layout .chat-privacy-note {
+  .chat-layout .chat-typing,
+  .chat-layout .chat-privacy-note {
     flex: 0 0 auto;
   }
 }
@@ -3108,7 +3108,7 @@ body:has(.member-route-shell) {
 
 /* Keep the mobile message composer genuinely compact; never stretch it to fill the chat column. */
 @media (max-width: 640px) {
-  .member-route-shell .chat-layout .chat-compose {
+  .chat-layout .chat-compose {
     display: grid !important;
     align-self: start !important;
     justify-self: stretch;
@@ -3122,7 +3122,7 @@ body:has(.member-route-shell) {
     align-content: start !important;
     justify-content: stretch;
   }
-  .member-route-shell .chat-layout .chat-compose textarea {
+  .chat-layout .chat-compose textarea {
     height: 44px !important;
     min-height: 44px !important;
     max-height: 88px !important;
@@ -3132,21 +3132,21 @@ body:has(.member-route-shell) {
     overflow-y: auto !important;
     box-sizing: border-box !important;
   }
-  .member-route-shell .chat-layout .chat-compose .chat-image-picker,
-  .member-route-shell .chat-layout .chat-compose .chat-gallery-button {
+  .chat-layout .chat-compose .chat-image-picker,
+  .chat-layout .chat-compose .chat-gallery-button {
     width: 40px !important;
     min-width: 40px !important;
     height: 40px !important;
     min-height: 40px !important;
   }
-  .member-route-shell .chat-layout .chat-compose > button[type="submit"] {
+  .chat-layout .chat-compose > button[type="submit"] {
     width: 44px !important;
     min-width: 44px !important;
     height: 44px !important;
     min-height: 44px !important;
   }
-  .member-route-shell .chat-layout .chat-compose .chat-compose-context,
-  .member-route-shell .chat-layout .chat-compose .chat-drafts {
+  .chat-layout .chat-compose .chat-compose-context,
+  .chat-layout .chat-compose .chat-drafts {
     grid-column: 1 / -1;
   }
 }
@@ -3696,4 +3696,202 @@ body:has(.chat-layout) .joyheart-notices > * { pointer-events:auto; }
 @media (max-width:760px) {
   .chat-compose:has(.chat-gallery-button) { grid-template-columns:minmax(0,1fr) 36px 36px 36px 42px; }
   .chat-compose .chat-gallery-button { width:36px; min-width:36px; height:40px; min-height:40px; }
+}
+
+
+/* JoyHeart Meta-style mobile composer: one compact, predictable control row. */
+.chat-layout .chat-compose {
+  position: sticky !important;
+  bottom: 0 !important;
+  z-index: 8 !important;
+  display: grid !important;
+  grid-template-columns: minmax(0,1fr) 42px 42px 48px !important;
+  grid-template-areas:
+    "context context context context"
+    "drafts drafts drafts drafts"
+    "input voice photo send" !important;
+  align-items: end !important;
+  align-content: start !important;
+  justify-content: stretch !important;
+  gap: 7px !important;
+  flex: 0 0 auto !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  height: auto !important;
+  margin: 0 !important;
+  padding: 8px !important;
+  box-sizing: border-box !important;
+  border: 1px solid rgba(100,29,59,.12) !important;
+  border-radius: 25px !important;
+  background: rgba(255,253,252,.98) !important;
+  box-shadow: 0 3px 16px rgba(48,37,42,.07) !important;
+}
+.chat-layout .chat-compose textarea {
+  grid-area: input !important;
+  display: block !important;
+  align-self: end !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  min-height: 44px !important;
+  max-height: 116px !important;
+  height: auto !important;
+  margin: 0 !important;
+  padding: 11px 15px !important;
+  box-sizing: border-box !important;
+  border: 1px solid #eadfe3 !important;
+  border-radius: 23px !important;
+  outline-offset: 2px;
+  background: #f7f5f4 !important;
+  color: #30252a !important;
+  font-size: 16px !important;
+  line-height: 1.35 !important;
+  resize: none !important;
+  overflow-y: auto !important;
+}
+.chat-layout .chat-compose .chat-voice-open,
+.chat-layout .chat-compose .chat-image-picker,
+.chat-layout .chat-compose .chat-gallery-button,
+.chat-layout .chat-compose > button[type="submit"] {
+  display: inline-flex !important;
+  position: static !important;
+  float: none !important;
+  align-self: end !important;
+  justify-self: center !important;
+  flex: 0 0 auto !important;
+  width: 42px !important;
+  min-width: 42px !important;
+  max-width: 42px !important;
+  height: 44px !important;
+  min-height: 44px !important;
+  max-height: 44px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  box-sizing: border-box !important;
+  border: 0 !important;
+  border-radius: 50% !important;
+  line-height: 1 !important;
+  box-shadow: none !important;
+}
+.chat-layout .chat-compose .chat-voice-open {
+  grid-area: voice !important;
+  background: #f8edf1 !important;
+  color: #641d3b !important;
+  font-size: 1.12rem !important;
+}
+.chat-layout .chat-compose .chat-image-picker {
+  grid-area: photo !important;
+  display: inline-grid !important;
+  place-items: center !important;
+  overflow: hidden !important;
+  background: #f8edf1 !important;
+  color: #641d3b !important;
+  font-size: 0 !important;
+  cursor: pointer !important;
+}
+.chat-layout .chat-compose .chat-image-picker::before {
+  content: "+" !important;
+  font-size: 1.55rem !important;
+  font-weight: 400 !important;
+  line-height: 1 !important;
+}
+.chat-layout .chat-compose .chat-image-picker input {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+.chat-layout .chat-compose .chat-gallery-button {
+  grid-area: gallery !important;
+  background: #f8edf1 !important;
+  color: #641d3b !important;
+  font-size: 1.05rem !important;
+}
+.chat-layout .chat-compose > button[type="submit"] {
+  grid-area: send !important;
+  width: 48px !important;
+  min-width: 48px !important;
+  max-width: 48px !important;
+  height: 48px !important;
+  min-height: 48px !important;
+  max-height: 48px !important;
+  border-radius: 50% !important;
+  background: #641d3b !important;
+  color: #fff !important;
+  font-size: 1.2rem !important;
+  font-weight: 700 !important;
+  box-shadow: 0 3px 8px rgba(100,29,59,.2) !important;
+}
+.chat-layout .chat-compose > button[type="submit"]:disabled {
+  opacity: .45 !important;
+}
+.chat-layout .chat-compose .chat-compose-context,
+.chat-layout .chat-compose .chat-drafts {
+  grid-column: 1 / -1 !important;
+  width: 100% !important;
+  min-width: 0 !important;
+}
+.chat-layout .chat-compose:has(.chat-gallery-button) {
+  grid-template-columns: minmax(0,1fr) 40px 40px 40px 48px !important;
+  grid-template-areas:
+    "context context context context context"
+    "drafts drafts drafts drafts drafts"
+    "input voice photo gallery send" !important;
+}
+.chat-layout .chat-compose:has(.chat-gallery-button) .chat-gallery-button {
+  width: 40px !important;
+  min-width: 40px !important;
+  max-width: 40px !important;
+}
+.chat-layout .chat-privacy-note {
+  flex: 0 0 auto !important;
+  margin: 0 !important;
+  padding: 2px 6px 4px !important;
+  font-size: .68rem !important;
+  line-height: 1.3 !important;
+  text-align: center !important;
+}
+@media (max-width: 420px) {
+  .chat-layout .chat-compose {
+    grid-template-columns: minmax(0,1fr) 38px 38px 44px !important;
+    gap: 5px !important;
+    padding: 6px !important;
+    border-radius: 23px !important;
+  }
+  .chat-layout .chat-compose .chat-voice-open,
+  .chat-layout .chat-compose .chat-image-picker {
+    width: 38px !important;
+    min-width: 38px !important;
+    max-width: 38px !important;
+    height: 42px !important;
+    min-height: 42px !important;
+    max-height: 42px !important;
+  }
+  .chat-layout .chat-compose > button[type="submit"] {
+    width: 44px !important;
+    min-width: 44px !important;
+    max-width: 44px !important;
+    height: 44px !important;
+    min-height: 44px !important;
+    max-height: 44px !important;
+  }
+  .chat-layout .chat-compose:has(.chat-gallery-button) {
+    grid-template-columns: minmax(0,1fr) 34px 34px 34px 42px !important;
+  }
+  .chat-layout .chat-compose:has(.chat-gallery-button) .chat-voice-open,
+  .chat-layout .chat-compose:has(.chat-gallery-button) .chat-image-picker,
+  .chat-layout .chat-compose:has(.chat-gallery-button) .chat-gallery-button {
+    width: 34px !important;
+    min-width: 34px !important;
+    max-width: 34px !important;
+  }
+  .chat-layout .chat-compose:has(.chat-gallery-button) > button[type="submit"] {
+    width: 42px !important;
+    min-width: 42px !important;
+    max-width: 42px !important;
+    height: 42px !important;
+    min-height: 42px !important;
+    max-height: 42px !important;
+  }
 }
