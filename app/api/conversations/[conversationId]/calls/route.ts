@@ -3,7 +3,9 @@ import { areCommunicationCallsAvailable } from "@/app/lib/messaging/communicatio
 import { requireVoiceUser, voiceAdmin, voiceJsonError, voiceReadJsonBody, voiceSameOrigin } from "@/app/lib/messaging/voice-note-server";
 
 export const dynamic = "force-dynamic";
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{12}$/i;
+// UUID layout: 8-4-4-4-12 hexadecimal characters. The variant nibble
+// belongs to the fourth group, not the final 12-character group.
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const HEADERS = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff" };
 
 export async function POST(request: NextRequest, context: { params: Promise<{ conversationId: string }> }) {
@@ -69,9 +71,6 @@ export async function GET(request: NextRequest, context: { params: Promise<{ con
       : voiceJsonError("Call status is temporarily unavailable.", 503);
     const call = Array.isArray(data) ? data[0] : data;
     if (!call) return Response.json({ ok: true, call: null }, { headers: HEADERS });
-    // Do not keep displaying an unanswered invitation after its server-side
-    // 60-second expiry window. The create-call RPC marks it missed before
-    // allowing a subsequent invitation.
     if (call.status === "ringing") {
       const createdAt = Date.parse(call.created_at);
       if (!Number.isFinite(createdAt) || Date.now() - createdAt >= 60_000) {
