@@ -30,6 +30,31 @@ function required(value: string | undefined, name: string): string {
   return value.trim();
 }
 
+function safeProviderDiagnostic(rawBody: string): string {
+  const redactText = (value: string) => value
+    .replace(/Bearer\\s+[A-Za-z0-9._~-]+/gi, "Bearer [redacted]")
+    .replace(/\\b[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\\b/gi, "[redacted-id]")
+    .replace(/\\beyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\b/g, "[redacted-token]");
+  try {
+    const parsed: unknown = JSON.parse(rawBody);
+    const scrub = (value: unknown): unknown => {
+      if (Array.isArray(value)) return value.map(scrub);
+      if (value && typeof value === "object") {
+        return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([key, item]) => [
+          key,
+          /authorization|token|secret|credential|password|session|\\bsdp\\b|(^|_)id$/i.test(key)
+            ? "[redacted]"
+            : scrub(item),
+        ]));
+      }
+      return typeof value === "string" ? redactText(value) : value;
+    };
+    return JSON.stringify(scrub(parsed)).slice(0, 800);
+  } catch {
+    return redactText(rawBody).slice(0, 800);
+  }
+}
+
 async function cloudflareJson<T>(
   url: string,
   token: string,
@@ -51,10 +76,7 @@ async function cloudflareJson<T>(
     // Keep a bounded, redacted provider response in Worker logs only. Never
     // return this body to members or log authorization/session credentials.
     const rawBody = await response.text().catch(() => "");
-    const safeBody = rawBody
-      .replace(/("?(?:authorization|token|secret|credential|password|sessionid|session_id|sdp)"?\s*[:=]\s*")[^"]*"/gi, '$1[redacted]"')
-      .replace(/Bearer\s+[A-Za-z0-9._~-]+/gi, "Bearer [redacted]")
-      .slice(0, 800);
+    const safeBody = safeProviderDiagnostic(rawBody);
     console.error("[JoyHeart calls] Cloudflare Realtime request failed", {
       method: init.method ?? "GET",
       httpStatus: response.status,
