@@ -379,7 +379,7 @@ test("live call polling ignores responses from older overlapping refresh request
   assert.match(controls, /refreshGeneration\.current\+\+;connectionGeneration\.current\+\+/);
   assert.match(controls, /Your session has expired\. Sign in again to use calls\./);
   assert.match(controls, /Call access is not currently permitted for this conversation\./);
-  assert.match(controls, /error\.status===404\)setStatus\("")/);
+  assert.match(controls, /error\.status===404\)setStatus\(\"\"\)/);
   assert.doesNotMatch(controls, /No active call is available right now\./);
 });
 
