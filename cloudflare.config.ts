@@ -39,10 +39,12 @@ export default defineConfig({
       PHOTO_PROCESSOR_URL: bindings.text("https://joyheart-photo-processor.onrender.com"),
       PHOTO_PROCESSOR_SHARED_SECRET: bindings.secret(),
 
-      // Keep existing production call transport configuration declarative.
-      // Live calling is enabled; keep deployment config aligned with production.
+      // Live calling credentials: values remain encrypted in Cloudflare.
+      // Declare both secrets so the deployed Worker receives the bindings.
       CLOUDFLARE_REALTIME_APP_ID: bindings.text("a7f2f4fc3526c85f903b88056a25f7b2"),
+      CLOUDFLARE_REALTIME_APP_TOKEN: bindings.secret(),
       TURN_TOKEN_ID: bindings.text("63adb866c024cd731afc997a790568a5"),
+      TURN_TOKEN: bindings.secret(),
       JOYHEART_CALLS_ENABLED: bindings.text("true"),
     },
     exports: {
