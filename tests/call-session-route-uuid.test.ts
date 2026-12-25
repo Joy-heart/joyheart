@@ -1,0 +1,24 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
+const route = readFileSync(new URL("../app/api/calls/[sessionId]/route.ts", import.meta.url), "utf8");
+
+test("call action route accepts canonical UUID session IDs", () => {
+  const declaration = route.match(/const UUID = (\/[^\n]+\/i);/);
+  assert.ok(declaration, "call session UUID validator must be present");
+  const expression = declaration[1];
+  const validator = new RegExp(expression.slice(1, expression.lastIndexOf("/")), "i");
+  const validSessionId = "550e8400-e29b-41d4-a716-446655440000";
+  assert.equal(validator.test(validSessionId), true);
+  assert.equal(validator.test("550e8400-e29b-41d4-a716-44665544000"), false);
+  assert.equal(validator.test("not-a-session-id"), false);
+});
+
+test("call action route permits answer, decline, cancel and end actions", () => {
+  assert.match(route, /!\["active", "rejected", "ended"\]\.includes\(String\(body\.status\)\)/);
+  assert.match(route, /joyheart_server_transition_call_session/);
+  assert.match(route, /p_session_id: sessionId/);
+  assert.match(route, /p_actor_id: user\.id/);
+  assert.match(route, /p_status: body\.status/);
+});
