@@ -65,8 +65,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ se
         method: "POST",
       });
     } catch (error) {
-      // Do not release the lease: Cloudflare may have allocated a session
-      // before the response was lost. Never log provider credentials or IDs.
+      // Keep the lease rather than risk allocating a duplicate: Cloudflare may
+      // have allocated a session before the response was lost. Never log IDs or credentials.
       console.error("[JoyHeart calls] Cloudflare SFU session creation failed", {
         stage: "provider_create",
         message: error instanceof Error ? error.message : "Unknown provider error",
