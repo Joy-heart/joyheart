@@ -90,13 +90,21 @@ export async function POST(request: NextRequest, context: { params: Promise<{ se
       // so immediate release could allow a retry to allocate a duplicate.
       console.error("[JoyHeart calls] SFU session registration RPC failed", {
         stage: "register",
+        httpStatus: 409,
         code: error.code ?? "UNKNOWN",
         message: error.message ?? "No database error message",
+        details: error.details ?? null,
+        hint: error.hint ?? null,
       });
       return voiceJsonError("The call media session could not be registered. Please retry after a short wait.", 409);
     }
     const registered = Array.isArray(data) ? data[0] : data;
     if (!registered?.own_provider_session_id) {
+      console.error("[JoyHeart calls] SFU registration returned no participant row", {
+        stage: "register_confirm",
+        httpStatus: 502,
+        returnedRow: Boolean(registered),
+      });
       return voiceJsonError("The registered media session could not be confirmed.", 502);
     }
     return Response.json({ ok: true, sessionId: registered.own_provider_session_id }, { status: 201, headers: HEADERS });
