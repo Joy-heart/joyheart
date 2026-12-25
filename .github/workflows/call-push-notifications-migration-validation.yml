@@ -1,0 +1,54 @@
+name: JoyHeart call push notification migration validation
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "supabase/migrations/20261225090000_joyheart_call_push_notifications.sql"
+      - "supabase/migrations/20261221120000_joyheart_member_message_notifications.sql"
+      - "supabase/tests/member_notifications_fixture.sql"
+      - "supabase/tests/call_push_notifications_fixture.sql"
+      - "supabase/tests/call_push_notifications.sql"
+      - ".github/workflows/call-push-notifications-migration-validation.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate-call-notifications:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Prepare isolated Supabase-compatible schema
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/tests/member_notifications_fixture.sql
+          psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/tests/call_push_notifications_fixture.sql
+      - name: Apply existing member notification migration
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261221120000_joyheart_member_message_notifications.sql
+      - name: Apply call push notification migration
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261225090000_joyheart_call_push_notifications.sql
+      - name: Test call notification creation, isolation, expiry and permissions
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/tests/call_push_notifications.sql
