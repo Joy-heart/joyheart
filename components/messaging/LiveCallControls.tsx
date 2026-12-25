@@ -31,6 +31,7 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
  const connectionGeneration=useRef(0);
  const refreshGeneration=useRef(0);
  const handledCallRequest=useRef<number|null>(null);
+ const startingCall=useRef(false);
 
  const api=useCallback(async(url:string,method="GET",body?:unknown)=>{
   let response: Response;
@@ -48,6 +49,7 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
   return data;
  },[]);
  const refresh=useCallback(async()=>{
+  if(startingCall.current)return;
   const generation=++refreshGeneration.current;
   try{const data=await api("/api/conversations/"+encodeURIComponent(conversationId)+"/calls");if(alive.current&&refreshGeneration.current===generation){const discovered=data.call??null;const terminal=discovered&&["ended","missed","rejected"].includes(discovered.status);setCall(terminal?null:discovered);if(discovered)setStatus(terminal?"The previous call has ended. You can start a new call.":"");}}catch(error){if(alive.current&&refreshGeneration.current===generation&&error instanceof CallRequestError){setCall(null);if(error.status===401)setStatus("Your session has expired. Sign in again to use calls.");else if(error.status===403)setStatus("Call access is not currently permitted for this conversation.");else if(error.status===404)setStatus("");else if(error.status===503)setStatus("Live calling is not enabled right now. You can keep messaging.");else if(error.status===0)setStatus(error.message);else setStatus("Call status could not be checked (HTTP "+error.status+"). Please try again.");}}
  },[api,conversationId]);
@@ -175,10 +177,14 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
  async function start(type:"audio"|"video"){
   if(closed||busy||call)return;
   
+  if(startingCall.current)return;
+  startingCall.current=true;
+  refreshGeneration.current++;
   stopMedia();setCall(null);setStatus("");
   setBusy(true);setStatus("Calling "+otherName+"…");
-  try{const data=await api("/api/conversations/"+encodeURIComponent(conversationId)+"/calls","POST",{callType:type});setCall(data.call);}
-  catch(e){setStatus(e instanceof Error?e.message:"Could not start the call.");}finally{setBusy(false);}
+  try{const data=await api("/api/conversations/"+encodeURIComponent(conversationId)+"/calls","POST",{callType:type});refreshGeneration.current++;if(alive.current)setCall(data.call);}
+  catch(e){refreshGeneration.current++;setCall(null);setStatus(e instanceof Error?e.message:"Could not start the call.");}
+  finally{startingCall.current=false;setBusy(false);void refresh();}
  }
  useEffect(()=>{if(!callRequest||!permissionsLoaded||!currentUserId||handledCallRequest.current===callRequest.id)return;handledCallRequest.current=callRequest.id;void start(callRequest.type);},[callRequest,permissionsLoaded,currentUserId,myPermission,partnerPermission,otherName]);
  async function transition(next:"active"|"rejected"|"ended"){
