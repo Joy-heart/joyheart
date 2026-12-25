@@ -32,7 +32,17 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ s
       p_status: body.status,
     });
     const session = Array.isArray(data) ? data[0] : data;
-    if (error || !session) return voiceJsonError("This call action is not available.", 409);
+    if (error || !session) {
+      // Keep diagnostics actionable without logging member IDs, session IDs,
+      // request bodies, credentials, or other private call data.
+      console.error("[JoyHeart calls] transition RPC did not complete", {
+        rpc: "joyheart_server_transition_call_session",
+        action: body.status,
+        code: error?.code ?? (session ? "UNKNOWN" : "NO_SESSION_ROW"),
+        message: error?.message ?? (session ? "No database error message" : "RPC returned no session row"),
+      });
+      return voiceJsonError("This call action is not available. Please retry or start a new call.", 409);
+    }
     return Response.json({ ok: true, call: session }, { headers: HEADERS });
   } catch {
     return voiceJsonError("The call could not be updated right now.", 503);
