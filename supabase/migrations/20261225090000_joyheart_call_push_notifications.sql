@@ -153,4 +153,79 @@ as $ select private.joyheart_server_expire_call_session($1); $;
 revoke all on function public.joyheart_server_expire_call_session(uuid) from public, anon, authenticated;
 grant execute on function public.joyheart_server_expire_call_session(uuid) to service_role;
 
+
+-- Discover an incoming call for a signed-in callee from any private member page.
+-- Expired invitations are marked missed before discovery, so the notification
+-- centre reflects the real state even if the callee never opens the chat.
+create or replace function private.joyheart_server_discover_incoming_call(p_actor_id uuid)
+returns table(
+  id uuid,
+  conversation_id uuid,
+  caller_id uuid,
+  callee_id uuid,
+  call_type text,
+  status text,
+  created_at timestamptz,
+  updated_at timestamptz,
+  caller_name text
+)
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $
+begin
+  if p_actor_id is null then
+    raise exception 'Call unavailable' using errcode = '42501';
+  end if;
+
+  perform set_config('joyheart.v2_rpc_write', 'on', true);
+  update public.call_sessions s
+    set status = 'missed', updated_at = now(), ended_at = now()
+    where s.callee_id = p_actor_id
+      and s.status = 'ringing'
+      and s.created_at < now() - interval '60 seconds';
+
+  return query
+    select s.id, s.conversation_id, s.caller_id, s.callee_id,
+           s.call_type, s.status, s.created_at, s.updated_at,
+           coalesce(nullif(pg_catalog.btrim(p.display_name), ''), 'Your match')
+    from public.call_sessions s
+    join public.conversations c on c.id = s.conversation_id
+    join public.profile_matches m on m.id = c.match_id
+    left join public.profiles p on p.user_id = s.caller_id
+    where s.callee_id = p_actor_id
+      and (
+        (s.status = 'ringing' and s.created_at >= now() - interval '60 seconds')
+        or (s.status = 'active' and s.updated_at >= now() - interval '2 minutes')
+      )
+      and m.status = 'active'
+      and s.caller_id in (m.member_low, m.member_high)
+      and s.callee_id in (m.member_low, m.member_high)
+      and not exists (
+        select 1 from public.profile_blocks b
+        where (b.blocker_id = m.member_low and b.blocked_id = m.member_high)
+           or (b.blocker_id = m.member_high and b.blocked_id = m.member_low)
+      )
+    order by s.created_at desc
+    limit 1;
+end;
+$;
+alter function private.joyheart_server_discover_incoming_call(uuid) owner to postgres;
+revoke all on function private.joyheart_server_discover_incoming_call(uuid) from public, anon, authenticated;
+grant execute on function private.joyheart_server_discover_incoming_call(uuid) to service_role;
+
+create or replace function public.joyheart_server_discover_incoming_call(uuid)
+returns table(
+  id uuid, conversation_id uuid, caller_id uuid, callee_id uuid,
+  call_type text, status text, created_at timestamptz, updated_at timestamptz,
+  caller_name text
+)
+language sql
+security invoker
+set search_path = ''
+as $ select * from private.joyheart_server_discover_incoming_call($1); $;
+revoke all on function public.joyheart_server_discover_incoming_call(uuid) from public, anon, authenticated;
+grant execute on function public.joyheart_server_discover_incoming_call(uuid) to service_role;
+
 commit;
