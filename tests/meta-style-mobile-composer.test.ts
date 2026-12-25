@@ -26,3 +26,18 @@ test("reply context and image drafts remain full-width rows above the composer c
 test("mobile composer textarea stays a single compact line", () => {
   assert.match(styles, /@media \(max-width:\s*760px\)\s*\{[\s\S]*?\.chat-layout \.chat-compose textarea\s*\{[\s\S]*?height:\s*44px !important[\s\S]*?min-height:\s*44px !important[\s\S]*?max-height:\s*44px !important/);
 });
+
+test("connection lounge is an accessible top-layer sheet that releases the composer", () => {
+  assert.match(styles, /\.chat-main-column > \.communication-lounge[\s\S]*?position: fixed !important/);
+  assert.match(styles, /z-index: 9999 !important/);
+  assert.match(styles, /env\(safe-area-inset-bottom\)/);
+  assert.match(styles, /\.chat-main-column:has\(> \.communication-lounge \.communication-lounge-heading\) \.chat-compose/);
+});
+
+test("chat call and composer controls use consistent vector icons", () => {
+  assert.match(conversation, /<ChatIcon name="phone" \/>/);
+  assert.match(conversation, /<ChatIcon name="video" \/>/);
+  assert.match(conversation, /<ChatIcon name="mic" \/>/);
+  assert.match(conversation, /<ChatIcon name="plus" \/>/);
+  assert.match(conversation, /<ChatIcon name="send" \/>/);
+});

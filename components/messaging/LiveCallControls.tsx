@@ -33,14 +33,23 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
  const handledCallRequest=useRef<number|null>(null);
 
  const api=useCallback(async(url:string,method="GET",body?:unknown)=>{
-  const response=await fetch(url,{method,credentials:"same-origin",headers:{"Content-Type":"application/json"},...(body===undefined?{}:{body:JSON.stringify(body)})});
+  let response: Response;
+  try {
+   response=await fetch(url,{method,credentials:"same-origin",headers:{"Content-Type":"application/json"},...(body===undefined?{}:{body:JSON.stringify(body)})});
+  } catch {
+   console.warn("[JoyHeart calls] request could not reach the call API", { method, path: url.split("?")[0] });
+   throw new CallRequestError("The call service could not be reached. Check your internet connection and try again.",0);
+  }
   const data=await response.json().catch(()=>null);
-  if(!response.ok)throw new CallRequestError(data?.error||"The call request failed.",response.status);
+  if(!response.ok){
+   console.warn("[JoyHeart calls] API request failed", { method, path: url.split("?")[0], status: response.status });
+   throw new CallRequestError(data?.error||"The call request failed.",response.status);
+  }
   return data;
  },[]);
  const refresh=useCallback(async()=>{
   const generation=++refreshGeneration.current;
-  try{const data=await api("/api/conversations/"+encodeURIComponent(conversationId)+"/calls");if(alive.current&&refreshGeneration.current===generation){setCall(data.call??null);if(data.call)setStatus("");}}catch(error){if(alive.current&&refreshGeneration.current===generation&&error instanceof CallRequestError){setCall(null);if(error.status===401)setStatus("Your session has expired. Sign in again to use calls.");else if(error.status===403)setStatus("Call access is not currently permitted for this conversation.");else if(error.status===404)setStatus("");else if(error.status===503)setStatus("Live calling is not enabled right now. You can keep messaging.");else setStatus("Call status could not be checked. Please try again.");}}
+  try{const data=await api("/api/conversations/"+encodeURIComponent(conversationId)+"/calls");if(alive.current&&refreshGeneration.current===generation){setCall(data.call??null);if(data.call)setStatus("");}}catch(error){if(alive.current&&refreshGeneration.current===generation&&error instanceof CallRequestError){setCall(null);if(error.status===401)setStatus("Your session has expired. Sign in again to use calls.");else if(error.status===403)setStatus("Call access is not currently permitted for this conversation.");else if(error.status===404)setStatus("");else if(error.status===503)setStatus("Live calling is not enabled right now. You can keep messaging.");else if(error.status===0)setStatus(error.message);else setStatus("Call status could not be checked (HTTP "+error.status+"). Please try again.");}}
  },[api,conversationId]);
  useEffect(()=>{void refresh();const timer=setInterval(()=>void refresh(),2500);return()=>clearInterval(timer);},[refresh]);
  useEffect(()=>{
@@ -103,9 +112,16 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
   const isCurrent=()=>alive.current&&connectionGeneration.current===generation;
   const ensureCurrent=()=>{if(!isCurrent())throw new Error("This call has ended.");};
   try{
-   if(!navigator.mediaDevices?.getUserMedia||typeof RTCPeerConnection==="undefined")throw new Error("Live calling is not supported by this browser.");
+   if(!navigator.mediaDevices?.getUserMedia||typeof RTCPeerConnection==="undefined")throw new Error("This browser cannot start live calls. Open JoyHeart in an up-to-date browser and allow microphone access.");
    setStatus("Requesting microphone and camera permission…");
-   const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},video:session.call_type==="video"?{facingMode:"user"}:false});
+   let stream: MediaStream;
+   try { stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},video:session.call_type==="video"?{facingMode:"user"}:false}); }
+   catch(error) {
+    if(error instanceof DOMException && (error.name==="NotAllowedError"||error.name==="PermissionDeniedError")) throw new Error("Allow microphone"+(session.call_type==="video"?" and camera":"")+" access in your browser settings, then try the call again.");
+    if(error instanceof DOMException && error.name==="NotFoundError") throw new Error("No "+(session.call_type==="video"?"microphone or camera":"microphone")+" was found on this device.");
+    if(error instanceof DOMException && error.name==="NotReadableError") throw new Error("Your microphone or camera is busy in another app. Close that app and try again.");
+    throw new Error("The microphone or camera could not start. Check browser permissions and try again.");
+   }
    if(!isCurrent()){stream.getTracks().forEach(t=>t.stop());return;}localStreamRef.current=stream;setLocalStream(stream);
    const ice=await api("/api/calls/"+encodeURIComponent(session.id)+"/ice");ensureCurrent();
    const pc=new RTCPeerConnection({iceServers:ice.iceServers});peer.current=pc;
