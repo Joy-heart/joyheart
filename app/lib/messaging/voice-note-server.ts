@@ -5,7 +5,7 @@ import { createSupabaseServerClient } from "@/app/lib/supabase/server";
 export const VOICE_NOTE_BUCKET = "joyheart-private-voice-notes";
 export const VOICE_NOTE_MAX_BYTES = 10 * 1024 * 1024;
 export const VOICE_NOTE_MAX_DURATION_MS = 120_000;
-export const VOICE_NOTE_MIMES = ["audio/webm", "audio/mp4", "audio/ogg"] as const;
+export const VOICE_NOTE_MIMES = ["audio/webm", "audio/mp4", "audio/ogg", "audio/aac"] as const;
 export const VOICE_NOTE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const HEADERS = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff" };
 
