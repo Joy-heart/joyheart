@@ -81,11 +81,28 @@ Deno.serve(async (request: Request) => {
 
   const { data: notification, error: notificationError } = await admin
     .from("member_notifications")
-    .select("id,recipient_id,actor_id,conversation_id,kind,read_at")
+    .select("id,recipient_id,actor_id,conversation_id,kind,read_at,call_session_id")
     .eq("id", notificationId)
     .maybeSingle();
   if (notificationError) return json(500, { error: "Could not load notification." });
-  if (!notification || notification.kind !== "message" || notification.read_at) return json(404, { error: "Notification not found." });
+  if (!notification || !["message", "call"].includes(notification.kind) || notification.read_at) return json(404, { error: "Notification not found." });
+
+  let callType: "audio" | "video" | null = null;
+  if (notification.kind === "call") {
+    if (!notification.call_session_id) return json(404, { error: "Call notification not found." });
+    const { data: call, error: callError } = await admin
+      .from("call_sessions")
+      .select("id,conversation_id,caller_id,callee_id,call_type,status")
+      .eq("id", notification.call_session_id)
+      .maybeSingle();
+    if (callError) return json(500, { error: "Could not verify call invitation." });
+    if (!call || call.status !== "ringing" || call.callee_id !== notification.recipient_id
+        || call.caller_id !== notification.actor_id || call.conversation_id !== notification.conversation_id
+        || (call.call_type !== "audio" && call.call_type !== "video")) {
+      return json(200, { sent: 0, expired: 0, skipped: "call-no-longer-ringing" });
+    }
+    callType = call.call_type;
+  }
 
   // Re-check current conversation eligibility at delivery time, not only when
   // the notification row was first created.
@@ -139,11 +156,12 @@ Deno.serve(async (request: Request) => {
   if (!subscriptions?.length) return json(200, { sent: 0, expired: 0 });
 
   const vapid = { publicKey: vapidPublicKey, privateKey: vapidPrivateKey, subject: vapidSubject };
+  const isCall = notification.kind === "call";
   const payload = {
-    title: "JoyHeart",
-    body: "You have a new message.",
+    title: isCall ? "Incoming " + callType + " call" : "JoyHeart",
+    body: isCall ? "Your match is calling. Open JoyHeart to answer." : "You have a new message.",
     url: "/messages/" + notification.conversation_id,
-    tag: "joyheart-message-" + notification.id,
+    tag: (isCall ? "joyheart-call-" : "joyheart-message-") + notification.id,
   };
 
   let sent = 0;
