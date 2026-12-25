@@ -79,5 +79,5 @@ test("SFU provider failures log HTTP status and redact sensitive response fields
   assert.match(serialized, /422/);
   assert.match(serialized, /safe diagnostic/);
   assert.doesNotMatch(serialized, /provider-token-value|provider-session-value|private-sdp-value/);
-  assert.match(serialized, /\\[redacted\\]/);
+  assert.ok(serialized.includes("[redacted]"));
 });
