@@ -29,3 +29,12 @@ test("call transition failures produce safe server diagnostics without private i
   assert.match(route, /action: body\.status/);
   assert.doesNotMatch(route, /console\.error\([^\n]*(sessionId|user\.id|body\.sdp)/);
 });
+
+const controls = readFileSync(new URL("../components/messaging/LiveCallControls.tsx", import.meta.url), "utf8");
+
+test("incoming answer and decline and outgoing cancel use the protected transition endpoint", () => {
+  assert.match(controls, /onClick=\{\(\)=>void transition\("active"\)\}>Answer/);
+  assert.match(controls, /onClick=\{\(\)=>void transition\("rejected"\)\}>Decline/);
+  assert.match(controls, /onClick=\{\(\)=>void transition\("ended"\)\}>Cancel/);
+  assert.match(controls, /await api\("\/api\/calls\/".*?"PATCH",\{status:next\}\)/);
+});
