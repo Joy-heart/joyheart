@@ -9,12 +9,11 @@ type CallPermission = "none" | "audio" | "video";
 const MAX_RECORDING_MS = 120_000;
 const RECORDING_TYPES = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus"];
 
-export default function CommunicationLounge({ conversationId, closed, otherName, otherMemberOnline, callRequest, open, onDraft, onClose }: { conversationId: string; otherMemberOnline: boolean; closed: boolean; otherName: string; callRequest: { type: "audio" | "video"; id: number } | null; open: boolean; onDraft: (text: string) => void; onClose: () => void }) {
+export default function CommunicationLounge({ conversationId, currentUserId, closed, otherName, otherMemberOnline, callRequest, open, onDraft, onClose }: { conversationId: string; currentUserId: string; otherMemberOnline: boolean; closed: boolean; otherName: string; callRequest: { type: "audio" | "video"; id: number } | null; open: boolean; onDraft: (text: string) => void; onClose: () => void }) {
  const [myCallPermission]=useState<CallPermission>("video");
  const [partnerCallPermission]=useState<CallPermission>("video");
  const [permissionsLoaded]=useState(true);
  const [voiceNotes,setVoiceNotes]=useState<VoiceNote[]>([]);
- const [currentUserId,setCurrentUserId]=useState<string|null>(null);
  const [voiceBusy,setVoiceBusy]=useState(false);
  const [voiceNotesAvailable,setVoiceNotesAvailable]=useState(false);
  const [recording,setRecording]=useState(false);
@@ -25,8 +24,8 @@ export default function CommunicationLounge({ conversationId, closed, otherName,
  const recordingTimerRef=useRef<ReturnType<typeof setTimeout>|null>(null);
  const discardRecordingRef=useRef(false);
 
- const refreshVoiceNotes=useCallback(async()=>{if(!supabase)return;const {data:userData}=await supabase.auth.getUser();setCurrentUserId(userData.user?.id??null);const {data,error}=await supabase.from("conversation_voice_notes").select("id,sender_id,mime_type,duration_ms,created_at").eq("conversation_id",conversationId).is("deleted_at",null).eq("upload_complete",true).order("created_at",{ascending:true});if(error){setVoiceNotesAvailable(false);setNotice("Voice notes are unavailable because the Communication System database update is not installed.");return;}setVoiceNotesAvailable(true);setVoiceNotes((data??[]) as VoiceNote[]);},[conversationId]);
- const refreshCallPermissions=useCallback(async()=>{},[]);
+ const refreshVoiceNotes=useCallback(async()=>{if(!supabase)return;const {data,error}=await supabase.from("conversation_voice_notes").select("id,sender_id,mime_type,duration_ms,created_at").eq("conversation_id",conversationId).is("deleted_at",null).eq("upload_complete",true).order("created_at",{ascending:true});if(error){setVoiceNotesAvailable(false);setNotice("Voice notes are unavailable because the Communication System database update is not installed.");return;}setVoiceNotesAvailable(true);setVoiceNotes((data??[]) as VoiceNote[]);},[conversationId]);
+ useEffect(()=>{void refreshVoiceNotes();},[refreshVoiceNotes]);
 
  async function uploadVoiceNote(file:File){if(closed||voiceBusy||!voiceNotesAvailable){setNotice("Voice notes are unavailable until the Communication System database update is installed.");return;}setVoiceBusy(true);setNotice("");try{const form=new FormData();form.set("conversationId",conversationId);form.set("audio",file);const result=await fetch("/api/conversation-media/voice-notes",{method:"POST",body:form,credentials:"same-origin"});if(!result.ok){const payload=await result.json().catch(()=>null) as {error?:string}|null;throw new Error(payload?.error||"Voice note upload failed.");}await refreshVoiceNotes();setNotice("Your voice note was sent privately.");}catch(error){setNotice(error instanceof Error?error.message:"The voice note could not be uploaded.");}finally{setVoiceBusy(false);}}
  function stopRecording(discard=false){const recorder=recorderRef.current;if(!recorder||recorder.state==="inactive")return;discardRecordingRef.current=discard;if(recordingTimerRef.current!==null){clearTimeout(recordingTimerRef.current);recordingTimerRef.current=null;}setRecording(false);recorder.stop();}
