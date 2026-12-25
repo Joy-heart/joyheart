@@ -36,12 +36,33 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
       p_call_type: body.callType,
     });
     const session = Array.isArray(data) ? data[0] : data;
-    if (error?.code === "P0001") return voiceJsonError("Too many call attempts. Please wait a few minutes.", 429);
-    if (error || !session || typeof session.id !== "string" || !UUID.test(session.id)) {
-      return voiceJsonError("A call invitation could not be created. Check that this conversation is still available and try again.", 409);
+    if (error) {
+      // Keep database details server-side. Never log tokens, request bodies, or member IDs.
+      console.error("[JoyHeart calls] create invitation RPC failed", {
+        rpc: "joyheart_server_create_call_session",
+        httpStatus: 409,
+        code: error.code ?? "UNKNOWN",
+        message: error.message ?? "No database error message",
+        details: error.details ?? null,
+        hint: error.hint ?? null,
+      });
+      if (error.code === "P0001") return voiceJsonError("Too many call attempts. Please wait a few minutes.", 429);
+      return voiceJsonError("The call invitation could not be created (database " + (error.code ?? "error") + "). Please try again.", 409);
+    }
+    if (!session || typeof session.id !== "string" || !UUID.test(session.id)) {
+      console.error("[JoyHeart calls] create invitation RPC returned no valid session", {
+        rpc: "joyheart_server_create_call_session",
+        httpStatus: 502,
+        returnedRow: Boolean(session),
+      });
+      return voiceJsonError("The call service did not return a valid invitation. Please try again.", 502);
     }
     return Response.json({ ok: true, call: session }, { status: 201, headers: HEADERS });
-  } catch {
+  } catch (error) {
+    console.error("[JoyHeart calls] create invitation handler threw", {
+      httpStatus: 503,
+      error: error instanceof Error ? error.message : "Unknown server error",
+    });
     return voiceJsonError("Live calls are temporarily unavailable.", 503);
   }
 }
@@ -66,9 +87,19 @@ export async function GET(request: NextRequest, context: { params: Promise<{ con
       p_conversation_id: conversationId,
       p_actor_id: auth.user.id,
     });
-    if (error) return error.code === "42501"
-      ? voiceJsonError("This conversation is no longer available for calls.", 404)
-      : voiceJsonError("Call status is temporarily unavailable.", 503);
+    if (error) {
+      console.error("[JoyHeart calls] discover call RPC failed", {
+        rpc: "joyheart_server_discover_call_session",
+        httpStatus: error.code === "42501" ? 404 : 503,
+        code: error.code ?? "UNKNOWN",
+        message: error.message ?? "No database error message",
+        details: error.details ?? null,
+        hint: error.hint ?? null,
+      });
+      return error.code === "42501"
+        ? voiceJsonError("This conversation is no longer available for calls.", 404)
+        : voiceJsonError("Call status is temporarily unavailable (database " + (error.code ?? "error") + ").", 503);
+    }
     const call = Array.isArray(data) ? data[0] : data;
     if (!call) return Response.json({ ok: true, call: null }, { headers: HEADERS });
     if (call.status === "ringing") {
@@ -88,7 +119,11 @@ export async function GET(request: NextRequest, context: { params: Promise<{ con
       }
     }
     return Response.json({ ok: true, call }, { headers: HEADERS });
-  } catch {
+  } catch (error) {
+    console.error("[JoyHeart calls] discover call handler threw", {
+      httpStatus: 503,
+      error: error instanceof Error ? error.message : "Unknown server error",
+    });
     return voiceJsonError("Call status is temporarily unavailable.", 503);
   }
 }
