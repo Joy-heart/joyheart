@@ -69,7 +69,9 @@ test("SFU provider failures log HTTP status and redact sensitive response fields
       error: "invalid request",
       token: "provider-token-value",
       sessionId: "provider-session-value",
+      id: "provider-id-value",
       sdp: "private-sdp-value",
+      nested: { authorization: "nested-provider-secret" },
       detail: "safe diagnostic",
     }), { status: 422, headers: { "Content-Type": "application/json" } })), /422/);
   } finally {
@@ -78,6 +80,6 @@ test("SFU provider failures log HTTP status and redact sensitive response fields
   const serialized = JSON.stringify(entries);
   assert.match(serialized, /422/);
   assert.match(serialized, /safe diagnostic/);
-  assert.doesNotMatch(serialized, /provider-token-value|provider-session-value|private-sdp-value/);
+  assert.doesNotMatch(serialized, /provider-token-value|provider-session-value|provider-id-value|private-sdp-value|nested-provider-secret/);
   assert.ok(serialized.includes("[redacted]"));
 });
