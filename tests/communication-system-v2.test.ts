@@ -467,7 +467,7 @@ test("repeated call invitations are rate limited server-side", () => {
   const lifecycle = readFileSync(new URL("../supabase/migrations/20261222110000_joyheart_end_calls_on_consent_withdrawal.sql", import.meta.url), "utf8");
   const route = readFileSync(new URL("../app/api/conversations/[conversationId]/calls/route.ts", import.meta.url), "utf8");
   assert.match(lifecycle, /count\(\*\)[\s\S]*created_at > now\(\) - interval '5 minutes'[\s\S]*>= 5/);
-  assert.match(route, /error\?\.code === "P0001"[\s\S]*429/);
+  assert.match(route, /error\.code === "P0001"[\s\S]*429/);
 });
 
 
@@ -568,5 +568,6 @@ test("answer-to-accept invitations do not depend on legacy permission rows", () 
   assert.match(transition, /Only the invited member can answer or decline the call/);
   assert.match(controls, /disabled=\{closed\|\|busy\|\|!!call\}/);
   assert.doesNotMatch(controls, /Both members must allow this call type|Call permission is not enabled by both members/);
-  assert.match(route, /Check that this conversation is still available/);
+  assert.match(route, /The call invitation could not be created \(database/);
+  assert.match(route, /This conversation is no longer available for calls/);
 });

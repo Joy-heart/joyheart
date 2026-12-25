@@ -52,6 +52,8 @@ function validAudioSignature(bytes: Uint8Array, mime: string) {
   if (mime === "audio/webm") return bytes.length >= 4 && bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3;
   if (mime === "audio/ogg") return bytes.length >= 4 && String.fromCharCode(...bytes.slice(0, 4)) === "OggS";
   if (mime === "audio/mp4") return bytes.length >= 12 && String.fromCharCode(...bytes.slice(4, 8)) === "ftyp";
+  // AAC ADTS frames begin with the 12-bit sync word 0xFFF.
+  if (mime === "audio/aac") return bytes.length >= 7 && bytes[0] === 0xff && (bytes[1] & 0xf6) === 0xf0;
   return false;
 }
 
@@ -101,7 +103,15 @@ export async function POST(request: NextRequest) {
   } catch {
     return voiceJsonError("The audio file could not be safely verified.", 415);
   }
-  if (durationMs === null) return voiceJsonError("Use one valid audio track with no video and a duration of 120 seconds or less.", 415);
+  if (durationMs === null) {
+    console.warn("[JoyHeart voice notes] audio metadata validation failed", {
+      mime,
+      byteSize: file.size,
+      durationComputed: false,
+      reason: "expected one audio track, no video track, and a finite duration <= 120 seconds",
+    });
+    return voiceJsonError("We could not verify this recording's duration. Please try recording again or choose a supported audio file.", 415);
+  }
 
   let admin: ReturnType<typeof voiceAdmin>;
   try { admin = voiceAdmin(); }
