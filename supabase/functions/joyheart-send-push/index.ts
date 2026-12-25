@@ -92,11 +92,11 @@ Deno.serve(async (request: Request) => {
     if (!notification.call_session_id) return json(404, { error: "Call notification not found." });
     const { data: call, error: callError } = await admin
       .from("call_sessions")
-      .select("id,conversation_id,caller_id,callee_id,call_type,status")
+      .select("id,conversation_id,caller_id,callee_id,call_type,status,created_at")
       .eq("id", notification.call_session_id)
       .maybeSingle();
     if (callError) return json(500, { error: "Could not verify call invitation." });
-    if (!call || call.status !== "ringing" || call.callee_id !== notification.recipient_id
+    if (!call || call.status !== "ringing" || Date.now() - Date.parse(call.created_at) >= 60_000 || call.callee_id !== notification.recipient_id
         || call.caller_id !== notification.actor_id || call.conversation_id !== notification.conversation_id
         || (call.call_type !== "audio" && call.call_type !== "video")) {
       return json(200, { sent: 0, expired: 0, skipped: "call-no-longer-ringing" });
