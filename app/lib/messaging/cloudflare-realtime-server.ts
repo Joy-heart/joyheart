@@ -52,8 +52,8 @@ async function cloudflareJson<T>(
     // return this body to members or log authorization/session credentials.
     const rawBody = await response.text().catch(() => "");
     const safeBody = rawBody
-      .replace(/("?(?:authorization|token|secret|credential|password|sessionid|session_id|sdp)"?\\s*[:=]\\s*")[^"]*"/gi, '$1[redacted]"')
-      .replace(/Bearer\\s+[A-Za-z0-9._~-]+/gi, "Bearer [redacted]")
+      .replace(/("?(?:authorization|token|secret|credential|password|sessionid|session_id|sdp)"?\s*[:=]\s*")[^"]*"/gi, '$1[redacted]"')
+      .replace(/Bearer\s+[A-Za-z0-9._~-]+/gi, "Bearer [redacted]")
       .slice(0, 800);
     console.error("[JoyHeart calls] Cloudflare Realtime request failed", {
       method: init.method ?? "GET",
