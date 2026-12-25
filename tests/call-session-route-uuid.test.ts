@@ -22,3 +22,10 @@ test("call action route permits answer, decline, cancel and end actions", () => 
   assert.match(route, /p_actor_id: user\.id/);
   assert.match(route, /p_status: body\.status/);
 });
+
+test("call transition failures produce safe server diagnostics without private identifiers", () => {
+  assert.match(route, /transition RPC did not complete/);
+  assert.match(route, /code: error\?\.code/);
+  assert.match(route, /action: body\.status/);
+  assert.doesNotMatch(route, /console\.error\([^\n]*(sessionId|user\.id|body\.sdp)/);
+});
