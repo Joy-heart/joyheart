@@ -93,8 +93,6 @@ export async function POST(request: NextRequest, context: { params: Promise<{ se
         httpStatus: 409,
         code: error.code ?? "UNKNOWN",
         message: error.message ?? "No database error message",
-        details: error.details ?? null,
-        hint: error.hint ?? null,
       });
       return voiceJsonError("The call media session could not be registered. Please retry after a short wait.", 409);
     }
