@@ -4014,3 +4014,37 @@ body:has(.chat-layout) .joyheart-notices > * { pointer-events:auto; }
   }
   .chat-layout .chat-compose { margin-top: 0 !important; }
 }
+
+
+/* Compact mobile call panel: keep the start buttons visible without crowding the composer. */
+@media (max-width: 760px) {
+  .chat-main-column > .communication-lounge[aria-label="Communication lounge"]:has(.communication-lounge-heading) {
+    max-height: 132px;
+    overflow: visible;
+    padding: 6px 8px;
+    gap: 5px;
+    flex: 0 0 auto;
+  }
+  .chat-main-column > .communication-lounge .communication-lounge-heading {
+    padding: 0 0 4px;
+  }
+  .chat-main-column > .communication-lounge .communication-coming {
+    padding: 5px 7px;
+    gap: 5px;
+  }
+  .chat-main-column > .communication-lounge .communication-live-call > div:first-child {
+    gap: 5px;
+  }
+  .chat-main-column > .communication-lounge .communication-live-call .communication-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+    margin-top: 2px;
+  }
+  .chat-main-column > .communication-lounge .communication-live-call .communication-actions > button {
+    min-width: 0;
+    min-height: 40px;
+    padding: 7px 10px;
+    white-space: nowrap;
+  }
+}
