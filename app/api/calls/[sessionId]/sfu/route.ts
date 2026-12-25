@@ -34,7 +34,14 @@ export async function POST(request: NextRequest, context: { params: Promise<{ se
       p_call_session_id: sessionId,
       p_actor_id: auth.user.id,
     });
-    if (claimError) return voiceJsonError("The call media session could not be reserved.", 409);
+    if (claimError) {
+      console.error("[JoyHeart calls] SFU reservation RPC failed", {
+        stage: "reserve",
+        code: claimError.code ?? "UNKNOWN",
+        message: claimError.message ?? "No database error message",
+      });
+      return voiceJsonError("The call media session could not be reserved.", 409);
+    }
     const claim = Array.isArray(claimData) ? claimData[0] : claimData;
     if (claim?.claim_state === "ready" && claim.own_provider_session_id) {
       // A Cloudflare SFU session belongs to one PeerConnection. Never hand the
@@ -57,9 +64,13 @@ export async function POST(request: NextRequest, context: { params: Promise<{ se
       created = await cloudflareSfuRequest<{ sessionId?: string }>("/sessions/new", {
         method: "POST",
       });
-    } catch {
-      // A timeout or lost response may happen after Cloudflare created the
-      // session. Keep the lease rather than risk allocating a duplicate.
+    } catch (error) {
+      // Keep the lease rather than risk allocating a duplicate: Cloudflare may
+      // have allocated a session before the response was lost. Never log IDs or credentials.
+      console.error("[JoyHeart calls] Cloudflare SFU session creation failed", {
+        stage: "provider_create",
+        message: error instanceof Error ? error.message : "Unknown provider error",
+      });
       return voiceJsonError("The call media session could not be confirmed. Please retry after a short wait.", 502);
     }
     if (!created.sessionId || typeof created.sessionId !== "string" || created.sessionId.length > 256) {
@@ -77,6 +88,11 @@ export async function POST(request: NextRequest, context: { params: Promise<{ se
     if (error) {
       // Keep the lease until expiry: the provider session may already exist,
       // so immediate release could allow a retry to allocate a duplicate.
+      console.error("[JoyHeart calls] SFU session registration RPC failed", {
+        stage: "register",
+        code: error.code ?? "UNKNOWN",
+        message: error.message ?? "No database error message",
+      });
       return voiceJsonError("The call media session could not be registered. Please retry after a short wait.", 409);
     }
     const registered = Array.isArray(data) ? data[0] : data;
@@ -84,7 +100,11 @@ export async function POST(request: NextRequest, context: { params: Promise<{ se
       return voiceJsonError("The registered media session could not be confirmed.", 502);
     }
     return Response.json({ ok: true, sessionId: registered.own_provider_session_id }, { status: 201, headers: HEADERS });
-  } catch {
+  } catch (error) {
+    console.error("[JoyHeart calls] SFU session creation handler failed", {
+      stage: "handler",
+      message: error instanceof Error ? error.message : "Unknown server error",
+    });
     return voiceJsonError("Call media is temporarily unavailable.", 503);
   }
 }
