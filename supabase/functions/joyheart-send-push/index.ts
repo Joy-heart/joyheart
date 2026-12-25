@@ -158,6 +158,7 @@ Deno.serve(async (request: Request) => {
   const vapid = { publicKey: vapidPublicKey, privateKey: vapidPrivateKey, subject: vapidSubject };
   const isCall = notification.kind === "call";
   const payload = {
+    kind: isCall ? "call" : "message",
     title: isCall ? "Incoming " + callType + " call" : "JoyHeart",
     body: isCall ? "Your match is calling. Open JoyHeart to answer." : "You have a new message.",
     url: "/messages/" + notification.conversation_id,
