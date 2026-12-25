@@ -120,7 +120,7 @@ returns boolean
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 declare
   v_call public.call_sessions%rowtype;
 begin
@@ -139,7 +139,7 @@ begin
     where id = p_session_id and status = 'ringing';
   return found;
 end;
-$;
+$$;
 alter function private.joyheart_server_expire_call_session(uuid) owner to postgres;
 revoke all on function private.joyheart_server_expire_call_session(uuid) from public, anon, authenticated;
 grant execute on function private.joyheart_server_expire_call_session(uuid) to service_role;
@@ -149,7 +149,7 @@ returns boolean
 language sql
 security invoker
 set search_path = ''
-as $ select private.joyheart_server_expire_call_session($1); $;
+as $$ select private.joyheart_server_expire_call_session($1); $$;
 revoke all on function public.joyheart_server_expire_call_session(uuid) from public, anon, authenticated;
 grant execute on function public.joyheart_server_expire_call_session(uuid) to service_role;
 
@@ -173,7 +173,7 @@ language plpgsql
 volatile
 security definer
 set search_path = ''
-as $
+as $$
 begin
   if p_actor_id is null then
     raise exception 'Call unavailable' using errcode = '42501';
@@ -210,7 +210,7 @@ begin
     order by s.created_at desc
     limit 1;
 end;
-$;
+$$;
 alter function private.joyheart_server_discover_incoming_call(uuid) owner to postgres;
 revoke all on function private.joyheart_server_discover_incoming_call(uuid) from public, anon, authenticated;
 grant execute on function private.joyheart_server_discover_incoming_call(uuid) to service_role;
@@ -224,7 +224,7 @@ returns table(
 language sql
 security invoker
 set search_path = ''
-as $ select * from private.joyheart_server_discover_incoming_call($1); $;
+as $$ select * from private.joyheart_server_discover_incoming_call($1); $$;
 revoke all on function public.joyheart_server_discover_incoming_call(uuid) from public, anon, authenticated;
 grant execute on function public.joyheart_server_discover_incoming_call(uuid) to service_role;
 
