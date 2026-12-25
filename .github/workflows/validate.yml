@@ -71,6 +71,8 @@ jobs:
 
       - name: Test Cloudflare Realtime server API helpers
         run: npm run test:cloudflare-realtime
+      - name: Test encrypted Cloudflare live-call secret bindings
+        run: npm run test:cloudflare-call-bindings
 
       - name: Test voice-note route authorization and request-stream failures
         run: npm run test:voice-note-routes
