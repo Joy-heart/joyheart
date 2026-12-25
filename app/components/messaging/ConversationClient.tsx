@@ -469,7 +469,7 @@ export default function ConversationClient({ conversationId, matchId, currentUse
     : latestVisibleMessage.sender_id === currentUserId ? "Their turn — give them time to reply."
     : "Your turn — reply whenever you feel ready.";
 
-  return <section className={"member-panel chat-layout chat-theme-" + prefs.theme + (menuOpen ? " with-menu" : "") + (communicationOpen ? " communication-open" : "") + (communicationOpen ? " communication-open" : "")}>
+  return <section className={"member-panel chat-layout chat-theme-" + prefs.theme + (menuOpen ? " with-menu" : "") + (communicationOpen ? " communication-open" : "")}>
     <div className="chat-main-column">
     <header className="chat-topbar">
       <button type="button" className="chat-back" onClick={() => router.push("/matches")} aria-label="Back to matches">‹</button>
