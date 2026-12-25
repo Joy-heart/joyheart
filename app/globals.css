@@ -4048,3 +4048,90 @@ body:has(.chat-layout) .joyheart-notices > * { pointer-events:auto; }
     white-space: nowrap;
   }
 }
+
+
+/* Incoming calls appear on member pages without changing the approved chat layout. */
+.joyheart-incoming-call {
+  position: fixed;
+  z-index: 1200;
+  top: max(14px, env(safe-area-inset-top));
+  right: 14px;
+  width: min(420px, calc(100vw - 28px));
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid rgba(100, 29, 59, .22);
+  border-radius: 18px;
+  background: #fffaf7;
+  color: #34212a;
+  box-shadow: 0 14px 42px rgba(42, 18, 29, .24);
+}
+.joyheart-incoming-call-mark {
+  display: grid;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: 50%;
+  background: #f3dce5;
+  color: #641d3b;
+  font-size: 22px;
+}
+.joyheart-incoming-call-copy {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: 3px;
+  font-size: 13px;
+}
+.joyheart-incoming-call-copy strong {
+  color: #641d3b;
+  font-size: 14px;
+}
+.joyheart-incoming-call-copy span {
+  color: #66545c;
+}
+.joyheart-incoming-call-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 7px;
+}
+.joyheart-incoming-call button {
+  min-height: 38px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.joyheart-incoming-call button:disabled {
+  cursor: wait;
+  opacity: .65;
+}
+.joyheart-call-answer {
+  background: #276749;
+  color: #fff;
+}
+.joyheart-call-decline {
+  background: #f4e5e9;
+  color: #762b43;
+}
+@media (max-width: 480px) {
+  .joyheart-incoming-call {
+    top: max(8px, env(safe-area-inset-top));
+    right: 8px;
+    width: calc(100vw - 16px);
+    padding: 11px;
+    gap: 8px;
+  }
+  .joyheart-incoming-call-actions {
+    flex-direction: column;
+  }
+  .joyheart-incoming-call button {
+    min-height: 34px;
+    padding: 7px 10px;
+  }
+}
