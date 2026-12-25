@@ -111,4 +111,46 @@ create trigger call_sessions_sync_member_notification
   after update of status on public.call_sessions
   for each row execute function private.joyheart_sync_call_notification_status();
 
+
+-- Expire unanswered invitations when a participant next checks call state.
+-- This records a missed call and updates the persistent notification even if
+-- nobody starts another call in the same conversation.
+create or replace function private.joyheart_server_expire_call_session(p_session_id uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  v_call public.call_sessions%rowtype;
+begin
+  select * into v_call
+    from public.call_sessions
+    where id = p_session_id
+    for update;
+  if not found then return false; end if;
+  if v_call.status <> 'ringing' or v_call.created_at >= now() - interval '60 seconds' then
+    return false;
+  end if;
+
+  perform set_config('joyheart.v2_rpc_write', 'on', true);
+  update public.call_sessions
+    set status = 'missed', updated_at = now(), ended_at = now()
+    where id = p_session_id and status = 'ringing';
+  return found;
+end;
+$;
+alter function private.joyheart_server_expire_call_session(uuid) owner to postgres;
+revoke all on function private.joyheart_server_expire_call_session(uuid) from public, anon, authenticated;
+grant execute on function private.joyheart_server_expire_call_session(uuid) to service_role;
+
+create or replace function public.joyheart_server_expire_call_session(uuid)
+returns boolean
+language sql
+security invoker
+set search_path = ''
+as $ select private.joyheart_server_expire_call_session($1); $;
+revoke all on function public.joyheart_server_expire_call_session(uuid) from public, anon, authenticated;
+grant execute on function public.joyheart_server_expire_call_session(uuid) to service_role;
+
 commit;
