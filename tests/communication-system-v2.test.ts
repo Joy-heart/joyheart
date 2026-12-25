@@ -573,10 +573,11 @@ test("answer-to-accept invitations do not depend on legacy permission rows", () 
 });
 
 
-test("call readiness permits direct same-site navigation but rejects explicit cross-origin requests", () => {
+test("call readiness is a public read-only diagnostic and does not reject browser navigation metadata", () => {
   const route = readFileSync(new URL("../app/api/calls/readiness/route.ts", import.meta.url), "utf8");
-  assert.match(route, /origin !== null && origin !== request\.nextUrl\.origin/);
-  assert.match(route, /fetchSite === "cross-site"/);
-  assert.match(route, /fetchSite === "cross-origin"/);
-  assert.doesNotMatch(route, /origin === null && fetchSite !== "same-origin"/);
+  assert.match(route, /areCommunicationCallsAvailable\(\)/);
+  assert.match(route, /missing,/);
+  assert.match(route, /Cache-Control.*private, no-store/);
+  assert.doesNotMatch(route, /Cross-origin requests are not allowed/);
+  assert.doesNotMatch(route, /sec-fetch-site|headers\.get\("origin"\)/);
 });
