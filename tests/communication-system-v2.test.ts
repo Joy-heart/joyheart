@@ -571,3 +571,12 @@ test("answer-to-accept invitations do not depend on legacy permission rows", () 
   assert.match(route, /The call invitation could not be created \(database/);
   assert.match(route, /This conversation is no longer available for calls/);
 });
+
+
+test("call readiness permits direct same-site navigation but rejects explicit cross-origin requests", () => {
+  const route = readFileSync(new URL("../app/api/calls/readiness/route.ts", import.meta.url), "utf8");
+  assert.match(route, /origin !== null && origin !== request\.nextUrl\.origin/);
+  assert.match(route, /fetchSite === "cross-site"/);
+  assert.match(route, /fetchSite === "cross-origin"/);
+  assert.doesNotMatch(route, /origin === null && fetchSite !== "same-origin"/);
+});
