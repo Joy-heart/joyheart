@@ -39,6 +39,7 @@ export function preservedScrollTop(previousHeight: number, previousTop: number, 
 export type ChatMessage = HistoryMessage & {
   sender_id: string;
   body: string;
+  delivered_at?: string | null;
   read_at?: string | null;
   reply_to_message_id?: string | null;
   edited_at?: string | null;
@@ -47,7 +48,7 @@ export type ChatMessage = HistoryMessage & {
 
 // The conversation page must read this string from a module that is not a
 // client component. PostgREST calls String methods on the column list.
-export const MESSAGE_FIELDS = "id,sender_id,body,created_at,read_at,reply_to_message_id,edited_at,deleted_at";
+export const MESSAGE_FIELDS = "id,sender_id,body,created_at,delivered_at,read_at,reply_to_message_id,edited_at,deleted_at";
 
 type QueryError = { message: string };
 type QueryResult<T> = { data: T | null; error: QueryError | null };

@@ -61,6 +61,8 @@ export default async function MatchesPage() {
       place: [profile?.city, profile?.country].filter(Boolean).join(", ") || "International member",
       matchedAt: match.created_at,
       unreadCount,
+      lastMessage: latestMessage?.deleted_at ? "Message deleted" : latestMessage?.body || "Say hello and start your conversation.",
+      lastMessageAt: latestMessage?.created_at || match.created_at,
       prefs: prefsByConversation.get(conversation.id) ?? defaultConversationPrefs(),
     }];
   });

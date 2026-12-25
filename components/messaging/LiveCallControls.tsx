@@ -40,7 +40,7 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
  },[]);
  const refresh=useCallback(async()=>{
   const generation=++refreshGeneration.current;
-  try{const data=await api("/api/conversations/"+encodeURIComponent(conversationId)+"/calls");if(alive.current&&refreshGeneration.current===generation)setCall(data.call??null);}catch(error){if(alive.current&&refreshGeneration.current===generation&&error instanceof CallRequestError&&(error.status===401||error.status===403||error.status===404)){setCall(null);setStatus("Call ended because access or consent is no longer active.");}}
+  try{const data=await api("/api/conversations/"+encodeURIComponent(conversationId)+"/calls");if(alive.current&&refreshGeneration.current===generation){setCall(data.call??null);if(data.call)setStatus("");}}catch(error){if(alive.current&&refreshGeneration.current===generation&&error instanceof CallRequestError){setCall(null);if(error.status===401)setStatus("Your session has expired. Sign in again to use calls.");else if(error.status===403)setStatus("Call access is not currently permitted for this conversation.");else if(error.status===404)setStatus("");else if(error.status===503)setStatus("Live calling is not enabled right now. You can keep messaging.");else setStatus("Call status could not be checked. Please try again.");}}
  },[api,conversationId]);
  useEffect(()=>{void refresh();const timer=setInterval(()=>void refresh(),2500);return()=>clearInterval(timer);},[refresh]);
  useEffect(()=>{
@@ -49,7 +49,7 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
   const beat=()=>{void api("/api/calls/"+encodeURIComponent(call.id)+"/heartbeat","POST",{}).catch(error=>{
    if(!stopped&&error instanceof CallRequestError&&(error.status===401||error.status===403||error.status===404)){
     setCall(null);
-    setStatus("Call ended because access or consent is no longer active.");
+    setStatus(error.status===401?"Your session has expired. Sign in again to continue the call.":error.status===403?"Call access was withdrawn or is no longer permitted.":"The call session could not be found. The call may have ended.");
    }
   });};
   void beat();
@@ -158,12 +158,12 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
  };
  async function start(type:"audio"|"video"){
   if(closed||busy||call)return;
-  if(myPermission==="none"||partnerPermission==="none"||(type==="video"&&(myPermission!=="video"||partnerPermission!=="video"))){setStatus("Both members must allow this call type first.");return;}
+  
   setBusy(true);setStatus("Calling "+otherName+"…");
   try{const data=await api("/api/conversations/"+encodeURIComponent(conversationId)+"/calls","POST",{callType:type});setCall(data.call);}
   catch(e){setStatus(e instanceof Error?e.message:"Could not start the call.");}finally{setBusy(false);}
  }
- useEffect(()=>{if(!callRequest||!permissionsLoaded||!currentUserId||handledCallRequest.current===callRequest.id)return;const allowed=callRequest.type==="audio"?myPermission!=="none"&&partnerPermission!=="none":myPermission==="video"&&partnerPermission==="video";if(!allowed)return;handledCallRequest.current=callRequest.id;void start(callRequest.type);},[callRequest,permissionsLoaded,currentUserId,myPermission,partnerPermission]);
+ useEffect(()=>{if(!callRequest||!permissionsLoaded||!currentUserId||handledCallRequest.current===callRequest.id)return;handledCallRequest.current=callRequest.id;void start(callRequest.type);},[callRequest,permissionsLoaded,currentUserId,myPermission,partnerPermission,otherName]);
  async function transition(next:"active"|"rejected"|"ended"){
   if(!call||busy)return;setBusy(true);
   try{
@@ -205,8 +205,9 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
  useEffect(()=>{if(call?.status==="active"){if(!peer.current)void connect(call);}else{if(busyNegotiating.current||peer.current||localStreamRef.current)stopMedia();}},[call?.id,call?.status,stopMedia]);
 
  if(!open&&!call)return null;
+ const callsUnavailable=status.startsWith("Live calling is not enabled right now.");
 
- return <div className="communication-coming communication-live-call"><div><strong>Audio and video calls</strong><span>Calls are available only when both members have granted the matching permission.</span><div className="communication-actions" role="group" aria-label="Start an audio or video call"><button type="button" className="member-action secondary" disabled={closed||busy||!!call||myPermission==="none"||partnerPermission==="none"} onClick={()=>void start("audio")}>Call audio</button><button type="button" className="member-action secondary" disabled={closed||busy||!!call||myPermission!=="video"||partnerPermission!=="video"} onClick={()=>void start("video")}>Call video</button></div>
+ return <div className={"communication-coming communication-live-call"+(callsUnavailable?" calls-unavailable":"")}><div><strong>Audio and video calls</strong>{callsUnavailable?<span role="status">Live calling is currently unavailable. You can keep messaging.</span>:<><div className="communication-actions" role="group" aria-label="Start an audio or video call"><button type="button" className="member-action secondary" disabled={closed||busy||!!call} onClick={()=>void start("audio")}>Call audio</button><button type="button" className="member-action secondary" disabled={closed||busy||!!call} onClick={()=>void start("video")}>Call video</button></div></>}
  {call?<><span>{call.status==="ringing"?(call.caller_id===currentUserId?"Calling "+otherName+"…":otherName+" is calling you."):"Call in progress · "+call.call_type}</span><div className="communication-call-media"><video ref={videoEl} autoPlay muted playsInline className={call.call_type==="video"?"communication-call-video":"communication-call-video audio-only"}/><audio ref={audioEl} autoPlay playsInline/></div>{localStream&&call.call_type==="video"?<video ref={localVideoEl} autoPlay muted playsInline className="communication-call-local-video"/>:null}<div className="communication-actions" role="group" aria-label="Call controls">{call.status==="ringing"&&call.callee_id===currentUserId?<><button type="button" className="member-action secondary" disabled={busy} onClick={()=>void transition("active")}>Answer</button><button type="button" className="member-action secondary" disabled={busy} onClick={()=>void transition("rejected")}>Decline</button></>:null}{call.status==="ringing"&&call.caller_id===currentUserId?<button type="button" className="member-action secondary" disabled={busy} onClick={()=>void transition("ended")}>Cancel</button>:null}{call.status==="active"?<><button type="button" className="member-action secondary" disabled={!localStream} onClick={toggleMute}>{muted?"Unmute":"Mute"}</button>{call.call_type==="video"?<><button type="button" className="member-action secondary" disabled={!localStream} onClick={toggleCamera}>{cameraOn?"Camera off":"Camera on"}</button><button type="button" className="member-action secondary" disabled={busy||!localStream} onClick={()=>void switchCamera()}>Switch camera</button></>:null}<button type="button" className="member-action secondary" disabled={busy} onClick={()=>void transition("ended")}>End call</button></>:null}</div></>:null}
- {status?<span role="status" aria-live="polite">{status}</span>:null}</div><span className="communication-disabled">{call?.status??"Ready"}</span></div>;
+ {status&&!callsUnavailable?<span role="status" aria-live="polite">{status}</span>:null}</div>{!callsUnavailable?<span className="communication-disabled">{call?.status??"Ready"}</span>:null}</div>;
 }

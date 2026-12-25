@@ -79,6 +79,7 @@ test("communication lounge is integrated additively without replacing existing c
   const client = readFileSync(new URL("../app/components/messaging/ConversationClient.tsx", import.meta.url), "utf8");
   const page = readFileSync(new URL("../app/messages/[conversationId]/page.tsx", import.meta.url), "utf8");
   const voicePlayback = readFileSync(new URL("../app/api/conversation-media/voice-notes/[id]/route.ts", import.meta.url), "utf8");
+  const liveCallControls = readFileSync(new URL("../components/messaging/LiveCallControls.tsx", import.meta.url), "utf8");
   assert.match(lounge, /<OpeningActs/);
   assert.match(lounge, /<OpeningActs/);
   assert.match(lounge, /Private voice notes/);
@@ -99,18 +100,12 @@ test("communication lounge is integrated additively without replacing existing c
   assert.match(lounge, /conversation-media\/voice-notes/);
   assert.match(lounge, /deleteVoiceNote/);
   assert.match(lounge, /preload="none"/);
-  assert.match(lounge, /Calls require mutual permission/);
-  assert.match(lounge, /joyheart_set_call_permission/);
-  assert.match(lounge, /conversation_call_permissions/);
-  assert.match(lounge, /setInterval\(\s*\(\)\s*=>\s*\{\s*void refreshCallPermissions\(\);\s*void refreshVoiceNotes\(\);\s*\},\s*8000\)/);
-  assert.match(lounge, /clearInterval\(refreshTimer\)/);
+  assert.doesNotMatch(lounge, /Calls require mutual permission|recipient gives permission by choosing Answer/);
+  assert.match(liveCallControls, /call\.status===\"ringing\"&&call\.callee_id===currentUserId[\s\S]*>Answer<\/button>/);
+  assert.doesNotMatch(lounge, /joyheart_set_call_permission|conversation_call_permissions/);
   assert.match(lounge, /if\(voiceBusy\)return/);
   assert.match(lounge, /You can still remove voice notes you sent/);
   assert.match(migration, /sender_id = \(select auth\.uid\(\)\)[\s\S]*joyheart_v2_can_access_conversation/);
-  assert.match(lounge, /Withdraw/);
-  assert.match(lounge, /Allow audio/);
-  assert.match(lounge, /Allow video/);
-  assert.match(lounge, /Both members must allow the requested call type/);
   assert.match(page, /@\/app\/components\/messaging\/ConversationClient/);
   assert.match(client, /import CommunicationLounge from "@\/components\/messaging\/CommunicationLounge"/);
   assert.doesNotMatch(client, /<OpeningActs /);
@@ -380,8 +375,12 @@ test("live call polling ignores responses from older overlapping refresh request
   const controls = readFileSync(new URL("../components/messaging/LiveCallControls.tsx", import.meta.url), "utf8");
   assert.match(controls, /const refreshGeneration=useRef\(0\)/);
   assert.match(controls, /const generation=\+\+refreshGeneration\.current/);
-  assert.match(controls, /refreshGeneration\.current===generation\)setCall\(data\.call\?\?null\)/);
+  assert.match(controls, /refreshGeneration\.current===generation\)\{setCall\(data\.call\?\?null\);if\(data\.call\)setStatus\(""\);\}/);
   assert.match(controls, /refreshGeneration\.current\+\+;connectionGeneration\.current\+\+/);
+  assert.match(controls, /Your session has expired\. Sign in again to use calls\./);
+  assert.match(controls, /Call access is not currently permitted for this conversation\./);
+  assert.match(controls, /error\.status===404\)setStatus\(\"\"\)/);
+  assert.doesNotMatch(controls, /No active call is available right now\./);
 });
 
 
@@ -480,4 +479,94 @@ test("conversation preference guard uses SQL COALESCE syntax and preserves owner
   assert.match(repair, /JOYHEART_CONVERSATION_UNAVAILABLE/);
   assert.match(repair, /JOYHEART_LIST_LABEL/);
   assert.match(repair, /grant execute on function private\.joyheart_guard_conversation_prefs\(\) to authenticated/i);
+});
+
+test("mobile connection tools stay compact and leave the message composer available", () => {
+  const styles = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+  const compact = styles.slice(styles.lastIndexOf("/* Mobile conversation layout:"));
+  assert.match(compact, /max-height:\s*min\(28dvh,\s*220px\)/);
+  assert.match(compact, /max-height:\s*min\(28dvh,\s*210px\)/);
+  assert.match(compact, /\.chat-messages\s*\{[\s\S]*?flex:\s*1 1 auto/);
+  assert.match(compact, /\.communication-call-media/);
+  assert.match(compact, /position:\s*static/);
+  assert.match(compact, /inset:\s*auto/);
+});
+
+
+test("chat presence refreshes on sync, join and leave, and disabled calls explain the actual state", () => {
+  const conversation = readFileSync(new URL("../app/components/messaging/ConversationClient.tsx", import.meta.url), "utf8");
+  const controls = readFileSync(new URL("../components/messaging/LiveCallControls.tsx", import.meta.url), "utf8");
+  assert.match(conversation, /event: "sync"[\s\S]*event: "join"[\s\S]*event: "leave"/);
+  assert.match(controls, /error\.status===503\)setStatus\("Live calling is not enabled right now\. You can keep messaging\."\)/);
+});
+
+
+test("inactive call availability stays out of the chat until call controls are opened", () => {
+  const controls = readFileSync(new URL("../components/messaging/LiveCallControls.tsx", import.meta.url), "utf8");
+  const styles = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+  assert.match(controls, /if\(!open&&!call\)return null/);
+  assert.match(styles, /grid-template-areas:[\s\S]*"input voice photo send"/);
+  assert.match(styles, /\.chat-compose \.chat-voice-open\s*\{\s*grid-area:\s*voice/);
+  assert.match(styles, /\.chat-compose \.chat-image-picker\s*\{\s*grid-area:\s*photo/);
+  assert.match(styles, /\.chat-compose textarea[\s\S]*min-height:\s*42px/);
+});
+
+
+test("JoyHeart conversation uses distinct message bubbles and a unified mobile composer", () => {
+  const styles = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+  assert.match(styles, /\.chat-bubble\.mine[\s\S]*background:\s*#f9e6ed/);
+  assert.match(styles, /\.chat-row\.mine \.chat-stack/);
+  assert.match(styles, /\.chat-compose textarea[\s\S]*border:\s*0/);
+  assert.match(styles, /\.chat-compose \.chat-send-button[\s\S]*border-radius:\s*50%/);
+});
+
+
+test("chat overlays cannot cover the composer and sent bubbles align to the right", () => {
+  const styles = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+  const safeguards = styles.slice(styles.lastIndexOf("/* Mobile conversation layout:"));
+  assert.match(safeguards, /\.chat-row\.mine\s*\{[\s\S]*justify-content:\s*flex-end\s*!important/);
+  assert.match(safeguards, /\.chat-row\.mine \.chat-stack\s*\{[\s\S]*margin-left:\s*auto/);
+  assert.match(safeguards, /\.chat-main-column > \.communication-lounge[\s\S]*position:\s*static\s*!important/);
+  assert.match(safeguards, /body:has\(\.chat-layout\) \.joyheart-notices \.pwa-install-banner\s*\{[\s\S]*display:\s*none\s*!important/);
+  assert.match(safeguards, /\.chat-compose\s*\{[\s\S]*z-index:\s*6/);
+});
+
+
+test("mobile chat keeps cookie consent controls compact and accessible", () => {
+  const styles = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+  const consent = styles.slice(styles.lastIndexOf("/* Keep cookie choices available"));
+  assert.match(consent, /body:has\(\.chat-layout\) \.joyheart-notices:has\(\.jh-consent\)/);
+  assert.match(consent, /max-height:\s*min\(112px,\s*18dvh\)/);
+  assert.match(consent, /\.jh-consent-actions button[\s\S]*min-height:\s*30px/);
+  assert.match(consent, /\.jh-consent-options[\s\S]*overflow:\s*auto/);
+});
+
+
+test("mobile composer reserves a dedicated gallery slot when photo attachments exist", () => {
+  const conversation = readFileSync(new URL("../app/components/messaging/ConversationClient.tsx", import.meta.url), "utf8");
+  const styles = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+  assert.match(conversation, /className="[^"]*\bchat-gallery-button\b[^"]*"/);
+  assert.match(styles, /\.chat-compose:has\(\.chat-gallery-button\)[\s\S]*"input voice photo gallery send"/);
+  assert.match(styles, /\.chat-compose \.chat-gallery-button\s*\{\s*grid-area:\s*gallery/);
+});
+
+
+test("answer-to-accept invitations do not depend on legacy permission rows", () => {
+  const migration = readFileSync(new URL("../supabase/migrations/20261224120000_joyheart_call_invitation_answer_consent.sql", import.meta.url), "utf8");
+  const controls = readFileSync(new URL("../components/messaging/LiveCallControls.tsx", import.meta.url), "utf8");
+  const route = readFileSync(new URL("../app/api/conversations/[conversationId]/calls/route.ts", import.meta.url), "utf8");
+  const createStart = migration.indexOf("create or replace function private.joyheart_server_create_call_session");
+  const createEnd = migration.indexOf("alter function private.joyheart_server_create_call_session", createStart);
+  const create = migration.slice(createStart, createEnd);
+  const transitionStart = migration.indexOf("create or replace function private.joyheart_server_transition_call_session");
+  const transitionEnd = migration.indexOf("alter function private.joyheart_server_transition_call_session", transitionStart);
+  const transition = migration.slice(transitionStart, transitionEnd);
+  assert.match(create, /v_pair\.member_low/);
+  assert.match(create, /v_pair\.member_high/);
+  assert.doesNotMatch(migration, /conversation_call_permissions|joyheart_set_call_permission/);
+  assert.doesNotMatch(transition, /Call consent is no longer active/);
+  assert.match(transition, /Only the invited member can answer or decline the call/);
+  assert.match(controls, /disabled=\{closed\|\|busy\|\|!!call\}/);
+  assert.doesNotMatch(controls, /Both members must allow this call type|Call permission is not enabled by both members/);
+  assert.match(route, /Check that this conversation is still available/);
 });
