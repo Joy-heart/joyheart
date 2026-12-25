@@ -21,11 +21,6 @@ export default function IncomingCallListener() {
   const [notice, setNotice] = useState("");
 
   const refresh = useCallback(async () => {
-    if (pathname.startsWith("/messages/")) {
-      setCall(null);
-      setNotice("");
-      return;
-    }
     try {
       const response = await fetch("/api/calls/incoming", { credentials: "same-origin", cache: "no-store" });
       if (!response.ok) {
@@ -33,8 +28,9 @@ export default function IncomingCallListener() {
         return;
       }
       const payload = await response.json() as { call?: IncomingCall | null };
-      setCall(payload.call ?? null);
-      if (!payload.call) setNotice("");
+      const nextCall = payload.call ?? null;
+      setCall(nextCall && pathname !== "/messages/" + nextCall.conversation_id ? nextCall : null);
+      if (!nextCall || pathname === "/messages/" + nextCall.conversation_id) setNotice("");
     } catch {
       // A temporary network interruption must not break the rest of the member page.
     }
@@ -73,7 +69,7 @@ export default function IncomingCallListener() {
     }
   }
 
-  if (!call || pathname.startsWith("/messages/")) return null;
+  if (!call || pathname === "/messages/" + call.conversation_id) return null;
 
   return (
     <aside className="joyheart-incoming-call" role="dialog" aria-label="Incoming JoyHeart call" aria-live="assertive">
