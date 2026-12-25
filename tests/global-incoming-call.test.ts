@@ -22,7 +22,8 @@ test("incoming call listener presents answer and decline controls on member page
   assert.match(listener, /transition\("active"\)/);
   assert.match(listener, /transition\("rejected"\)/);
   assert.match(listener, /router\.push\("\/messages\/" \+ encodeURIComponent\(call\.conversation_id\)\)/);
-  assert.match(listener, /pathname\.startsWith\("\/messages\/"\)/);
+  assert.match(listener, /pathname !== "\/messages\/" \+ nextCall\.conversation_id/);
+  assert.match(listener, /pathname === "\/messages\/" \+ call\.conversation_id/);
   assert.match(layout, /<IncomingCallListener \/>/);
 });
 
