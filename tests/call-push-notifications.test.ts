@@ -35,3 +35,13 @@ test("visible conversation suppresses duplicate call push while background and c
   assert.match(worker, /new URL\(client\.url\)\.pathname === url/);
   assert.match(worker, /showNotification\(title/);
 });
+
+test("expired invitations are persisted as missed and stale push delivery is skipped", () => {
+  const migration = readFileSync(new URL("../supabase/migrations/20261225090000_joyheart_call_push_notifications.sql", import.meta.url), "utf8");
+  const route = readFileSync(new URL("../app/api/conversations/[conversationId]/calls/route.ts", import.meta.url), "utf8");
+  const sender = readFileSync(new URL("../supabase/functions/joyheart-send-push/index.ts", import.meta.url), "utf8");
+  assert.match(migration, /joyheart_server_expire_call_session/);
+  assert.match(migration, /created_at >= now\(\) - interval '60 seconds'/);
+  assert.match(route, /joyheart_server_expire_call_session/);
+  assert.match(sender, /Date\.now\(\) - Date\.parse\(call\.created_at\) >= 60_000/);
+});
