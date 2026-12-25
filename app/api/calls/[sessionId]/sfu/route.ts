@@ -136,7 +136,15 @@ export async function GET(request: NextRequest, context: { params: Promise<{ ses
     const { data, error } = await authorized.admin.rpc("joyheart_server_get_sfu_peer_session", {
       p_call_session_id: sessionId, p_actor_id: auth.user.id,
     });
-    if (error) return voiceJsonError("The other member's media session is unavailable.", 409);
+    if (error) {
+      console.error("[JoyHeart calls] SFU peer session lookup failed", {
+        stage: "peer_lookup",
+        httpStatus: 409,
+        code: error.code ?? "UNKNOWN",
+        message: error.message ?? "No database error message",
+      });
+      return voiceJsonError("The other member's media session is unavailable.", 409);
+    }
     const peer = Array.isArray(data) ? data[0] : data;
     const peerSessionId = peer?.peer_provider_session_id ? String(peer.peer_provider_session_id) : null;
     if (!peerSessionId) return Response.json({ ok: true, availableTracks: [] }, { headers: HEADERS });
