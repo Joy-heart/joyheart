@@ -10,9 +10,16 @@ export const dynamic = "force-dynamic";
 export async function GET(request: NextRequest) {
   const origin = request.headers.get("origin");
   const fetchSite = request.headers.get("sec-fetch-site");
-  if ((origin !== null && origin !== request.nextUrl.origin)
-      || (fetchSite !== null && fetchSite !== "same-origin")
-      || (origin === null && fetchSite !== "same-origin")) {
+
+  // A direct address-bar navigation is a safe top-level request and commonly
+  // sends Sec-Fetch-Site: none without an Origin header. CORS is a fetch
+  // response policy, not a reason to block that navigation. Reject requests
+  // that explicitly identify a different origin or a cross-site fetch.
+  if (
+    (origin !== null && origin !== request.nextUrl.origin)
+    || fetchSite === "cross-site"
+    || fetchSite === "cross-origin"
+  ) {
     return Response.json({ ready: false, error: "Cross-origin requests are not allowed." }, {
       status: 403, headers: { "Cache-Control": "private, no-store" },
     });
