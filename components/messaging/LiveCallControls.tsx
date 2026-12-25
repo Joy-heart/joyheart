@@ -49,7 +49,7 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
  },[]);
  const refresh=useCallback(async()=>{
   const generation=++refreshGeneration.current;
-  try{const data=await api("/api/conversations/"+encodeURIComponent(conversationId)+"/calls");if(alive.current&&refreshGeneration.current===generation){setCall(data.call??null);if(data.call)setStatus("");}}catch(error){if(alive.current&&refreshGeneration.current===generation&&error instanceof CallRequestError){setCall(null);if(error.status===401)setStatus("Your session has expired. Sign in again to use calls.");else if(error.status===403)setStatus("Call access is not currently permitted for this conversation.");else if(error.status===404)setStatus("");else if(error.status===503)setStatus("Live calling is not enabled right now. You can keep messaging.");else if(error.status===0)setStatus(error.message);else setStatus("Call status could not be checked (HTTP "+error.status+"). Please try again.");}}
+  try{const data=await api("/api/conversations/"+encodeURIComponent(conversationId)+"/calls");if(alive.current&&refreshGeneration.current===generation){const discovered=data.call??null;const terminal=discovered&&["ended","missed","rejected"].includes(discovered.status);setCall(terminal?null:discovered);if(discovered)setStatus(terminal?"The previous call has ended. You can start a new call.":"");}}catch(error){if(alive.current&&refreshGeneration.current===generation&&error instanceof CallRequestError){setCall(null);if(error.status===401)setStatus("Your session has expired. Sign in again to use calls.");else if(error.status===403)setStatus("Call access is not currently permitted for this conversation.");else if(error.status===404)setStatus("");else if(error.status===503)setStatus("Live calling is not enabled right now. You can keep messaging.");else if(error.status===0)setStatus(error.message);else setStatus("Call status could not be checked (HTTP "+error.status+"). Please try again.");}}
  },[api,conversationId]);
  useEffect(()=>{void refresh();const timer=setInterval(()=>void refresh(),2500);return()=>clearInterval(timer);},[refresh]);
  useEffect(()=>{
@@ -175,6 +175,7 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
  async function start(type:"audio"|"video"){
   if(closed||busy||call)return;
   
+  stopMedia();setCall(null);setStatus("");
   setBusy(true);setStatus("Calling "+otherName+"…");
   try{const data=await api("/api/conversations/"+encodeURIComponent(conversationId)+"/calls","POST",{callType:type});setCall(data.call);}
   catch(e){setStatus(e instanceof Error?e.message:"Could not start the call.");}finally{setBusy(false);}
@@ -186,7 +187,7 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
    await api("/api/calls/"+encodeURIComponent(call.id),"PATCH",{status:next});
    if(next==="active"){const active={...call,status:"active" as const};setCall(active);setStatus("Joining call…");await connect(active);}
    else{stopMedia();setCall(null);setStatus(next==="rejected"?"Call declined.":"Call ended.");}
-  }catch(e){setStatus(e instanceof Error?e.message:"Call action failed.");}finally{setBusy(false);}
+  }catch(e){if(next==="active"){stopMedia();setCall(null);void api("/api/calls/"+encodeURIComponent(call.id),"PATCH",{status:"ended"}).catch(()=>{});}setStatus(e instanceof Error?e.message:"Call action failed.");}finally{setBusy(false);}
  }
  function toggleMute(){const next=!muted;localStream?.getAudioTracks().forEach(t=>t.enabled=!next);setMuted(next);}
  function toggleCamera(){const next=!cameraOn;localStream?.getVideoTracks().forEach(t=>t.enabled=next);setCameraOn(next);}
