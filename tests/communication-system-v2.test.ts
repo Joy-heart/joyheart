@@ -568,5 +568,6 @@ test("answer-to-accept invitations do not depend on legacy permission rows", () 
   assert.match(transition, /Only the invited member can answer or decline the call/);
   assert.match(controls, /disabled=\{closed\|\|busy\|\|!!call\}/);
   assert.doesNotMatch(controls, /Both members must allow this call type|Call permission is not enabled by both members/);
-  assert.match(route, /The call invitation could not be created \(database/);\n  assert.match(route, /This conversation is no longer available for calls/);
+  assert.match(route, /The call invitation could not be created \(database/);
+  assert.match(route, /This conversation is no longer available for calls/);
 });
