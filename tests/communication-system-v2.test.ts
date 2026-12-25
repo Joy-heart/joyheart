@@ -471,6 +471,16 @@ test("repeated call invitations are rate limited server-side", () => {
 });
 
 
+test("conversation preference guard uses SQL COALESCE syntax and preserves owner and value checks", () => {
+  const repair = readFileSync(new URL("../supabase/migrations/20261224064238_fix_conversation_prefs_guard_coalesce.sql", import.meta.url), "utf8");
+  assert.match(repair, /new\.list_label\s*:=\s*nullif\(pg_catalog\.btrim\(coalesce\(new\.list_label,\s*''\)\),\s*''\)/i);
+  assert.doesNotMatch(repair, /pg_catalog\.coalesce\s*\(/i);
+  assert.match(repair, /new\.user_id\s+is distinct from auth\.uid\(\)/i);
+  assert.match(repair, /JOYHEART_CONVERSATION_UNAVAILABLE/);
+  assert.match(repair, /JOYHEART_LIST_LABEL/);
+  assert.match(repair, /grant execute on function private\.joyheart_guard_conversation_prefs\(\) to authenticated/i);
+});
+
 test("mobile connection tools stay compact and leave the message composer available", () => {
   const styles = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
   const compact = styles.slice(styles.lastIndexOf("/* Mobile conversation layout:"));
