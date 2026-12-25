@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import MemberBottomNav from "@/app/components/member/MemberBottomNav";
+import IncomingCallListener from "@/app/components/messaging/IncomingCallListener";
 
 export const privateRouteMetadata: Metadata = {
   robots: {
@@ -18,5 +19,5 @@ export const privateRouteMetadata: Metadata = {
 };
 
 export default function NoIndexLayout({ children }: { children: React.ReactNode }) {
-  return <div className="member-route-shell">{children}<MemberBottomNav /></div>;
+  return <div className="member-route-shell">{children}<IncomingCallListener /><MemberBottomNav /></div>;
 }
