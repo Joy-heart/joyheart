@@ -79,17 +79,12 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
  useEffect(()=>{
   alive.current=true;
   return()=>{
-   const current=callRef.current;
-   if(current&&(current.status==="active"||current.status==="ringing")){
-    const actorId=currentUserIdRef.current;
-    const status=current.status==="ringing"&&current.caller_id!==actorId?"rejected":"ended";
-    void fetch("/api/calls/"+encodeURIComponent(current.id),{
-     method:"PATCH",credentials:"same-origin",keepalive:true,
-     headers:{"Content-Type":"application/json"},body:JSON.stringify({status}),
-    }).catch(()=>{});
-   }
+   // Component unmounts can happen during panel changes or responsive layout
+   // transitions. Release local media only; explicit Answer/Decline/End actions
+   // own server-side call transitions so navigation cannot terminate a live call.
    alive.current=false;refreshGeneration.current++;connectionGeneration.current++;
-   peer.current?.close();localStreamRef.current?.getTracks().forEach(t=>t.stop());localStreamRef.current=null;
+   peer.current?.close();peer.current=null;
+   localStreamRef.current?.getTracks().forEach(t=>t.stop());localStreamRef.current=null;
   };
  },[]);
  const waitIce=async(pc:RTCPeerConnection)=>{
