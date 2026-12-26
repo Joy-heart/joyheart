@@ -149,10 +149,11 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
    mediaSession.current=created.sessionId;
    const offer=await pc.createOffer();await pc.setLocalDescription(offer);await waitIce(pc);
    const tracks=pc.getTransceivers().filter(t=>t.sender.track).map(t=>({mid:t.mid,trackName:t.sender.track?.kind==="audio"?"microphone":"camera"}));
-   const published=await api("/api/calls/"+encodeURIComponent(session.id)+"/sfu/tracks","POST",{action:"publish",sessionDescription:pc.localDescription,tracks});ensureCurrent();
+   const published=await api("/api/calls/"+encodeURIComponent(session.id)+"/sfu/tracks","POST",{action:"publish",sessionDescription:pc.localDescription,tracks});
+   if(typeof published.mutationToken==="string")pendingMutationToken=published.mutationToken;
+   ensureCurrent();
    if(!published.sessionDescription)throw new Error("The media service did not return an answer.");
-   if(typeof published.mutationToken!=="string")throw new Error("The media negotiation lease is missing.");
-   pendingMutationToken=published.mutationToken;
+   if(!pendingMutationToken)throw new Error("The media negotiation lease is missing.");
    await pc.setRemoteDescription(published.sessionDescription);
    setStatus("Connecting to the media service…");
    await waitConnected(pc);ensureCurrent();
