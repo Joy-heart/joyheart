@@ -38,7 +38,6 @@ export async function POST(request: NextRequest, context: { params: Promise<{ se
       console.error("[JoyHeart calls] SFU reservation RPC failed", {
         stage: "reserve",
         code: claimError.code ?? "UNKNOWN",
-        message: claimError.message ?? "No database error message",
       });
       return voiceJsonError("The call media session could not be reserved.", 409);
     }
@@ -69,7 +68,6 @@ export async function POST(request: NextRequest, context: { params: Promise<{ se
       // have allocated a session before the response was lost. Never log IDs or credentials.
       console.error("[JoyHeart calls] Cloudflare SFU session creation failed", {
         stage: "provider_create",
-        message: error instanceof Error ? error.message : "Unknown provider error",
       });
       return voiceJsonError("The call media session could not be confirmed. Please retry after a short wait.", 502);
     }
@@ -92,7 +90,6 @@ export async function POST(request: NextRequest, context: { params: Promise<{ se
         stage: "register",
         httpStatus: 409,
         code: error.code ?? "UNKNOWN",
-        message: error.message ?? "No database error message",
       });
       return voiceJsonError("The call media session could not be registered. Please retry after a short wait.", 409);
     }
@@ -109,7 +106,6 @@ export async function POST(request: NextRequest, context: { params: Promise<{ se
   } catch (error) {
     console.error("[JoyHeart calls] SFU session creation handler failed", {
       stage: "handler",
-      message: error instanceof Error ? error.message : "Unknown server error",
     });
     return voiceJsonError("Call media is temporarily unavailable.", 503);
   }
@@ -139,7 +135,6 @@ export async function GET(request: NextRequest, context: { params: Promise<{ ses
         stage: "peer_lookup",
         httpStatus: 409,
         code: error.code ?? "UNKNOWN",
-        message: error.message ?? "No database error message",
       });
       return voiceJsonError("The other member's media session is unavailable.", 409);
     }
