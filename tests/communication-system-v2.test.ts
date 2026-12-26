@@ -259,11 +259,13 @@ test("SFU publication response does not expose the peer provider session locator
 });
 
 
-test("failed live media connection ends the call and releases local media", () => {
+test("failed live media connection releases local media but preserves the accepted call for retry", () => {
   const controls = readFileSync(new URL("../components/messaging/LiveCallControls.tsx", import.meta.url), "utf8");
-  assert.match(controls, /pc\.connectionState==="failed"[\s\S]*?stopMedia\(\)[\s\S]*?status:"ended"[\s\S]*?setCall\(null\)/);
-  assert.match(controls, /pc\.connectionState==="disconnected"[\s\S]*?Connection interrupted/);
-  assert.match(controls, /alreadyConnectedElsewhere[\s\S]*?if\(!alreadyConnectedElsewhere\)\{void api\("\/api\/calls\/"\+encodeURIComponent\(session\.id\),"PATCH",\{status:"ended"\}\)/);
+  assert.match(controls, /pc\\.connectionState==="failed"[\\s\\S]*?stopMedia\\(\\)/);
+  assert.doesNotMatch(controls, /pc\\.connectionState==="failed"[\\s\\S]*?status:"ended"[\\s\\S]*?setCall\\(null\\)/);
+  assert.match(controls, /Your call is still open/);
+  assert.match(controls, /Retry connection/);
+  assert.match(controls, /pc\\.connectionState==="disconnected"[\\s\\S]*?Connection interrupted/);
 });
 
 
@@ -279,7 +281,7 @@ test("SFU session creation does not expose peer locators or share a connection a
   assert.match(route, /sessionId: registered\.own_provider_session_id/);
   assert.doesNotMatch(route, /peerSessionId:\s*registered\.peer_provider_session_id/);
   assert.match(route, /claim_state === "ready"[\s\S]*?another tab or device/);
-  assert.match(controls, /alreadyConnectedElsewhere[\s\S]*?includes\("tab"\)/);
+  assert.match(controls, /Your call is still open/);
 });
 
 
