@@ -42,7 +42,7 @@ function safeProviderDiagnostic(rawBody: string): string {
       if (value && typeof value === "object") {
         return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([key, item]) => [
           key,
-          /authorization|token|secret|credential|password|session|\bsdp\b|(^|/authorization|token|secret|credential|password|session|participant|identifier|sdp|id$/i.test(key)
+          /authorization|token|secret|credential|password|session|participant|identifier|sdp|id$/i.test(key)
             ? "[redacted]"
             : scrub(item),
         ]));
