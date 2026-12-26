@@ -450,6 +450,17 @@ test("active calls heartbeat and stale sessions fail closed", () => {
   assert.match(lifecycle, /p_session_id uuid,[\s\S]*p_actor_id uuid[\s\S]*returns boolean/);
   assert.match(lifecycle, /updated_at < now\(\) - interval '2 minutes'/);
   assert.match(discovery, /Date\.now\(\) - lastHeartbeat >= 120_000/);
+  assert.match(discovery, /joyheart_server_transition_call_session/);
+  assert.match(discovery, /p_status: "ended"/);
+  assert.match(discovery, /endedSession\.status !== "ended"/);
+});
+
+test("failed local SFU setup releases the publish mutation lease", () => {
+  const controls = readFileSync(new URL("../components/messaging/LiveCallControls.tsx", import.meta.url), "utf8");
+  assert.match(controls, /let pendingMutationToken:string\|null=null/);
+  assert.match(controls, /pendingMutationToken=published\.mutationToken/);
+  assert.match(controls, /sfu\/complete","POST",\{mutationToken:token\}/);
+  assert.match(controls, /pendingMutationToken=null;ensureCurrent\(\)/);
 });
 
 
