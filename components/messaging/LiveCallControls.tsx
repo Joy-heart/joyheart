@@ -67,7 +67,17 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
   const timer=setInterval(beat,25_000);
   return()=>{stopped=true;clearInterval(timer);};
  },[api,call?.id,call?.status]);
- useEffect(()=>{\n  const attach=async(element:HTMLMediaElement|null,stream:MediaStream|null,label:string)=>{\n   if(!element||!stream)return;\n   element.srcObject=stream;\n   try{await element.play();}\n   catch(error){console.warn("[JoyHeart calls] remote media playback blocked",{media:label,errorType:error instanceof Error?error.name:"unknown"});if(alive.current)setStatus("Your browser blocked "+label+" playback. Tap the call screen or allow media autoplay, then try again.");}\n  };\n  void attach(audioEl.current,remoteStream,"audio");\n  void attach(videoEl.current,remoteStream,"video");\n  if(localVideoEl.current&&localStream){localVideoEl.current.srcObject=localStream;void localVideoEl.current.play().catch(error=>console.warn("[JoyHeart calls] local video preview blocked",{errorType:error instanceof Error?error.name:"unknown"}));}\n },[remoteStream,localStream]);
+ useEffect(()=>{
+  const attach=async(element:HTMLMediaElement|null,stream:MediaStream|null,label:string)=>{
+   if(!element||!stream)return;
+   element.srcObject=stream;
+   try{await element.play();}
+   catch(error){console.warn("[JoyHeart calls] remote media playback blocked",{media:label,errorType:error instanceof Error?error.name:"unknown"});if(alive.current)setStatus("Your browser blocked "+label+" playback. Tap the call screen or allow media autoplay, then try again.");}
+  };
+  void attach(audioEl.current,remoteStream,"audio");
+  void attach(videoEl.current,remoteStream,"video");
+  if(localVideoEl.current&&localStream){localVideoEl.current.srcObject=localStream;void localVideoEl.current.play().catch(error=>console.warn("[JoyHeart calls] local video preview blocked",{errorType:error instanceof Error?error.name:"unknown"}));}
+ },[remoteStream,localStream]);
  const stopMedia=useCallback(()=>{
   connectionGeneration.current++;
   peer.current?.close();peer.current=null;
