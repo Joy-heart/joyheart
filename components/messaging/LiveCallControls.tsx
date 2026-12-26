@@ -38,12 +38,12 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
   try {
    response=await fetch(url,{method,credentials:"same-origin",headers:{"Content-Type":"application/json"},...(body===undefined?{}:{body:JSON.stringify(body)})});
   } catch {
-   console.warn("[JoyHeart calls] request could not reach the call API", { method, path: url.split("?")[0] });
+   console.warn("[JoyHeart calls] request could not reach the call API", { method });
    throw new CallRequestError("The call service could not be reached. Check your internet connection and try again.",0);
   }
   const data=await response.json().catch(()=>null);
   if(!response.ok){
-   console.warn("[JoyHeart calls] API request failed", { method, path: url.split("?")[0], status: response.status });
+   console.warn("[JoyHeart calls] API request failed", { method, status: response.status });
    throw new CallRequestError(data?.error||"The call request failed.",response.status);
   }
   return data;
