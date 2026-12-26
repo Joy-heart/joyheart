@@ -60,14 +60,14 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
   const beat=()=>{void api("/api/calls/"+encodeURIComponent(call.id)+"/heartbeat","POST",{}).catch(error=>{
    if(!stopped&&error instanceof CallRequestError&&(error.status===401||error.status===403||error.status===404)){
     setCall(null);
-    setStatus(error.status===401?"Your session has expired. Sign in again to continue the call.":error.status===403?"Call access was withdrawn or is no longer permitted.":"The call session could not be found. The call may have ended.");
+    setStatus(error.status===401?"Your session has expired. Sign in again to continue the call.":error.status===403?"Call access was withdrawn or is no longer permitted.":"The call ended or is no longer available. You can start a new call.");
    }
   });};
   void beat();
   const timer=setInterval(beat,25_000);
   return()=>{stopped=true;clearInterval(timer);};
  },[api,call?.id,call?.status]);
- useEffect(()=>{if(audioEl.current&&remoteStream)audioEl.current.srcObject=remoteStream;if(videoEl.current&&remoteStream)videoEl.current.srcObject=remoteStream;if(localVideoEl.current&&localStream)localVideoEl.current.srcObject=localStream;},[remoteStream,localStream]);
+ useEffect(()=>{\n  const attach=async(element:HTMLMediaElement|null,stream:MediaStream|null,label:string)=>{\n   if(!element||!stream)return;\n   element.srcObject=stream;\n   try{await element.play();}\n   catch(error){console.warn("[JoyHeart calls] remote media playback blocked",{media:label,errorType:error instanceof Error?error.name:"unknown"});if(alive.current)setStatus("Your browser blocked "+label+" playback. Tap the call screen or allow media autoplay, then try again.");}\n  };\n  void attach(audioEl.current,remoteStream,"audio");\n  void attach(videoEl.current,remoteStream,"video");\n  if(localVideoEl.current&&localStream){localVideoEl.current.srcObject=localStream;void localVideoEl.current.play().catch(error=>console.warn("[JoyHeart calls] local video preview blocked",{errorType:error instanceof Error?error.name:"unknown"}));}\n },[remoteStream,localStream]);
  const stopMedia=useCallback(()=>{
   connectionGeneration.current++;
   peer.current?.close();peer.current=null;
@@ -191,13 +191,13 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
   refreshGeneration.current++;
   stopMedia();setCall(null);setStatus("");
   setBusy(true);setStatus("Calling "+otherName+"…");
-  try{const data=await api("/api/conversations/"+encodeURIComponent(conversationId)+"/calls","POST",{callType:type});refreshGeneration.current++;if(alive.current)setCall(data.call);}
+  try{const data=await api("/api/conversations/"+encodeURIComponent(conversationId)+"/calls","POST",{callType:type});const created=data?.call as LiveCall|undefined;if(!created||typeof created.id!=="string"||created.conversation_id!==conversationId||created.caller_id!==currentUserId||created.status!=="ringing"){console.error("[JoyHeart calls] create API returned an invalid call session",{hasCall:Boolean(created),hasId:typeof created?.id==="string",status:created?.status});throw new CallRequestError("The call service did not return a valid ringing session. Please try again.",502);}refreshGeneration.current++;if(alive.current)setCall(created);}
   catch(e){refreshGeneration.current++;setCall(null);setStatus(e instanceof Error?e.message:"Could not start the call.");}
   finally{startingCall.current=false;setBusy(false);void refresh();}
  }
  useEffect(()=>{if(!callRequest||!permissionsLoaded||!currentUserId||handledCallRequest.current===callRequest.id)return;handledCallRequest.current=callRequest.id;void start(callRequest.type);},[callRequest,permissionsLoaded,currentUserId,myPermission,partnerPermission,otherName]);
  async function transition(next:"active"|"rejected"|"ended"){
-  if(!call||busy)return;setBusy(true);
+  if(!call||busy)return;if(!call.id){setStatus("The call session is missing. Start a new call.");return;}setBusy(true);
   try{
    await api("/api/calls/"+encodeURIComponent(call.id),"PATCH",{status:next});
    if(next==="active"){const active={...call,status:"active" as const};setCall(active);setStatus("Joining call…");await connect(active);}
@@ -241,5 +241,5 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
 
  return <div className={"communication-coming communication-live-call"+(callsUnavailable?" calls-unavailable":"")}><div><strong>Audio and video calls</strong>{callsUnavailable?<span role="status">Live calling is currently unavailable. You can keep messaging.</span>:<><div className="communication-actions" role="group" aria-label="Start an audio or video call"><button type="button" className="member-action secondary" disabled={closed||busy||!!call} onClick={()=>void start("audio")}>Call audio</button><button type="button" className="member-action secondary" disabled={closed||busy||!!call} onClick={()=>void start("video")}>Call video</button></div></>}
  {call?<><span>{call.status==="ringing"?(call.caller_id===currentUserId?"Calling "+otherName+"…":otherName+" is calling you."):"Call in progress · "+call.call_type}</span><div className="communication-call-media"><video ref={videoEl} autoPlay muted playsInline className={call.call_type==="video"?"communication-call-video":"communication-call-video audio-only"}/><audio ref={audioEl} autoPlay playsInline/></div>{localStream&&call.call_type==="video"?<video ref={localVideoEl} autoPlay muted playsInline className="communication-call-local-video"/>:null}<div className="communication-actions" role="group" aria-label="Call controls">{call.status==="ringing"&&call.callee_id===currentUserId?<><button type="button" className="member-action secondary" disabled={busy} onClick={()=>void transition("active")}>Answer</button><button type="button" className="member-action secondary" disabled={busy} onClick={()=>void transition("rejected")}>Decline</button></>:null}{call.status==="ringing"&&call.caller_id===currentUserId?<button type="button" className="member-action secondary" disabled={busy} onClick={()=>void transition("ended")}>Cancel</button>:null}{call.status==="active"?<><button type="button" className="member-action secondary" disabled={!localStream} onClick={toggleMute}>{muted?"Unmute":"Mute"}</button>{call.call_type==="video"?<><button type="button" className="member-action secondary" disabled={!localStream} onClick={toggleCamera}>{cameraOn?"Camera off":"Camera on"}</button><button type="button" className="member-action secondary" disabled={busy||!localStream} onClick={()=>void switchCamera()}>Switch camera</button></>:null}<button type="button" className="member-action secondary" disabled={busy} onClick={()=>void transition("ended")}>End call</button></>:null}</div></>:null}
- {status&&!callsUnavailable?<span role="status" aria-live="polite">{status}</span>:null}</div>{!callsUnavailable?<span className="communication-disabled">{call?.status??"Ready"}</span>:null}</div>;
+ {status&&!callsUnavailable?<span role="status" aria-live="polite">{status}</span>:null}</div>{!callsUnavailable?<span className="communication-disabled">{status || call?.status || "Ready"}</span>:null}</div>;
 }
