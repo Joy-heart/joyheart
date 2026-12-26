@@ -108,6 +108,17 @@ export async function GET(request: NextRequest, context: { params: Promise<{ con
     if (call.status === "active") {
       const lastHeartbeat = Date.parse(call.updated_at);
       if (!Number.isFinite(lastHeartbeat) || Date.now() - lastHeartbeat >= 120_000) {
+        // Discovery can hide a stale call only after the database has made the
+        // terminal transition. Otherwise the stale active row can block a new call.
+        const { data: ended, error: endError } = await admin.rpc("joyheart_server_transition_call_session", {
+          p_session_id: call.id,
+          p_actor_id: auth.user.id,
+          p_status: "ended",
+        });
+        const endedSession = Array.isArray(ended) ? ended[0] : ended;
+        if (endError || !endedSession || endedSession.status !== "ended") {
+          return voiceJsonError("Stale-call cleanup is temporarily unavailable. Please retry.", 503);
+        }
         return Response.json({ ok: true, call: null }, { headers: HEADERS });
       }
     }
