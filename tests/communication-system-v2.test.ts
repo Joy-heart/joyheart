@@ -169,15 +169,15 @@ test("SFU participant registration keeps one canonical provider session per memb
 });
 
 
-test("live call media cleanup runs only on unmount and tracks the current capture", () => {
+test("live call media cleanup releases local capture on unmount without ending the server session", () => {
   const controls = readFileSync(new URL("../components/messaging/LiveCallControls.tsx", import.meta.url), "utf8");
   assert.match(controls, /const localStreamRef=useRef<MediaStream|null>\(null\)/);
   assert.match(controls, /localStreamRef\.current=stream;setLocalStream\(stream\)/);
-  assert.match(controls, /callRef\.current=call/);
-  assert.match(controls, /currentUserIdRef\.current=currentUserId/);
-  assert.match(controls, /keepalive:true/);
   assert.match(controls, /peer\.current\?\.close\(\)/);
   assert.match(controls, /localStreamRef\.current\?\.getTracks\(\)\.forEach\(t=>t\.stop\(\)\)/);
+  const cleanup = controls.slice(controls.indexOf("alive.current=true;"), controls.indexOf("const waitIce="));
+  assert.doesNotMatch(cleanup, /fetch\(["']\/api\/calls\//);
+  assert.doesNotMatch(cleanup, /keepalive:true/);
   assert.doesNotMatch(controls, /useEffect\(\(\)=>\(\)=>\{alive\.current=false;[\s\S]{0,200}?\},\[localStream\]\)/);
 });
 
@@ -466,10 +466,10 @@ test("failed local SFU setup releases the publish mutation lease", () => {
 });
 
 
-test("leaving a conversation ends the call and remote audio-track loss ends the session", () => {
+test("component unmount does not end a call, while remote audio-track loss still ends the session", () => {
   const controls = readFileSync(new URL("../components/messaging/LiveCallControls.tsx", import.meta.url), "utf8");
-  assert.match(controls, /keepalive:true/);
-  assert.match(controls, /current\.status==="ringing"&&current\.caller_id!==actorId\?"rejected":"ended"/);
+  const cleanup = controls.slice(controls.indexOf("alive.current=true;"), controls.indexOf("const waitIce="));
+  assert.doesNotMatch(cleanup, /fetch\(["']\/api\/calls\//);
   assert.match(controls, /incoming\.addTrack\(e\.track\)[\s\S]*?e\.track\.onended/);
   assert.match(controls, /remaining\.length===0&&isCurrent\(\)/);
   assert.match(controls, /The other member left the call/);
