@@ -107,6 +107,7 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
   if(busyNegotiating.current||peer.current)return;busyNegotiating.current=true;
   const generation=++connectionGeneration.current;
   let pendingMutationToken:string|null=null;
+  let diagnosticStage="media_permission";
   const isCurrent=()=>alive.current&&connectionGeneration.current===generation;
   const ensureCurrent=()=>{if(!isCurrent())throw new Error("This call has ended.");};
   try{
@@ -121,6 +122,7 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
     throw new Error("The microphone or camera could not start. Check browser permissions and try again.");
    }
    if(!isCurrent()){stream.getTracks().forEach(t=>t.stop());return;}localStreamRef.current=stream;setLocalStream(stream);
+   diagnosticStage="ice_credentials";
    const ice=await api("/api/calls/"+encodeURIComponent(session.id)+"/ice");ensureCurrent();
    const pc=new RTCPeerConnection({iceServers:ice.iceServers});peer.current=pc;
    const incoming=new MediaStream();setRemoteStream(incoming);
@@ -139,9 +141,11 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
    };
    pc.onconnectionstatechange=()=>{if(pc.connectionState==="connected")setStatus("Connected securely.");else if(pc.connectionState==="disconnected")setStatus("Connection interrupted. Check your internet.");else if(pc.connectionState==="failed"){setStatus("The media connection failed. The call has been ended.");stopMedia();void api("/api/calls/"+encodeURIComponent(session.id),"PATCH",{status:"ended"}).catch(()=>{});setCall(null);}};
    stream.getTracks().forEach(track=>pc.addTransceiver(track,{direction:"sendonly"}));
+   diagnosticStage="create_sfu_session";
    setStatus("Creating secure media connection…");
    const created=await api("/api/calls/"+encodeURIComponent(session.id)+"/sfu","POST",{});ensureCurrent();
    mediaSession.current=created.sessionId;
+   diagnosticStage="publish_tracks";
    const offer=await pc.createOffer();await pc.setLocalDescription(offer);await waitIce(pc);
    const tracks=pc.getTransceivers().filter(t=>t.sender.track).map(t=>({mid:t.mid,trackName:t.sender.track?.kind==="audio"?"microphone":"camera"}));
    const published=await api("/api/calls/"+encodeURIComponent(session.id)+"/sfu/tracks","POST",{action:"publish",sessionDescription:pc.localDescription,tracks});
@@ -150,9 +154,11 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
    if(!published.sessionDescription)throw new Error("The media service did not return an answer.");
    if(!pendingMutationToken)throw new Error("The media negotiation lease is missing.");
    await pc.setRemoteDescription(published.sessionDescription);
+   diagnosticStage="connect_to_sfu";
    setStatus("Connecting to the media service…");
    await waitConnected(pc);ensureCurrent();
    await api("/api/calls/"+encodeURIComponent(session.id)+"/sfu/complete","POST",{mutationToken:pendingMutationToken});pendingMutationToken=null;ensureCurrent();
+   diagnosticStage="wait_for_peer_tracks";
    setStatus("Waiting for the other member's media…");
    const names=session.call_type==="video"?["microphone","camera"]:["microphone"];
    let ready=false;
@@ -163,13 +169,18 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
     if(!ready)await new Promise(r=>setTimeout(r,1800));
    }
    if(!ready)throw new Error("The other member has not published the required media. Please try the call again.");
+   diagnosticStage="subscribe_to_peer_tracks";
    const received=await api("/api/calls/"+encodeURIComponent(session.id)+"/sfu/tracks","POST",{action:"subscribe",trackNames:names});ensureCurrent();
    if(!received.sessionDescription)throw new Error("The media service did not return a subscription offer.");
    await pc.setRemoteDescription(received.sessionDescription);
    const answer=await pc.createAnswer();await pc.setLocalDescription(answer);await waitIce(pc);
+   diagnosticStage="complete_peer_renegotiation";
    await api("/api/calls/"+encodeURIComponent(session.id)+"/sfu/renegotiate","PUT",{sessionDescription:pc.localDescription,mutationToken:received.mutationToken});ensureCurrent();
+   diagnosticStage="connected";
    setStatus("Media connection ready.");
-  }catch(error){if(pendingMutationToken){const token=pendingMutationToken;pendingMutationToken=null;void api("/api/calls/"+encodeURIComponent(session.id)+"/sfu/complete","POST",{mutationToken:token}).catch(()=>{});}if(isCurrent()){stopMedia();const alreadyConnectedElsewhere=error instanceof CallRequestError&&error.status===409&&error.message.toLowerCase().includes("tab");if(!alreadyConnectedElsewhere){void api("/api/calls/"+encodeURIComponent(session.id),"PATCH",{status:"ended"}).catch(()=>{});if(alive.current)setCall(null);}setStatus(error instanceof Error?error.message:"Could not connect the call.");}}
+  }catch(error){
+   console.warn("[JoyHeart calls] media setup failed",{stage:diagnosticStage,errorType:error instanceof CallRequestError?"api_request":error instanceof Error?error.name:"unknown",httpStatus:error instanceof CallRequestError?error.status:undefined,connectionState:peer.current?.connectionState,iceConnectionState:peer.current?.iceConnectionState,iceGatheringState:peer.current?.iceGatheringState});
+   if(pendingMutationToken){const token=pendingMutationToken;pendingMutationToken=null;void api("/api/calls/"+encodeURIComponent(session.id)+"/sfu/complete","POST",{mutationToken:token}).catch(()=>{});}if(isCurrent()){stopMedia();const alreadyConnectedElsewhere=error instanceof CallRequestError&&error.status===409&&error.message.toLowerCase().includes("tab");if(!alreadyConnectedElsewhere){void api("/api/calls/"+encodeURIComponent(session.id),"PATCH",{status:"ended"}).catch(()=>{});if(alive.current)setCall(null);}setStatus(error instanceof Error?error.message:"Could not connect the call.");}}
   finally{busyNegotiating.current=false;}
  };
  async function start(type:"audio"|"video"){
