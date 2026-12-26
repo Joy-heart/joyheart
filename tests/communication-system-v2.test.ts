@@ -379,6 +379,7 @@ test("live call polling ignores responses from older overlapping refresh request
   assert.match(controls, /const generation=\+\+refreshGeneration\.current/);
   assert.ok(controls.includes("const candidate=data?.call??null"));
   assert.ok(controls.includes("candidate.conversation_id===conversationId"));
+  assert.ok(controls.includes("if(!discovered){setStatus(\"\");}else{setStatus(terminal?"));
   assert.match(controls, /const terminal=discovered&&\["ended","missed","rejected"\]\.includes\(discovered\.status\);setCall\(terminal\?null:discovered\)/);
   assert.match(controls, /refreshGeneration\.current\+\+;connectionGeneration\.current\+\+/);
   assert.match(controls, /Your session has expired\. Sign in again to use calls\./);
