@@ -1,0 +1,22 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
+const controls = readFileSync(new URL("../components/messaging/LiveCallControls.tsx", import.meta.url), "utf8");
+const styles = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+
+test("media failures preserve the accepted call and expose retry instead of silently ending it", () => {
+  assert.match(controls, /Your call is still open\. Check your connection and tap Retry/);
+  assert.match(controls, /Retry connection/);
+  assert.doesNotMatch(controls, /The media connection failed\. The call has been ended\./);
+  assert.doesNotMatch(controls, /if\(next==="active"\)\{stopMedia\(\);setCall\(null\);void api/);
+});
+
+test("active and incoming calls use a dedicated accessible full-screen call stage", () => {
+  assert.match(controls, /className="joyheart-call-stage" role="dialog" aria-modal="true"/);
+  assert.match(controls, /joyheart-call-stage-answer/);
+  assert.match(controls, /joyheart-call-stage-end/);
+  assert.match(controls, /joyheart-call-remote-video/);
+  assert.match(styles, /\.joyheart-call-stage\s*\{\s*position:\s*fixed/);
+  assert.match(styles, /env\(safe-area-inset-top\)/);
+});
