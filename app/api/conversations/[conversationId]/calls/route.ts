@@ -42,9 +42,6 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
         rpc: "joyheart_server_create_call_session",
         httpStatus: 409,
         code: error.code ?? "UNKNOWN",
-        message: error.message ?? "No database error message",
-        details: error.details ?? null,
-        hint: error.hint ?? null,
       });
       if (error.code === "P0001") return voiceJsonError("Too many call attempts. Please wait a few minutes.", 429);
       return voiceJsonError("The call invitation could not be created (database " + (error.code ?? "error") + "). Please try again.", 409);
@@ -61,7 +58,6 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
   } catch (error) {
     console.error("[JoyHeart calls] create invitation handler threw", {
       httpStatus: 503,
-      error: error instanceof Error ? error.message : "Unknown server error",
     });
     return voiceJsonError("Live calls are temporarily unavailable.", 503);
   }
@@ -92,9 +88,6 @@ export async function GET(request: NextRequest, context: { params: Promise<{ con
         rpc: "joyheart_server_discover_call_session",
         httpStatus: error.code === "42501" ? 404 : 503,
         code: error.code ?? "UNKNOWN",
-        message: error.message ?? "No database error message",
-        details: error.details ?? null,
-        hint: error.hint ?? null,
       });
       return error.code === "42501"
         ? voiceJsonError("This conversation is no longer available for calls.", 404)
@@ -115,6 +108,17 @@ export async function GET(request: NextRequest, context: { params: Promise<{ con
     if (call.status === "active") {
       const lastHeartbeat = Date.parse(call.updated_at);
       if (!Number.isFinite(lastHeartbeat) || Date.now() - lastHeartbeat >= 120_000) {
+        // Discovery can hide a stale call only after the database has made the
+        // terminal transition. Otherwise the stale active row can block a new call.
+        const { data: ended, error: endError } = await admin.rpc("joyheart_server_transition_call_session", {
+          p_session_id: call.id,
+          p_actor_id: auth.user.id,
+          p_status: "ended",
+        });
+        const endedSession = Array.isArray(ended) ? ended[0] : ended;
+        if (endError || !endedSession || endedSession.status !== "ended") {
+          return voiceJsonError("Stale-call cleanup is temporarily unavailable. Please retry.", 503);
+        }
         return Response.json({ ok: true, call: null }, { headers: HEADERS });
       }
     }
@@ -122,7 +126,6 @@ export async function GET(request: NextRequest, context: { params: Promise<{ con
   } catch (error) {
     console.error("[JoyHeart calls] discover call handler threw", {
       httpStatus: 503,
-      error: error instanceof Error ? error.message : "Unknown server error",
     });
     return voiceJsonError("Call status is temporarily unavailable.", 503);
   }

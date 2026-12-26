@@ -39,7 +39,6 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ s
         rpc: "joyheart_server_transition_call_session",
         action: body.status,
         code: error?.code ?? (session ? "UNKNOWN" : "NO_SESSION_ROW"),
-        message: error?.message ?? (session ? "No database error message" : "RPC returned no session row"),
       });
       return voiceJsonError("This call action is not available. Please retry or start a new call.", 409);
     }

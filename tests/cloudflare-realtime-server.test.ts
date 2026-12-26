@@ -57,3 +57,31 @@ test("SFU helper rejects path traversal and provider failures without exposing p
     new Response("sensitive provider diagnostic", { status: 500 })
   ), /500/);
 });
+
+test("SFU provider failures log HTTP status and redact sensitive response fields", async () => {
+  const originalError = console.error;
+  const entries: unknown[][] = [];
+  console.error = (...args: unknown[]) => { entries.push(args); };
+  try {
+    await assert.rejects(() => cloudflareSfuRequest("/sessions/new", {
+      method: "POST",
+    }, env, async () => new Response(JSON.stringify({
+      error: "invalid request",
+      token: "provider-token-value",
+      sessionId: "provider-session-value",
+      participantId: "provider-participant-value",
+      userIdentifier: "provider-user-value",
+      id: "provider-id-value",
+      sdp: "private-sdp-value",
+      nested: { authorization: "nested-provider-secret" },
+      detail: "safe diagnostic",
+    }), { status: 422, headers: { "Content-Type": "application/json" } })), /422/);
+  } finally {
+    console.error = originalError;
+  }
+  const serialized = JSON.stringify(entries);
+  assert.match(serialized, /422/);
+  assert.match(serialized, /safe diagnostic/);
+  assert.doesNotMatch(serialized, /provider-token-value|provider-session-value|provider-participant-value|provider-user-value|provider-id-value|private-sdp-value|nested-provider-secret/);
+  assert.ok(serialized.includes("[redacted]"));
+});

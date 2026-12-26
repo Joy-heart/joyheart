@@ -332,7 +332,9 @@ test("SFU subscription holds the participant mutation lease through SDP renegoti
   assert.match(renegotiate, /joyheart_server_release_sfu_mutation/);
   assert.match(controls, /mutationToken:received\.mutationToken/);
   assert.match(complete, /p_mutation_token: body\.mutationToken/);
-  assert.match(controls, /\/sfu\/complete","POST",\{mutationToken:published\.mutationToken\}/);
+  assert.match(controls, /pendingMutationToken=published\.mutationToken/);
+  assert.match(controls, /\/sfu\/complete","POST",\{mutationToken:pendingMutationToken\}/);
+  assert.match(controls, /if\(pendingMutationToken\)[\s\S]*?\/sfu\/complete","POST",\{mutationToken:token\}/);
   const migration = readFileSync(new URL("../supabase/migrations/20261222103000_joyheart_call_sfu_sessions.sql", import.meta.url), "utf8");
   assert.match(migration, /p_existing_token uuid default null/);
   assert.match(migration, /lock_token=p_existing_token and lease_expires_at > now\(\)/);
@@ -375,7 +377,7 @@ test("live call polling ignores responses from older overlapping refresh request
   const controls = readFileSync(new URL("../components/messaging/LiveCallControls.tsx", import.meta.url), "utf8");
   assert.match(controls, /const refreshGeneration=useRef\(0\)/);
   assert.match(controls, /const generation=\+\+refreshGeneration\.current/);
-  assert.match(controls, /refreshGeneration\.current===generation\)\{setCall\(data\.call\?\?null\);if\(data\.call\)setStatus\(""\);\}/);
+  assert.match(controls, /refreshGeneration\.current===generation\)\{const discovered=data\.call\?\?null;const terminal=discovered&&\["ended","missed","rejected"\]\.includes\(discovered\.status\);setCall\(terminal\?null:discovered\);if\(discovered\)setStatus\(terminal\?/);
   assert.match(controls, /refreshGeneration\.current\+\+;connectionGeneration\.current\+\+/);
   assert.match(controls, /Your session has expired\. Sign in again to use calls\./);
   assert.match(controls, /Call access is not currently permitted for this conversation\./);
@@ -450,6 +452,17 @@ test("active calls heartbeat and stale sessions fail closed", () => {
   assert.match(lifecycle, /p_session_id uuid,[\s\S]*p_actor_id uuid[\s\S]*returns boolean/);
   assert.match(lifecycle, /updated_at < now\(\) - interval '2 minutes'/);
   assert.match(discovery, /Date\.now\(\) - lastHeartbeat >= 120_000/);
+  assert.match(discovery, /joyheart_server_transition_call_session/);
+  assert.match(discovery, /p_status: "ended"/);
+  assert.match(discovery, /endedSession\.status !== "ended"/);
+});
+
+test("failed local SFU setup releases the publish mutation lease", () => {
+  const controls = readFileSync(new URL("../components/messaging/LiveCallControls.tsx", import.meta.url), "utf8");
+  assert.match(controls, /let pendingMutationToken:string\|null=null/);
+  assert.match(controls, /pendingMutationToken=published\.mutationToken/);
+  assert.match(controls, /sfu\/complete","POST",\{mutationToken:token\}/);
+  assert.match(controls, /pendingMutationToken=null;ensureCurrent\(\)/);
 });
 
 

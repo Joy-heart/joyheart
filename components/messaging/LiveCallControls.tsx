@@ -31,25 +31,27 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
  const connectionGeneration=useRef(0);
  const refreshGeneration=useRef(0);
  const handledCallRequest=useRef<number|null>(null);
+ const startingCall=useRef(false);
 
  const api=useCallback(async(url:string,method="GET",body?:unknown)=>{
   let response: Response;
   try {
    response=await fetch(url,{method,credentials:"same-origin",headers:{"Content-Type":"application/json"},...(body===undefined?{}:{body:JSON.stringify(body)})});
   } catch {
-   console.warn("[JoyHeart calls] request could not reach the call API", { method, path: url.split("?")[0] });
+   console.warn("[JoyHeart calls] request could not reach the call API", { method });
    throw new CallRequestError("The call service could not be reached. Check your internet connection and try again.",0);
   }
   const data=await response.json().catch(()=>null);
   if(!response.ok){
-   console.warn("[JoyHeart calls] API request failed", { method, path: url.split("?")[0], status: response.status });
+   console.warn("[JoyHeart calls] API request failed", { method, status: response.status });
    throw new CallRequestError(data?.error||"The call request failed.",response.status);
   }
   return data;
  },[]);
  const refresh=useCallback(async()=>{
+  if(startingCall.current)return;
   const generation=++refreshGeneration.current;
-  try{const data=await api("/api/conversations/"+encodeURIComponent(conversationId)+"/calls");if(alive.current&&refreshGeneration.current===generation){setCall(data.call??null);if(data.call)setStatus("");}}catch(error){if(alive.current&&refreshGeneration.current===generation&&error instanceof CallRequestError){setCall(null);if(error.status===401)setStatus("Your session has expired. Sign in again to use calls.");else if(error.status===403)setStatus("Call access is not currently permitted for this conversation.");else if(error.status===404)setStatus("");else if(error.status===503)setStatus("Live calling is not enabled right now. You can keep messaging.");else if(error.status===0)setStatus(error.message);else setStatus("Call status could not be checked (HTTP "+error.status+"). Please try again.");}}
+  try{const data=await api("/api/conversations/"+encodeURIComponent(conversationId)+"/calls");if(alive.current&&refreshGeneration.current===generation){const discovered=data.call??null;const terminal=discovered&&["ended","missed","rejected"].includes(discovered.status);setCall(terminal?null:discovered);if(discovered)setStatus(terminal?"The previous call has ended. You can start a new call.":"");}}catch(error){if(alive.current&&refreshGeneration.current===generation&&error instanceof CallRequestError){setCall(null);if(error.status===401)setStatus("Your session has expired. Sign in again to use calls.");else if(error.status===403)setStatus("Call access is not currently permitted for this conversation.");else if(error.status===404)setStatus("");else if(error.status===503)setStatus("Live calling is not enabled right now. You can keep messaging.");else if(error.status===0)setStatus(error.message);else setStatus("Call status could not be checked (HTTP "+error.status+"). Please try again.");}}
  },[api,conversationId]);
  useEffect(()=>{void refresh();const timer=setInterval(()=>void refresh(),2500);return()=>clearInterval(timer);},[refresh]);
  useEffect(()=>{
@@ -109,6 +111,7 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
  const connect=async(session:LiveCall)=>{
   if(busyNegotiating.current||peer.current)return;busyNegotiating.current=true;
   const generation=++connectionGeneration.current;
+  let pendingMutationToken:string|null=null;
   const isCurrent=()=>alive.current&&connectionGeneration.current===generation;
   const ensureCurrent=()=>{if(!isCurrent())throw new Error("This call has ended.");};
   try{
@@ -146,13 +149,15 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
    mediaSession.current=created.sessionId;
    const offer=await pc.createOffer();await pc.setLocalDescription(offer);await waitIce(pc);
    const tracks=pc.getTransceivers().filter(t=>t.sender.track).map(t=>({mid:t.mid,trackName:t.sender.track?.kind==="audio"?"microphone":"camera"}));
-   const published=await api("/api/calls/"+encodeURIComponent(session.id)+"/sfu/tracks","POST",{action:"publish",sessionDescription:pc.localDescription,tracks});ensureCurrent();
+   const published=await api("/api/calls/"+encodeURIComponent(session.id)+"/sfu/tracks","POST",{action:"publish",sessionDescription:pc.localDescription,tracks});
+   if(typeof published.mutationToken==="string")pendingMutationToken=published.mutationToken;
+   ensureCurrent();
    if(!published.sessionDescription)throw new Error("The media service did not return an answer.");
+   if(!pendingMutationToken)throw new Error("The media negotiation lease is missing.");
    await pc.setRemoteDescription(published.sessionDescription);
    setStatus("Connecting to the media service…");
    await waitConnected(pc);ensureCurrent();
-   if(typeof published.mutationToken!=="string")throw new Error("The media negotiation lease is missing.");
-   await api("/api/calls/"+encodeURIComponent(session.id)+"/sfu/complete","POST",{mutationToken:published.mutationToken});ensureCurrent();
+   await api("/api/calls/"+encodeURIComponent(session.id)+"/sfu/complete","POST",{mutationToken:pendingMutationToken});pendingMutationToken=null;ensureCurrent();
    setStatus("Waiting for the other member's media…");
    const names=session.call_type==="video"?["microphone","camera"]:["microphone"];
    let ready=false;
@@ -169,15 +174,20 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
    const answer=await pc.createAnswer();await pc.setLocalDescription(answer);await waitIce(pc);
    await api("/api/calls/"+encodeURIComponent(session.id)+"/sfu/renegotiate","PUT",{sessionDescription:pc.localDescription,mutationToken:received.mutationToken});ensureCurrent();
    setStatus("Media connection ready.");
-  }catch(error){if(isCurrent()){stopMedia();const alreadyConnectedElsewhere=error instanceof CallRequestError&&error.status===409&&error.message.toLowerCase().includes("tab");if(!alreadyConnectedElsewhere){void api("/api/calls/"+encodeURIComponent(session.id),"PATCH",{status:"ended"}).catch(()=>{});if(alive.current)setCall(null);}setStatus(error instanceof Error?error.message:"Could not connect the call.");}}
+  }catch(error){if(pendingMutationToken){const token=pendingMutationToken;pendingMutationToken=null;void api("/api/calls/"+encodeURIComponent(session.id)+"/sfu/complete","POST",{mutationToken:token}).catch(()=>{});}if(isCurrent()){stopMedia();const alreadyConnectedElsewhere=error instanceof CallRequestError&&error.status===409&&error.message.toLowerCase().includes("tab");if(!alreadyConnectedElsewhere){void api("/api/calls/"+encodeURIComponent(session.id),"PATCH",{status:"ended"}).catch(()=>{});if(alive.current)setCall(null);}setStatus(error instanceof Error?error.message:"Could not connect the call.");}}
   finally{busyNegotiating.current=false;}
  };
  async function start(type:"audio"|"video"){
   if(closed||busy||call)return;
   
+  if(startingCall.current)return;
+  startingCall.current=true;
+  refreshGeneration.current++;
+  stopMedia();setCall(null);setStatus("");
   setBusy(true);setStatus("Calling "+otherName+"…");
-  try{const data=await api("/api/conversations/"+encodeURIComponent(conversationId)+"/calls","POST",{callType:type});setCall(data.call);}
-  catch(e){setStatus(e instanceof Error?e.message:"Could not start the call.");}finally{setBusy(false);}
+  try{const data=await api("/api/conversations/"+encodeURIComponent(conversationId)+"/calls","POST",{callType:type});refreshGeneration.current++;if(alive.current)setCall(data.call);}
+  catch(e){refreshGeneration.current++;setCall(null);setStatus(e instanceof Error?e.message:"Could not start the call.");}
+  finally{startingCall.current=false;setBusy(false);void refresh();}
  }
  useEffect(()=>{if(!callRequest||!permissionsLoaded||!currentUserId||handledCallRequest.current===callRequest.id)return;handledCallRequest.current=callRequest.id;void start(callRequest.type);},[callRequest,permissionsLoaded,currentUserId,myPermission,partnerPermission,otherName]);
  async function transition(next:"active"|"rejected"|"ended"){
@@ -186,7 +196,7 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
    await api("/api/calls/"+encodeURIComponent(call.id),"PATCH",{status:next});
    if(next==="active"){const active={...call,status:"active" as const};setCall(active);setStatus("Joining call…");await connect(active);}
    else{stopMedia();setCall(null);setStatus(next==="rejected"?"Call declined.":"Call ended.");}
-  }catch(e){setStatus(e instanceof Error?e.message:"Call action failed.");}finally{setBusy(false);}
+  }catch(e){if(next==="active"){stopMedia();setCall(null);void api("/api/calls/"+encodeURIComponent(call.id),"PATCH",{status:"ended"}).catch(()=>{});}setStatus(e instanceof Error?e.message:"Call action failed.");}finally{setBusy(false);}
  }
  function toggleMute(){const next=!muted;localStream?.getAudioTracks().forEach(t=>t.enabled=!next);setMuted(next);}
  function toggleCamera(){const next=!cameraOn;localStream?.getVideoTracks().forEach(t=>t.enabled=next);setCameraOn(next);}

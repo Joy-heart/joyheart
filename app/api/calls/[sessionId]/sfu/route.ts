@@ -38,7 +38,6 @@ export async function POST(request: NextRequest, context: { params: Promise<{ se
       console.error("[JoyHeart calls] SFU reservation RPC failed", {
         stage: "reserve",
         code: claimError.code ?? "UNKNOWN",
-        message: claimError.message ?? "No database error message",
       });
       return voiceJsonError("The call media session could not be reserved.", 409);
     }
@@ -69,7 +68,6 @@ export async function POST(request: NextRequest, context: { params: Promise<{ se
       // have allocated a session before the response was lost. Never log IDs or credentials.
       console.error("[JoyHeart calls] Cloudflare SFU session creation failed", {
         stage: "provider_create",
-        message: error instanceof Error ? error.message : "Unknown provider error",
       });
       return voiceJsonError("The call media session could not be confirmed. Please retry after a short wait.", 502);
     }
@@ -90,20 +88,24 @@ export async function POST(request: NextRequest, context: { params: Promise<{ se
       // so immediate release could allow a retry to allocate a duplicate.
       console.error("[JoyHeart calls] SFU session registration RPC failed", {
         stage: "register",
+        httpStatus: 409,
         code: error.code ?? "UNKNOWN",
-        message: error.message ?? "No database error message",
       });
       return voiceJsonError("The call media session could not be registered. Please retry after a short wait.", 409);
     }
     const registered = Array.isArray(data) ? data[0] : data;
     if (!registered?.own_provider_session_id) {
+      console.error("[JoyHeart calls] SFU registration returned no participant row", {
+        stage: "register_confirm",
+        httpStatus: 502,
+        returnedRow: Boolean(registered),
+      });
       return voiceJsonError("The registered media session could not be confirmed.", 502);
     }
     return Response.json({ ok: true, sessionId: registered.own_provider_session_id }, { status: 201, headers: HEADERS });
   } catch (error) {
     console.error("[JoyHeart calls] SFU session creation handler failed", {
       stage: "handler",
-      message: error instanceof Error ? error.message : "Unknown server error",
     });
     return voiceJsonError("Call media is temporarily unavailable.", 503);
   }
@@ -128,7 +130,14 @@ export async function GET(request: NextRequest, context: { params: Promise<{ ses
     const { data, error } = await authorized.admin.rpc("joyheart_server_get_sfu_peer_session", {
       p_call_session_id: sessionId, p_actor_id: auth.user.id,
     });
-    if (error) return voiceJsonError("The other member's media session is unavailable.", 409);
+    if (error) {
+      console.error("[JoyHeart calls] SFU peer session lookup failed", {
+        stage: "peer_lookup",
+        httpStatus: 409,
+        code: error.code ?? "UNKNOWN",
+      });
+      return voiceJsonError("The other member's media session is unavailable.", 409);
+    }
     const peer = Array.isArray(data) ? data[0] : data;
     const peerSessionId = peer?.peer_provider_session_id ? String(peer.peer_provider_session_id) : null;
     if (!peerSessionId) return Response.json({ ok: true, availableTracks: [] }, { headers: HEADERS });
