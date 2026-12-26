@@ -332,7 +332,9 @@ test("SFU subscription holds the participant mutation lease through SDP renegoti
   assert.match(renegotiate, /joyheart_server_release_sfu_mutation/);
   assert.match(controls, /mutationToken:received\.mutationToken/);
   assert.match(complete, /p_mutation_token: body\.mutationToken/);
-  assert.match(controls, /\/sfu\/complete","POST",\{mutationToken:published\.mutationToken\}/);
+  assert.match(controls, /pendingMutationToken=published\.mutationToken/);
+  assert.match(controls, /\/sfu\/complete","POST",\{mutationToken:pendingMutationToken\}/);
+  assert.match(controls, /if\(pendingMutationToken\)[\s\S]*?\/sfu\/complete","POST",\{mutationToken:token\}/);
   const migration = readFileSync(new URL("../supabase/migrations/20261222103000_joyheart_call_sfu_sessions.sql", import.meta.url), "utf8");
   assert.match(migration, /p_existing_token uuid default null/);
   assert.match(migration, /lock_token=p_existing_token and lease_expires_at > now\(\)/);
