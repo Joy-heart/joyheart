@@ -55,6 +55,41 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
  },[api,conversationId]);
  useEffect(()=>{void refresh();const timer=setInterval(()=>void refresh(),2500);return()=>clearInterval(timer);},[refresh]);
  useEffect(()=>{
+  const incoming=call?.status==="ringing"&&call.callee_id===currentUserId;
+  if(!incoming)return;
+  let context:AudioContext|null=null;
+  let interval:number|null=null;
+  let stopped=false;
+  const ring=()=>{
+   if(stopped||!context||context.state!=="running")return;
+   const playTone=(frequency:number,delay:number)=>{
+    const oscillator=context!.createOscillator();
+    const gain=context!.createGain();
+    oscillator.type="sine";
+    oscillator.frequency.value=frequency;
+    gain.gain.setValueAtTime(0.0001,context!.currentTime+delay);
+    gain.gain.exponentialRampToValueAtTime(0.075,context!.currentTime+delay+0.035);
+    gain.gain.exponentialRampToValueAtTime(0.0001,context!.currentTime+delay+0.32);
+    oscillator.connect(gain);gain.connect(context!.destination);
+    oscillator.start(context!.currentTime+delay);
+    oscillator.stop(context!.currentTime+delay+0.34);
+   };
+   playTone(660,0);playTone(880,0.38);
+  };
+  try{
+   if(typeof window!=="undefined"&&"AudioContext" in window){
+    context=new AudioContext();
+    void context.resume().then(()=>{if(!stopped)ring();}).catch(error=>console.warn("[JoyHeart calls] ringtone audio was blocked",{errorType:error instanceof Error?error.name:"unknown"}));
+    interval=window.setInterval(ring,1800);
+   }
+  }catch(error){console.warn("[JoyHeart calls] ringtone could not start",{errorType:error instanceof Error?error.name:"unknown"});}
+  return()=>{
+   stopped=true;
+   if(interval!==null)window.clearInterval(interval);
+   if(context&&context.state!=="closed")void context.close().catch(()=>{});
+  };
+ },[call?.id,call?.status,call?.callee_id,currentUserId]);
+ useEffect(()=>{
   if(call?.status!=="active")return;
   let stopped=false;
   const beat=()=>{void api("/api/calls/"+encodeURIComponent(call.id)+"/heartbeat","POST",{}).catch(error=>{
