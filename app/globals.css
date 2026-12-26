@@ -4213,3 +4213,26 @@ body:has(.chat-layout) .joyheart-notices > * { pointer-events:auto; }
     border-radius: 24px !important;
   }
 }
+
+
+/* Dedicated, mobile-first full-screen JoyHeart call experience. */
+.joyheart-call-stage {
+  position: fixed; inset: 0; z-index: 10050;
+  display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+  padding: max(24px, env(safe-area-inset-top)) 22px max(28px, env(safe-area-inset-bottom));
+  background: radial-gradient(ellipse at 50% 34%, #71324c 0%, #351b2a 48%, #17141b 100%);
+  color: #fff; text-align: center;
+}
+.joyheart-call-stage-header { display:grid; gap:6px; padding-top:18px; font-size:1.3rem; font-weight:750; }
+.joyheart-call-stage-header small { color:rgba(255,255,255,.72); font-size:.82rem; font-weight:500; }
+.joyheart-call-stage-visual { position:relative; display:flex; flex:1; width:100%; min-height:0; flex-direction:column; align-items:center; justify-content:center; gap:24px; }
+.joyheart-call-avatar { display:grid; width:min(58vw,240px); aspect-ratio:1; place-items:center; border:1px solid rgba(255,255,255,.22); border-radius:50%; background:linear-gradient(145deg,#d9a9b7,#71324c); color:#fff; font-size:5rem; font-weight:700; box-shadow:0 18px 60px rgba(0,0,0,.3); }
+.joyheart-call-stage-visual p { max-width: min(90vw,440px); color:rgba(255,255,255,.86); font-size:.96rem; line-height:1.5; }
+.joyheart-call-remote-video { width:100%; max-height:68dvh; object-fit:contain; border-radius:22px; background:#09090d; }
+.joyheart-call-local-video { position:absolute; right:8px; top:12px; width:clamp(92px,26vw,140px); aspect-ratio:3/4; object-fit:cover; border:2px solid rgba(255,255,255,.7); border-radius:16px; background:#17141b; }
+.joyheart-call-stage-controls { display:flex; width:100%; max-width:460px; flex-wrap:wrap; justify-content:center; gap:12px; padding:18px; border:1px solid rgba(255,255,255,.1); border-radius:28px; background:rgba(18,17,23,.78); }
+.joyheart-call-stage-controls button { min-width:92px; min-height:54px; padding:12px 18px; border:0; border-radius:999px; background:#37323b; color:#fff; font:inherit; font-weight:700; }
+.joyheart-call-stage-controls button:disabled { opacity:.55; }
+.joyheart-call-stage-controls .joyheart-call-stage-answer { background:#25845b; }
+.joyheart-call-stage-controls .joyheart-call-stage-end { background:#e6003d; }
+@media (min-width:761px) { .joyheart-call-stage { padding-left:max(32px,calc((100vw - 760px)/2)); padding-right:max(32px,calc((100vw - 760px)/2)); } }
