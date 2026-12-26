@@ -32,9 +32,9 @@ function required(value: string | undefined, name: string): string {
 
 function safeProviderDiagnostic(rawBody: string): string {
   const redactText = (value: string) => value
-    .replace(/Bearer\\s+[A-Za-z0-9._~-]+/gi, "Bearer [redacted]")
-    .replace(/\\b[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\\b/gi, "[redacted-id]")
-    .replace(/\\beyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\b/g, "[redacted-token]");
+    .replace(/Bearer\s+[A-Za-z0-9._~-]+/gi, "Bearer [redacted]")
+    .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\b/gi, "[redacted-id]")
+    .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, "[redacted-token]");
   try {
     const parsed: unknown = JSON.parse(rawBody);
     const scrub = (value: unknown): unknown => {
@@ -42,7 +42,7 @@ function safeProviderDiagnostic(rawBody: string): string {
       if (value && typeof value === "object") {
         return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([key, item]) => [
           key,
-          /authorization|token|secret|credential|password|session|\\bsdp\\b|(^|_)id$/i.test(key)
+          /authorization|token|secret|credential|password|session|\bsdp\b|(^|_)id$/i.test(key)
             ? "[redacted]"
             : scrub(item),
         ]));
