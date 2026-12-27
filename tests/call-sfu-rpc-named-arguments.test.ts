@@ -42,3 +42,12 @@ test("SFU RPCs remain service-role-only and the fix does not add broad table pol
   assert.doesNotMatch(migration, /create policy/i);
   assert.doesNotMatch(migration, /grant .* on public\.call_sfu_/i);
 });
+
+test("ringing call label identifies outgoing calls only by caller ID and incoming calls only by callee ID", () => {
+  assert.match(controls, /const isOutgoingCall=Boolean\(currentUserId&&call\?\.caller_id===currentUserId\)/);
+  assert.match(controls, /const isIncomingCall=Boolean\(currentUserId&&call\?\.callee_id===currentUserId\)/);
+  assert.match(controls, /const callDirectionLabel=isOutgoingCall\?"Calling "\+otherName/);
+  assert.match(controls, /isIncomingCall\?otherName\+" is calling you\."/);
+  assert.match(controls, /call\.status==="ringing"\?callDirectionLabel/);
+  assert.doesNotMatch(controls, /call\.caller_id===currentUserId\?"Calling "\+otherName[^:]*:otherName\+" is calling you/);
+});
