@@ -20,3 +20,10 @@ test("active and incoming calls use a dedicated accessible full-screen call stag
   assert.match(styles, /\.joyheart-call-stage\s*\{\s*position:\s*fixed/);
   assert.match(styles, /env\(safe-area-inset-top\)/);
 });
+
+
+test("video playback is muted because the dedicated audio element owns remote audio output", () => {
+  assert.match(controls, /element\.muted=label==="video"/);
+  assert.match(controls, /audioEl\.current,remoteStream,"audio"/);
+  assert.match(controls, /videoEl\.current,remoteStream,"video"/);
+});
