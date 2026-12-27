@@ -24,8 +24,8 @@ export async function PUT(request: NextRequest, context: { params: Promise<{ ses
     return voiceJsonError("A session answer is required.", 400);
   }
   const description = body.sessionDescription;
-  const suppliedMutationToken = "mutationToken" in body && typeof body.mutationToken === "string" ? body.mutationToken : null;
-  if (!suppliedMutationToken || !UUID.test(suppliedMutationToken)) return voiceJsonError("The media negotiation token is missing or invalid.", 400);
+  const mutationToken = "mutationToken" in body && typeof body.mutationToken === "string" ? body.mutationToken : null;
+  if (!mutationToken || !UUID.test(mutationToken)) return voiceJsonError("The media negotiation token is missing or invalid.", 400);
   if (!description || typeof description !== "object"
       || !("type" in description) || description.type !== "answer"
       || !("sdp" in description) || typeof description.sdp !== "string"
@@ -90,7 +90,7 @@ export async function PUT(request: NextRequest, context: { params: Promise<{ ses
 
     stage = "claim_mutation";
     const { data: claimRows, error: claimError } = await admin.rpc("joyheart_server_claim_sfu_mutation", {
-      p_call_session_id: sessionId, p_actor_id: auth.user.id, p_existing_token: suppliedMutationToken,
+      p_call_session_id: sessionId, p_actor_id: auth.user.id, p_existing_token: mutationToken,
     });
     const claim = Array.isArray(claimRows) ? claimRows[0] : claimRows;
     if (claimError || !claim?.claimed || typeof claim.mutation_token !== "string") {
