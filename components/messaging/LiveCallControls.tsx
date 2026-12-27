@@ -105,6 +105,10 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
  useEffect(()=>{
   const attach=async(element:HTMLMediaElement|null,stream:MediaStream|null,label:string)=>{
    if(!element||!stream)return;
+   // The audio element is the single remote audio output for both call types.
+   // Keep the remote video element muted so video calls do not play the same
+   // remote audio twice (which can sound like echo or feedback).
+   element.muted=label==="video";
    element.srcObject=stream;
    try{await element.play();}
    catch(error){console.warn("[JoyHeart calls] remote media playback blocked",{media:label,errorType:error instanceof Error?error.name:"unknown"});if(alive.current)setStatus("Your browser blocked "+label+" playback. Tap the call screen or allow media autoplay, then try again.");}
@@ -135,6 +139,18 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
  const waitIce=async(pc:RTCPeerConnection)=>{
   if(pc.iceGatheringState==="complete")return;
   await new Promise<void>(resolve=>{const timeout=setTimeout(()=>{pc.removeEventListener("icegatheringstatechange",check);resolve();},8000);const check=()=>{if(pc.iceGatheringState==="complete"){clearTimeout(timeout);pc.removeEventListener("icegatheringstatechange",check);resolve();}};pc.addEventListener("icegatheringstatechange",check);});
+ };
+ const waitForRemoteMedia=async(stream:MediaStream,callType:"audio"|"video")=>{
+  const requiredKinds=callType==="video"?["audio","video"]:["audio"];
+  const ready=()=>requiredKinds.every(kind=>stream.getTracks().some(track=>track.kind===kind&&track.readyState==="live"));
+  if(ready())return;
+  await new Promise<void>((resolve,reject)=>{
+   const timeout=setTimeout(()=>{cleanup();reject(new Error(callType==="video"?"The call connected to the media service, but remote audio or video did not arrive. Retry the call or check the other member's camera and microphone.":"The call connected to the media service, but remote audio did not arrive. Retry the call or check the other member's microphone."));},12000);
+   const changed=()=>{if(ready()){cleanup();resolve();}};
+   const cleanup=()=>{clearTimeout(timeout);stream.removeEventListener("addtrack",changed);};
+   stream.addEventListener("addtrack",changed);
+   changed();
+  });
  };
  const waitConnected=async(pc:RTCPeerConnection)=>{
   if(pc.connectionState==="connected")return;
@@ -221,6 +237,9 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
    const answer=await pc.createAnswer();await pc.setLocalDescription(answer);await waitIce(pc);
    diagnosticStage="complete_peer_renegotiation";
    await api("/api/calls/"+encodeURIComponent(session.id)+"/sfu/renegotiate","PUT",{sessionDescription:pc.localDescription,mutationToken:received.mutationToken});ensureCurrent();
+   diagnosticStage="wait_for_remote_media";
+   setStatus("Finishing media connection…");
+   await waitForRemoteMedia(incoming,session.call_type);ensureCurrent();
    diagnosticStage="connected";
    setStatus("Media connection ready.");
   }catch(error){

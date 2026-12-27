@@ -20,3 +20,18 @@ test("active and incoming calls use a dedicated accessible full-screen call stag
   assert.match(styles, /\.joyheart-call-stage\s*\{\s*position:\s*fixed/);
   assert.match(styles, /env\(safe-area-inset-top\)/);
 });
+
+
+test("video playback is muted because the dedicated audio element owns remote audio output", () => {
+  assert.match(controls, /element\.muted=label==="video"/);
+  assert.match(controls, /audioEl\.current,remoteStream,"audio"/);
+  assert.match(controls, /videoEl\.current,remoteStream,"video"/);
+});
+
+
+test("call readiness waits for actual remote media tracks after SFU renegotiation", () => {
+  assert.match(controls, /waitForRemoteMedia\(incoming,session\.call_type\)/);
+  assert.match(controls, /diagnosticStage="wait_for_remote_media"/);
+  assert.match(controls, /remote audio did not arrive/);
+  assert.match(controls, /remote audio or video did not arrive/);
+});
