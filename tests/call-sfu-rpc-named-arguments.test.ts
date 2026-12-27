@@ -13,6 +13,7 @@ test("call lifecycle public RPC wrappers expose the exact named parameters sent 
     ["joyheart_server_transition_call_session", ["p_session_id", "p_actor_id", "p_status"]],
     ["joyheart_server_authorize_call_session", ["p_session_id", "p_actor_id"]],
     ["joyheart_server_heartbeat_call_session", ["p_session_id", "p_actor_id"]],
+    ["joyheart_server_expire_call_session", ["p_session_id"]],
     ["joyheart_server_get_own_sfu_session", ["p_call_session_id", "p_actor_id"]],
     ["joyheart_server_get_sfu_peer_session", ["p_call_session_id", "p_actor_id"]],
     ["joyheart_server_claim_sfu_session", ["p_call_session_id", "p_actor_id"]],
