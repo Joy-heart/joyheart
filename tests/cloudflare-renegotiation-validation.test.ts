@@ -21,6 +21,7 @@ test("renegotiation rejects malformed or provider-error responses", () => {
   assert.equal(isValidCloudflareRenegotiationResult([]), false);
   assert.equal(isValidCloudflareRenegotiationResult("ok"), false);
   assert.equal(isValidCloudflareRenegotiationResult({ errorCode: "bad_request" }), false);
+  assert.equal(isValidCloudflareRenegotiationResult({ errorDescription: "The answer was rejected." }), false);
   assert.equal(isValidCloudflareRenegotiationResult({ errors: [{ code: "bad_request" }] }), false);
   assert.equal(isValidCloudflareRenegotiationResult({
     sessionDescription: { type: "offer", sdp: "v=0" },
