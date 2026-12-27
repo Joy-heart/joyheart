@@ -1,32 +1,12 @@
 import { NextRequest } from "next/server";
 import { areCommunicationCallsAvailable } from "@/app/lib/messaging/communication-call-availability";
 import { cloudflareSfuRequest } from "@/app/lib/messaging/cloudflare-realtime-server";
+import { cloudflareProviderHttpStatus, isValidCloudflareRenegotiationResult } from "@/app/lib/messaging/cloudflare-renegotiation-validation";
 import { requireVoiceUser, voiceAdmin, voiceJsonError, voiceReadJsonBody, voiceSameOrigin } from "@/app/lib/messaging/voice-note-server";
 
 export const dynamic = "force-dynamic";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const HEADERS = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff" };
-
-function providerHttpStatus(error: unknown): number | null {
-  if (!(error instanceof Error)) return null;
-  const match = error.message.match(/Cloudflare Realtime request failed \((\d{3})\)/);
-  return match ? Number(match[1]) : null;
-}
-
-function validProviderResult(value: unknown): value is Record<string, unknown> {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
-  const result = value as Record<string, unknown>;
-  if ("errorCode" in result || "errors" in result) return false;
-  // Cloudflare may return additional metadata. If it includes a session
-  // description, however, it must be a structurally valid SDP description.
-  if ("sessionDescription" in result) {
-    const description = result.sessionDescription;
-    if (!description || typeof description !== "object" || Array.isArray(description)) return false;
-    const candidate = description as Record<string, unknown>;
-    if (candidate.type !== "answer" || typeof candidate.sdp !== "string" || candidate.sdp.length === 0) return false;
-  }
-  return true;
-}
 
 export async function PUT(request: NextRequest, context: { params: Promise<{ sessionId: string }> }) {
   if (!voiceSameOrigin(request)) return voiceJsonError("Cross-origin requests are not allowed.", 403);
@@ -127,7 +107,7 @@ export async function PUT(request: NextRequest, context: { params: Promise<{ ses
       "/sessions/" + encodeURIComponent(String(own.own_provider_session_id)) + "/renegotiate",
       { method: "PUT", body: JSON.stringify({ sessionDescription: description }) },
     );
-    if (!validProviderResult(result)) {
+    if (!isValidCloudflareRenegotiationResult(result)) {
       logFailure("invalid_provider_success_response");
       await releaseMutation();
       return voiceJsonError("The media service returned an invalid negotiation response. Please restart the call.", 502);
@@ -144,7 +124,7 @@ export async function PUT(request: NextRequest, context: { params: Promise<{ ses
     });
     return Response.json({ ok: true, ...result }, { headers: HEADERS });
   } catch (error) {
-    const status = providerHttpStatus(error);
+    const status = cloudflareProviderHttpStatus(error);
     logFailure(status ? "cloudflare_http_error" : error instanceof SyntaxError ? "invalid_provider_json" : "unexpected_exception", {
       ...(status ? { providerHttpStatus: status } : {}),
       errorName: error instanceof Error ? error.name : "UnknownError",
