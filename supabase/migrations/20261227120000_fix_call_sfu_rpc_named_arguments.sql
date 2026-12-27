@@ -20,7 +20,6 @@ language sql security invoker set search_path = ''
 as $fn$ select * from private.joyheart_server_authorize_call_session(p_session_id,p_actor_id); $fn$;
 
 drop function if exists public.joyheart_server_heartbeat_call_session(uuid,uuid);
-drop function if exists public.joyheart_server_expire_call_session(uuid);
 create function public.joyheart_server_heartbeat_call_session(
   p_session_id uuid, p_actor_id uuid
 ) returns boolean
