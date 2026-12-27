@@ -8,7 +8,7 @@ export function cloudflareProviderHttpStatus(error: unknown): number | null {
 export function isValidCloudflareRenegotiationResult(value: unknown): value is Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const result = value as Record<string, unknown>;
-  if ("errorCode" in result || "errors" in result) return false;
+  if ("errorCode" in result || "errorDescription" in result || "errors" in result) return false;
   // Cloudflare may return additional metadata. If it includes a session
   // description, it must be a valid SDP answer.
   if ("sessionDescription" in result) {
