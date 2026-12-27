@@ -20,11 +20,19 @@ language sql security invoker set search_path = ''
 as $fn$ select * from private.joyheart_server_authorize_call_session(p_session_id,p_actor_id); $fn$;
 
 drop function if exists public.joyheart_server_heartbeat_call_session(uuid,uuid);
+drop function if exists public.joyheart_server_expire_call_session(uuid);
 create function public.joyheart_server_heartbeat_call_session(
   p_session_id uuid, p_actor_id uuid
 ) returns boolean
 language sql security invoker set search_path = ''
 as $fn$ select private.joyheart_server_heartbeat_call_session(p_session_id,p_actor_id); $fn$;
+
+drop function if exists public.joyheart_server_expire_call_session(uuid);
+create function public.joyheart_server_expire_call_session(
+  p_session_id uuid
+) returns boolean
+language sql security invoker set search_path = ''
+as $fn$ select private.joyheart_server_expire_call_session(p_session_id); $fn$;
 
 -- Participant-owned Cloudflare SFU session lookup and reservation.
 drop function if exists public.joyheart_server_register_sfu_session(uuid,uuid,text);
@@ -88,6 +96,7 @@ as $fn$ select private.joyheart_server_release_sfu_mutation(p_call_session_id,p_
 revoke all on function public.joyheart_server_transition_call_session(uuid,uuid,text),
   public.joyheart_server_authorize_call_session(uuid,uuid),
   public.joyheart_server_heartbeat_call_session(uuid,uuid),
+  public.joyheart_server_expire_call_session(uuid),
   public.joyheart_server_register_sfu_session(uuid,uuid,text),
   public.joyheart_server_get_own_sfu_session(uuid,uuid),
   public.joyheart_server_get_sfu_peer_session(uuid,uuid),
@@ -100,6 +109,7 @@ revoke all on function public.joyheart_server_transition_call_session(uuid,uuid,
 grant execute on function public.joyheart_server_transition_call_session(uuid,uuid,text),
   public.joyheart_server_authorize_call_session(uuid,uuid),
   public.joyheart_server_heartbeat_call_session(uuid,uuid),
+  public.joyheart_server_expire_call_session(uuid),
   public.joyheart_server_register_sfu_session(uuid,uuid,text),
   public.joyheart_server_get_own_sfu_session(uuid,uuid),
   public.joyheart_server_get_sfu_peer_session(uuid,uuid),
