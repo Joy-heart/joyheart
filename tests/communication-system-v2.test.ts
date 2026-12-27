@@ -314,7 +314,7 @@ test("Cloudflare SFU mutations are serialized across tabs with expiring server l
     assert.match(route, /Another media change is already running/);
   }
   assert.match(complete, /joyheart_server_release_sfu_mutation/);
-  assert.match(renegotiate, /p_existing_token: mutationToken/);
+  assert.match(renegotiate, /p_existing_token: suppliedMutationToken/);
   assert.match(renegotiate, /p_mutation_token: token/);
 });
 
@@ -330,7 +330,7 @@ test("SFU subscription holds the participant mutation lease through SDP renegoti
   assert.match(subscribe, /return Response\.json\(\{ ok: true, \.\.\.result, mutationToken \}/);
   assert.match(subscribe, /if \(!validDescription\([\s\S]*?await releaseMutation\(\)/);
   assert.match(subscribe, /\/\/ Keep the lease across the follow-up SDP renegotiation request\.[\s\S]*?return Response\.json\(\{ ok: true, \.\.\.result, mutationToken \}/);
-  assert.match(renegotiate, /p_existing_token: mutationToken/);
+  assert.match(renegotiate, /p_existing_token: suppliedMutationToken/);
   assert.match(renegotiate, /joyheart_server_release_sfu_mutation/);
   assert.match(controls, /mutationToken:received\.mutationToken/);
   assert.match(complete, /p_mutation_token: body\.mutationToken/);
