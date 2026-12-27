@@ -4,7 +4,8 @@ import { createTurnIceServers } from "@/app/lib/messaging/cloudflare-realtime-se
 import { requireVoiceUser, voiceAdmin, voiceJsonError } from "@/app/lib/messaging/voice-note-server";
 
 export const dynamic = "force-dynamic";
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{12}$/i;
+// Canonical UUID layout: 8-4-4-4-12 hexadecimal characters.
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const HEADERS = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff" };
 
 export async function GET(request: NextRequest, context: { params: Promise<{ sessionId: string }> }) {
