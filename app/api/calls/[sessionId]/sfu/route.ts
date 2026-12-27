@@ -4,7 +4,7 @@ import { cloudflareSfuRequest } from "@/app/lib/messaging/cloudflare-realtime-se
 import { requireVoiceUser, voiceAdmin, voiceJsonError, voiceSameOrigin } from "@/app/lib/messaging/voice-note-server";
 
 export const dynamic = "force-dynamic";
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{12}$/i;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const HEADERS = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff" };
 
 async function authorizedSession(sessionId: string, actorId: string) {
