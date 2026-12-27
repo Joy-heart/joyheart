@@ -24,7 +24,7 @@ test("call action route accepts canonical UUID session IDs", () => {
 test("every SFU endpoint accepts canonical UUID session IDs and rejects malformed IDs", () => {
   const validSessionId = "550e8400-e29b-41d4-a716-446655440000";
   for (const [index, source] of sfuRoutes.entries()) {
-    const uuidLine = source.split("\\n").find((line) => line.startsWith("const UUID = "));
+    const uuidLine = source.split("\n").find((line) => line.startsWith("const UUID = "));
     assert.ok(uuidLine, `SFU route ${index + 1} must define a UUID validator`);
     const expression = uuidLine.slice("const UUID = ".length, -1);
     const validator = new RegExp(expression.slice(1, expression.lastIndexOf("/")), "i");
