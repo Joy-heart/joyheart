@@ -105,6 +105,10 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
  useEffect(()=>{
   const attach=async(element:HTMLMediaElement|null,stream:MediaStream|null,label:string)=>{
    if(!element||!stream)return;
+   // The audio element is the single remote audio output for both call types.
+   // Keep the remote video element muted so video calls do not play the same
+   // remote audio twice (which can sound like echo or feedback).
+   element.muted=label==="video";
    element.srcObject=stream;
    try{await element.play();}
    catch(error){console.warn("[JoyHeart calls] remote media playback blocked",{media:label,errorType:error instanceof Error?error.name:"unknown"});if(alive.current)setStatus("Your browser blocked "+label+" playback. Tap the call screen or allow media autoplay, then try again.");}
