@@ -35,3 +35,11 @@ test("call readiness waits for actual remote media tracks after SFU renegotiatio
   assert.match(controls, /remote audio did not arrive/);
   assert.match(controls, /remote audio or video did not arrive/);
 });
+
+
+test("SFU subscription and remote track events expose bounded diagnostics for media delivery", () => {
+  assert.match(controls, /remote SFU track received/);
+  assert.match(controls, /kind:e\\.track\\.kind,mid:e\\.transceiver\\.mid/);
+  assert.match(controls, /SFU remote subscription accepted/);
+  assert.match(controls, /returnedTrackCount:subscriptionTracks\\.length/);
+});

@@ -188,6 +188,7 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
    const pc=new RTCPeerConnection({iceServers:ice.iceServers});peer.current=pc;
    const incoming=new MediaStream();setRemoteStream(incoming);
    pc.ontrack=e=>{
+    console.info("[JoyHeart calls] remote SFU track received",{kind:e.track.kind,mid:e.transceiver.mid,readyState:e.track.readyState,streamCount:e.streams.length});
     incoming.addTrack(e.track);
     e.track.onended=()=>{
      const remaining=incoming.getTracks().filter(track=>track!==e.track&&track.readyState==="live");
@@ -232,6 +233,8 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
    if(!ready)throw new Error("The other member has not published the required media. Please try the call again.");
    diagnosticStage="subscribe_to_peer_tracks";
    const received=await api("/api/calls/"+encodeURIComponent(session.id)+"/sfu/tracks","POST",{action:"subscribe",trackNames:names});ensureCurrent();
+   const subscriptionTracks=Array.isArray(received.tracks)?received.tracks:[];
+   console.info("[JoyHeart calls] SFU remote subscription accepted",{requestedTrackNames:names,returnedTrackCount:subscriptionTracks.length,returnedTracks:subscriptionTracks.map((track:unknown)=>{const item=track&&typeof track==="object"?track as Record<string,unknown>:{};return {mid:typeof item.mid==="string"?item.mid:null,trackName:typeof item.trackName==="string"?item.trackName:null,kind:typeof item.kind==="string"?item.kind:null,hasError:"errorCode" in item};})});
    if(!received.sessionDescription)throw new Error("The media service did not return a subscription offer.");
    await pc.setRemoteDescription(received.sessionDescription);
    const answer=await pc.createAnswer();await pc.setLocalDescription(answer);await waitIce(pc);
