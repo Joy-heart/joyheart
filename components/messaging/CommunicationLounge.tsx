@@ -9,7 +9,7 @@ type CallPermission = "none" | "audio" | "video";
 const MAX_RECORDING_MS = 120_000;
 const RECORDING_TYPES = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus", "audio/aac"];
 
-export default function CommunicationLounge({ conversationId, currentUserId, closed, otherName, otherPhotoUrl, otherMemberOnline, callRequest, open, onDraft, onClose }: { conversationId: string; currentUserId: string; otherMemberOnline: boolean; closed: boolean; otherName: string; callRequest: { type: "audio" | "video"; id: number } | null; open: boolean; onDraft: (text: string) => void; onClose: () => void }) {
+export default function CommunicationLounge({ conversationId, currentUserId, closed, otherName, otherPhotoUrl, otherMemberOnline, callRequest, open, onDraft, onClose }: { conversationId: string; currentUserId: string; otherMemberOnline: boolean; closed: boolean; otherName: string; otherPhotoUrl?: string | null; callRequest: { type: "audio" | "video"; id: number } | null; open: boolean; onDraft: (text: string) => void; onClose: () => void }) {
  const [myCallPermission]=useState<CallPermission>("video");
  const [partnerCallPermission]=useState<CallPermission>("video");
  const [permissionsLoaded]=useState(true);
