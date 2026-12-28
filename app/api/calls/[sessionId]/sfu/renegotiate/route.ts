@@ -116,7 +116,7 @@ export async function PUT(request: NextRequest, context: { params: Promise<{ ses
     stage = "release_mutation";
     const released = await releaseMutation();
     if (!released) {
-      return voiceJsonError("The media answer was accepted, but the call could not finish its media update. Please retry the call.", 502);
+      return voiceJsonError("The media answer may already have been accepted, but the media update could not be finalized. End this call and start a new call instead of retrying this update.", 502);
     }
     console.info("[JoyHeart calls] SFU renegotiation accepted", {
       stage: "complete",
