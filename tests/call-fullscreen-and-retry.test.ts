@@ -43,3 +43,21 @@ test("SFU subscription and remote track events expose bounded diagnostics for me
   assert.match(controls, /SFU remote subscription accepted/);
   assert.match(controls, /returnedTrackCount:subscriptionTracks\\.length/);
 });
+
+test("ICE gathering timeout fails closed instead of sending an incomplete SDP offer", () => {
+  assert.match(controls, /pc\.iceGatheringState!==\"complete\"/);
+  assert.match(controls, /reject\(new Error\(\"Your network did not finish preparing the media connection/);
+  assert.match(controls, /candidateCount===0/);
+  assert.match(controls, /No usable network route was found for the call/);
+  assert.doesNotMatch(controls, /setTimeout\(\(\)=>\{pc\.removeEventListener\(\"icegatheringstatechange\",check\);resolve\(\);\},8000\)/);
+});
+
+test("failed media setup records privacy-safe ICE and RTP counters without SDP or addresses", () => {
+  assert.match(controls, /summarizePeerStats/);
+  assert.match(controls, /candidatePairState/);
+  assert.match(controls, /localCandidateType/);
+  assert.match(controls, /remoteCandidateType/);
+  assert.match(controls, /bytesReceived/);
+  assert.match(controls, /packetsLost/);
+  assert.match(controls, /networkDiagnostics/);
+});

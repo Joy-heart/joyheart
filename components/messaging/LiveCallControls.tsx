@@ -138,8 +138,58 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
   };
  },[]);
  const waitIce=async(pc:RTCPeerConnection)=>{
-  if(pc.iceGatheringState==="complete")return;
-  await new Promise<void>(resolve=>{const timeout=setTimeout(()=>{pc.removeEventListener("icegatheringstatechange",check);resolve();},8000);const check=()=>{if(pc.iceGatheringState==="complete"){clearTimeout(timeout);pc.removeEventListener("icegatheringstatechange",check);resolve();}};pc.addEventListener("icegatheringstatechange",check);});
+  if(pc.iceGatheringState!=="complete"){
+   await new Promise<void>((resolve,reject)=>{
+    const cleanup=()=>{clearTimeout(timeout);pc.removeEventListener("icegatheringstatechange",check);};
+    const check=()=>{
+     if(pc.iceGatheringState==="complete"){cleanup();resolve();}
+     else if(pc.signalingState==="closed"){cleanup();reject(new Error("The media connection closed while preparing network routes."));}
+    };
+    const timeout=setTimeout(()=>{cleanup();reject(new Error("Your network did not finish preparing the media connection. Check your connection and retry."));},12_000);
+    pc.addEventListener("icegatheringstatechange",check);
+    check();
+   });
+  }
+  const sdp=pc.localDescription?.sdp??"";
+  if(!sdp.trim())throw new Error("The browser did not create a media connection description.");
+  const candidateCount=(sdp.match(/^a=candidate:/gm)??[]).length;
+  if(candidateCount===0)throw new Error("No usable network route was found for the call. Try another network or allow mobile data.");
+ };
+ const summarizePeerStats=async(pc:RTCPeerConnection|null)=>{
+  if(!pc)return [];
+  try{
+   const report=await pc.getStats();
+   const byId=new Map<string,Record<string,unknown>>();
+   const rows:Record<string,unknown>[]=[];
+   report.forEach(stat=>{
+    const item=stat as unknown as Record<string,unknown>;
+    rows.push(item);
+    if(typeof item.id==="string")byId.set(item.id,item);
+   });
+   const selected=rows.find(item=>item.type==="candidate-pair"&&(item.selected===true||item.nominated===true&&item.state==="succeeded"));
+   const transport=rows.find(item=>item.type==="transport"&&typeof item.selectedCandidatePairId==="string");
+   const pair=selected??(transport?byId.get(String(transport.selectedCandidatePairId)):undefined);
+   const candidate=(id:unknown)=>typeof id==="string"?byId.get(id):undefined;
+   const local=candidate(pair?.localCandidateId);
+   const remote=candidate(pair?.remoteCandidateId);
+   const media=rows.filter(item=>item.type==="inbound-rtp"||item.type==="outbound-rtp").map(item=>({
+    direction:item.type,
+    kind:typeof item.kind==="string"?item.kind:typeof item.mediaType==="string"?item.mediaType:"unknown",
+    bytes:typeof item.bytesReceived==="number"?item.bytesReceived:typeof item.bytesSent==="number"?item.bytesSent:0,
+    packets:typeof item.packetsReceived==="number"?item.packetsReceived:typeof item.packetsSent==="number"?item.packetsSent:0,
+    packetsLost:typeof item.packetsLost==="number"?item.packetsLost:undefined,
+   })).slice(0,4);
+   return [{
+    iceState:pc.iceConnectionState,
+    connectionState:pc.connectionState,
+    signalingState:pc.signalingState,
+    candidatePairState:typeof pair?.state==="string"?pair.state:"unknown",
+    localCandidateType:typeof local?.candidateType==="string"?local.candidateType:"unknown",
+    remoteCandidateType:typeof remote?.candidateType==="string"?remote.candidateType:"unknown",
+    roundTripTimeMs:typeof pair?.currentRoundTripTime==="number"?Math.round(pair.currentRoundTripTime*1000):undefined,
+    media,
+   }];
+  }catch{return [{statsUnavailable:true,iceState:pc.iceConnectionState,connectionState:pc.connectionState}];}
  };
  const waitForRemoteMedia=async(stream:MediaStream,callType:"audio"|"video")=>{
   const requiredKinds=callType==="video"?["audio","video"]:["audio"];
@@ -247,7 +297,8 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
    diagnosticStage="connected";
    setStatus("Media connection ready.");
   }catch(error){
-   console.warn("[JoyHeart calls] media setup failed",{stage:diagnosticStage,errorType:error instanceof CallRequestError?"api_request":error instanceof Error?error.name:"unknown",httpStatus:error instanceof CallRequestError?error.status:undefined,connectionState:peer.current?.connectionState,iceConnectionState:peer.current?.iceConnectionState,iceGatheringState:peer.current?.iceGatheringState});
+   const networkDiagnostics=await summarizePeerStats(peer.current);
+   console.warn("[JoyHeart calls] media setup failed",{stage:diagnosticStage,errorType:error instanceof CallRequestError?"api_request":error instanceof Error?error.name:"unknown",httpStatus:error instanceof CallRequestError?error.status:undefined,iceGatheringState:peer.current?.iceGatheringState,networkDiagnostics});
    if(pendingMutationToken){const token=pendingMutationToken;pendingMutationToken=null;void api("/api/calls/"+encodeURIComponent(session.id)+"/sfu/complete","POST",{mutationToken:token}).catch(()=>{});}if(isCurrent()){stopMedia();setStatus((error instanceof Error?error.message:"Could not connect the call.")+" Your call is still open. Check your connection and tap Retry.");}}
   finally{busyNegotiating.current=false;}
  };
