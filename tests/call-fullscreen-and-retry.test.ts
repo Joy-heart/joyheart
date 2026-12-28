@@ -72,3 +72,12 @@ test("mobile browsers can retry blocked remote audio playback from a user gestur
   assert.match(controls, /setRemoteAudioBlocked\(false\)/);
   assert.match(controls, /manual remote audio playback failed/);
 });
+
+
+test("missing remote audio is not mislabeled as a Chrome playback permission failure", () => {
+  assert.match(controls, /hasLiveRemoteAudio=stream\.getAudioTracks\(\)\.some\(track=>track\.readyState===\"live\"\)/);
+  assert.match(controls, /Waiting for the other member's audio track\. This is a media-delivery issue/);
+  assert.match(controls, /setRemoteAudioBlocked\(hasLiveRemoteAudio\)/);
+  assert.match(controls, /remote audio flow snapshot/);
+  assert.match(controls, /Your browser could not start audio playback\. Tap Enable audio to try again\./);
+});
