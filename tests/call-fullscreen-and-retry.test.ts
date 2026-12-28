@@ -61,3 +61,14 @@ test("failed media setup records privacy-safe ICE and RTP counters without SDP o
   assert.match(controls, /packetsLost/);
   assert.match(controls, /networkDiagnostics/);
 });
+
+
+test("mobile browsers can retry blocked remote audio playback from a user gesture", () => {
+  assert.match(controls, /remoteAudioBlocked&&remoteStream/);
+  assert.match(controls, /Enable audio/);
+  assert.match(controls, /async function enableRemoteAudio\(\)/);
+  assert.match(controls, /element\.muted=false/);
+  assert.match(controls, /await element\.play\(\)/);
+  assert.match(controls, /setRemoteAudioBlocked\(false\)/);
+  assert.match(controls, /manual remote audio playback failed/);
+});
