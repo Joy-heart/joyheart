@@ -279,6 +279,7 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261229100000_joyheart_call_sfu_retry_replacement_cleanup.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261229110000_joyheart_call_global_eligibility_and_ringing_timeout.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261229120000_joyheart_call_acceptance_participant_lock.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261229130000_joyheart_sfu_peer_snapshot_rpc_argument_names.sql
       - name: Verify live call and SFU database security
         run: |
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/joyheart_call_sfu_security.sql
