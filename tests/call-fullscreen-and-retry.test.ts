@@ -48,6 +48,8 @@ test("ICE gathering timeout fails closed instead of sending an incomplete SDP of
   assert.match(controls, /pc\.iceGatheringState!==\"complete\"/);
   assert.match(controls, /reject\(new Error\(\"Your network did not finish preparing the media connection/);
   assert.match(controls, /candidateCount===0/);
+  assert.match(controls, /ICE_GATHERING_TIMEOUT_MS = 30_000/);
+  assert.match(controls, /timeoutMs:ICE_GATHERING_TIMEOUT_MS/);
   assert.match(controls, /No usable network route was found for the call/);
   assert.doesNotMatch(controls, /setTimeout\(\(\)=>\{pc\.removeEventListener\(\"icegatheringstatechange\",check\);resolve\(\);\},8000\)/);
 });
@@ -80,4 +82,18 @@ test("missing remote audio is not mislabeled as a Chrome playback permission fai
   assert.match(controls, /setRemoteAudioBlocked\(hasLiveRemoteAudio\)/);
   assert.match(controls, /remote audio flow snapshot/);
   assert.match(controls, /Your browser could not start audio playback\. Tap Enable audio to try again\./);
+});
+
+test("mobile media permission startup is bounded and late getUserMedia streams are stopped", () => {
+  assert.match(controls, /MEDIA_PERMISSION_TIMEOUT_MS = 25_000/);
+  assert.match(controls, /requestCallMedia\(navigator\.mediaDevices,session\.call_type\)/);
+  assert.match(controls, /The microphone or camera did not become ready/);
+  assert.match(controls, /if \(timedOut\) lateStream\.getTracks\(\)\.forEach\(\(track\) => track\.stop\(\)\)/);
+  assert.match(controls, /local media request failed/);
+});
+
+test("slow mobile ICE and peer connection setup receive longer bounded windows", () => {
+  assert.match(controls, /ICE_GATHERING_TIMEOUT_MS = 30_000/);
+  assert.match(controls, /PEER_CONNECTION_TIMEOUT_MS = 25_000/);
+  assert.match(controls, /media service connected, but remote audio did not arrive/);
 });
