@@ -29,6 +29,16 @@ begin
     raise exception 'Call unavailable' using errcode='42501';
   end if;
 
+  -- Acquire the same pair lock used internally by voice_pair before
+  -- participant locks. Creation follows this exact lock order too, avoiding
+  -- a pair-lock/member-lock deadlock between create and answer transactions.
+  select * into v_pair
+    from private.joyheart_server_voice_pair(v_session.conversation_id,p_actor_id);
+  if v_pair.member_low is distinct from least(v_session.caller_id,v_session.callee_id)
+     or v_pair.member_high is distinct from greatest(v_session.caller_id,v_session.callee_id) then
+    raise exception 'Call unavailable' using errcode='42501';
+  end if;
+
   if v_session.caller_id::text < v_session.callee_id::text then
     v_first:=v_session.caller_id; v_second:=v_session.callee_id;
   else
