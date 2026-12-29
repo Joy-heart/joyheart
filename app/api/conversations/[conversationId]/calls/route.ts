@@ -97,7 +97,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ con
     if (!call) return Response.json({ ok: true, call: null }, { headers: HEADERS });
     if (call.status === "ringing") {
       const createdAt = Date.parse(call.created_at);
-      if (!Number.isFinite(createdAt) || Date.now() - createdAt >= 60_000) {
+      if (!Number.isFinite(createdAt) || Date.now() - createdAt >= 30_000) {
         const { error: expireError } = await admin.rpc("joyheart_server_expire_call_session", {
           p_session_id: call.id,
         });

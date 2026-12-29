@@ -3,7 +3,8 @@ begin;
 
 insert into auth.users(id) values
  ('00000000-0000-4000-8000-000000000001'),
- ('00000000-0000-4000-8000-000000000002');
+ ('00000000-0000-4000-8000-000000000002'),
+ ('00000000-0000-4000-8000-000000000003');
 insert into public.profile_matches(id,member_low,member_high,status)
  values('00000000-0000-4000-8000-000000000010',
  '00000000-0000-4000-8000-000000000001',
@@ -11,6 +12,13 @@ insert into public.profile_matches(id,member_low,member_high,status)
 insert into public.conversations(id,match_id)
  values('00000000-0000-4000-8000-000000000020',
  '00000000-0000-4000-8000-000000000010');
+insert into public.profile_matches(id,member_low,member_high,status)
+ values('00000000-0000-4000-8000-000000000011',
+ '00000000-0000-4000-8000-000000000001',
+ '00000000-0000-4000-8000-000000000003','active');
+insert into public.conversations(id,match_id)
+ values('00000000-0000-4000-8000-000000000021',
+ '00000000-0000-4000-8000-000000000011');
 select set_config('joyheart.v2_rpc_write','on',true);
 insert into public.conversation_call_permissions(conversation_id,user_id,permission) values
  ('00000000-0000-4000-8000-000000000020','00000000-0000-4000-8000-000000000001','audio'),
@@ -44,6 +52,19 @@ begin
   or not has_function_privilege('service_role','public.joyheart_server_heartbeat_call_session(uuid,uuid)','EXECUTE') then
   raise exception 'call heartbeat grants are incorrect';
  end if;
+ if has_function_privilege('anon','public.joyheart_server_get_sfu_peer_session_version(uuid,uuid)','EXECUTE')
+  or has_function_privilege('authenticated','public.joyheart_server_get_sfu_peer_session_version(uuid,uuid)','EXECUTE')
+  or not has_function_privilege('service_role','public.joyheart_server_get_sfu_peer_session_version(uuid,uuid)','EXECUTE') then
+  raise exception 'peer SFU version lookup grants are incorrect';
+ end if;
+ if has_function_privilege('anon','public.joyheart_server_get_sfu_peer_session_snapshot(uuid,uuid)','EXECUTE')
+  or has_function_privilege('authenticated','public.joyheart_server_get_sfu_peer_session_snapshot(uuid,uuid)','EXECUTE')
+  or not has_function_privilege('service_role','public.joyheart_server_get_sfu_peer_session_snapshot(uuid,uuid)','EXECUTE') then
+  raise exception 'peer SFU snapshot lookup grants are incorrect';
+ end if;
+ if (select prosecdef from pg_proc where oid='private.joyheart_server_get_sfu_peer_session_version(uuid,uuid)'::regprocedure) is not true then
+  raise exception 'peer SFU version lookup must remain security definer';
+ end if;
 end $$;
 
 set local role service_role;
@@ -56,6 +77,79 @@ select id from public.joyheart_server_transition_call_session(
  current_setting('test.call_id')::uuid,
  '00000000-0000-4000-8000-000000000002','active'
 );
+reset role;
+
+-- The peer version changes when the other participant replaces its SFU locator.
+insert into public.call_sfu_participant_sessions(call_session_id,user_id,provider_session_id) values
+ (current_setting('test.call_id')::uuid,'00000000-0000-4000-8000-000000000001','provider-session-caller-v1'),
+ (current_setting('test.call_id')::uuid,'00000000-0000-4000-8000-000000000002','provider-session-callee-v1');
+set local role service_role;
+select set_config('test.peer_version_before',peer_session_updated_at::text,true)
+ from public.joyheart_server_get_sfu_peer_session_version(
+  current_setting('test.call_id')::uuid,'00000000-0000-4000-8000-000000000001'
+ );
+reset role;
+update public.call_sfu_participant_sessions
+ set provider_session_id='provider-session-callee-v2',updated_at=now()+interval '1 second'
+ where call_session_id=current_setting('test.call_id')::uuid
+   and user_id='00000000-0000-4000-8000-000000000002';
+set local role service_role;
+select set_config('test.peer_version_after',peer_session_updated_at::text,true)
+ from public.joyheart_server_get_sfu_peer_session_version(
+  current_setting('test.call_id')::uuid,'00000000-0000-4000-8000-000000000001'
+ );
+reset role;
+do $test$
+begin
+ if current_setting('test.peer_version_after')::timestamptz <= current_setting('test.peer_version_before')::timestamptz then
+  raise exception 'peer SFU version did not change after session replacement';
+ end if;
+end $test$;
+set local role service_role;
+select set_config('test.peer_snapshot_id',peer_provider_session_id,true),
+       set_config('test.peer_snapshot_version',peer_session_updated_at::text,true)
+ from public.joyheart_server_get_sfu_peer_session_snapshot(
+  current_setting('test.call_id')::uuid,'00000000-0000-4000-8000-000000000001'
+ );
+reset role;
+do $test$
+begin
+ if current_setting('test.peer_snapshot_id') <> 'provider-session-callee-v2'
+    or current_setting('test.peer_snapshot_version')::timestamptz
+       <> current_setting('test.peer_version_after')::timestamptz then
+  raise exception 'atomic peer SFU snapshot did not return matching locator and version';
+ end if;
+end $test$;
+
+-- A participant must not accept a second call while already active in another
+-- conversation. Insert a ringing row as the privileged fixture owner to model
+-- a race where a second device already obtained an invitation.
+reset role;
+select set_config('joyheart.v2_rpc_write','on',true);
+insert into public.call_sessions(conversation_id,caller_id,callee_id,call_type)
+ values('00000000-0000-4000-8000-000000000021',
+ '00000000-0000-4000-8000-000000000001',
+ '00000000-0000-4000-8000-000000000003','audio')
+ returning id as competing_call_id \gset
+select set_config('test.competing_call_id', :'competing_call_id', true);
+set local role service_role;
+do $guard$
+begin
+  begin
+    perform * from public.joyheart_server_transition_call_session(
+      current_setting('test.competing_call_id')::uuid,
+      '00000000-0000-4000-8000-000000000003','active'
+    );
+    raise exception 'a member accepted a second simultaneous call';
+  exception when sqlstate '23505' then
+    null;
+  end;
+end $guard$;
+select id from public.joyheart_server_transition_call_session(
+ current_setting('test.competing_call_id')::uuid,
+ '00000000-0000-4000-8000-000000000003','rejected'
+);
+
 select public.joyheart_server_heartbeat_call_session(
  current_setting('test.call_id')::uuid,
  '00000000-0000-4000-8000-000000000001'
@@ -71,11 +165,11 @@ select * from public.joyheart_server_register_sfu_session(
 do $$
 begin
  if (select own_provider_session_id from public.joyheart_server_get_own_sfu_session(
-   current_setting('test.call_id')::uuid,'00000000-0000-4000-8000-000000000001')) <> 'provider-session-one' then
+   current_setting('test.call_id')::uuid,'00000000-0000-4000-8000-000000000001')) <> 'provider-session-caller-v1' then
   raise exception 'protected own-session RPC returned the wrong session';
  end if;
  if (select peer_provider_session_id from public.joyheart_server_get_sfu_peer_session(
-   current_setting('test.call_id')::uuid,'00000000-0000-4000-8000-000000000001')) <> 'provider-session-two' then
+   current_setting('test.call_id')::uuid,'00000000-0000-4000-8000-000000000001')) <> 'provider-session-callee-v2' then
   raise exception 'protected peer-session RPC returned the wrong session';
  end if;
 end $$;

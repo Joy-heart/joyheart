@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { areCommunicationCallsAvailable } from "@/app/lib/messaging/communication-call-availability";
 import { cloudflareSfuRequest } from "@/app/lib/messaging/cloudflare-realtime-server";
-import { requireVoiceUser, voiceAdmin, voiceJsonError, voiceSameOrigin } from "@/app/lib/messaging/voice-note-server";
+import { requireVoiceUser, voiceAdmin, voiceJsonError, voiceReadJsonBody, voiceSameOrigin } from "@/app/lib/messaging/voice-note-server";
 
 export const dynamic = "force-dynamic";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -26,6 +26,22 @@ export async function POST(request: NextRequest, context: { params: Promise<{ se
   const { sessionId } = await context.params;
   if (!UUID.test(sessionId)) return voiceJsonError("Call not found.", 404);
 
+  const parsedBody = await voiceReadJsonBody(request);
+  if (!parsedBody.ok) return voiceJsonError(parsedBody.status === 413 ? "Request body is too large." : "Invalid request body.", parsedBody.status);
+  const requestBody = parsedBody.value as Record<string, unknown>;
+  if (!requestBody || typeof requestBody !== "object" || Array.isArray(requestBody)) {
+    return voiceJsonError("Invalid media retry request.", 400);
+  }
+  const replaceExisting = requestBody.replaceExisting === true;
+  const expectedProviderSessionId = requestBody.expectedProviderSessionId;
+  if (replaceExisting && (typeof expectedProviderSessionId !== "string"
+      || expectedProviderSessionId.length < 1 || expectedProviderSessionId.length > 256)) {
+    return voiceJsonError("The previous media attempt could not be verified. End the call and start again.", 400);
+  }
+  if (!replaceExisting && expectedProviderSessionId !== undefined) {
+    return voiceJsonError("Invalid media retry request.", 400);
+  }
+
   let diagnosticStage = "authorize_call";
   const startedAt = Date.now();
   try {
@@ -39,6 +55,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ se
     const { data: claimData, error: claimError } = await authorized.admin.rpc("joyheart_server_claim_sfu_session", {
       p_call_session_id: sessionId,
       p_actor_id: auth.user.id,
+      p_replace_existing: replaceExisting,
+      p_expected_provider_session_id: replaceExisting ? expectedProviderSessionId : null,
     });
     if (claimError) {
       console.error("[JoyHeart calls] SFU reservation RPC failed", {
@@ -54,6 +72,9 @@ export async function POST(request: NextRequest, context: { params: Promise<{ se
       // A Cloudflare SFU session belongs to one PeerConnection. Never hand the
       // same provider session to a second browser tab or device.
       return voiceJsonError("This call already has a media connection in another tab or device.", 409);
+    }
+    if (claim?.claim_state === "stale_attempt") {
+      return voiceJsonError("This media attempt was replaced elsewhere. Close the other call window and retry from this device.", 409);
     }
     if (claim?.claim_state !== "claimed" || !claim.claim_token) {
       console.warn("[JoyHeart calls] SFU reservation not acquired", {
@@ -106,6 +127,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ se
       p_actor_id: auth.user.id,
       p_claim_token: claim.claim_token,
       p_provider_session_id: created.sessionId,
+      p_expected_provider_session_id: replaceExisting ? expectedProviderSessionId : null,
     });
     if (error) {
       // Keep the lease until expiry: the provider session may already exist,
@@ -157,20 +179,25 @@ export async function GET(request: NextRequest, context: { params: Promise<{ ses
   try {
     const authorized = await authorizedSession(sessionId, auth.user.id);
     if (!authorized) return voiceJsonError("This call is not available.", 404);
-    const { data, error } = await authorized.admin.rpc("joyheart_server_get_sfu_peer_session", {
+    const { data: snapshotRows, error: snapshotError } = await authorized.admin.rpc("joyheart_server_get_sfu_peer_session_snapshot", {
       p_call_session_id: sessionId, p_actor_id: auth.user.id,
     });
-    if (error) {
-      console.error("[JoyHeart calls] SFU peer session lookup failed", {
-        stage: "peer_lookup",
+    if (snapshotError) {
+      console.error("[JoyHeart calls] SFU peer snapshot lookup failed", {
+        stage: "peer_snapshot",
         httpStatus: 409,
-        code: error.code ?? "UNKNOWN",
+        code: snapshotError.code ?? "UNKNOWN",
       });
       return voiceJsonError("The other member's media session is unavailable.", 409);
     }
-    const peer = Array.isArray(data) ? data[0] : data;
-    const peerSessionId = peer?.peer_provider_session_id ? String(peer.peer_provider_session_id) : null;
-    if (!peerSessionId) return Response.json({ ok: true, availableTracks: [] }, { headers: HEADERS });
+    const snapshotRow = Array.isArray(snapshotRows) ? snapshotRows[0] : snapshotRows;
+    const peerSessionVersion = typeof snapshotRow?.peer_session_updated_at === "string" ? snapshotRow.peer_session_updated_at : null;
+    const since = request.nextUrl.searchParams.get("since");
+    if (since && peerSessionVersion && since === peerSessionVersion) {
+      return Response.json({ ok: true, unchanged: true, peerSessionVersion }, { headers: HEADERS });
+    }
+    const peerSessionId = snapshotRow?.peer_provider_session_id ? String(snapshotRow.peer_provider_session_id) : null;
+    if (!peerSessionId) return Response.json({ ok: true, availableTracks: [], peerSessionVersion }, { headers: HEADERS });
     const snapshot = await cloudflareSfuRequest<{ tracks?: Array<{ location?: unknown; status?: unknown; trackName?: unknown }> }>(
       "/sessions/" + encodeURIComponent(peerSessionId),
       { method: "GET" },
@@ -181,7 +208,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ ses
             && (track.trackName === "microphone" || track.trackName === "camera"))
           .map((track) => track.trackName as "microphone" | "camera")
       : [];
-    return Response.json({ ok: true, availableTracks: [...new Set(availableTracks)] }, { headers: HEADERS });
+    return Response.json({ ok: true, availableTracks: [...new Set(availableTracks)], peerSessionVersion }, { headers: HEADERS });
   } catch {
     return voiceJsonError("Call media is temporarily unavailable.", 503);
   }

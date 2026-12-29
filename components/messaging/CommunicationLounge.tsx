@@ -9,7 +9,7 @@ type CallPermission = "none" | "audio" | "video";
 const MAX_RECORDING_MS = 120_000;
 const RECORDING_TYPES = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus", "audio/aac"];
 
-export default function CommunicationLounge({ conversationId, currentUserId, closed, otherName, otherPhotoUrl, otherMemberOnline, callRequest, open, onDraft, onClose }: { conversationId: string; currentUserId: string; otherMemberOnline: boolean; closed: boolean; otherName: string; otherPhotoUrl?: string | null; callRequest: { type: "audio" | "video"; id: number } | null; open: boolean; onDraft: (text: string) => void; onClose: () => void }) {
+export default function CommunicationLounge({ conversationId, currentUserId, otherMemberId, closed, otherName, otherPhotoUrl, otherMemberOnline, callRequest, open, onDraft, onClose }: { conversationId: string; currentUserId: string; otherMemberId: string; otherMemberOnline: boolean; closed: boolean; otherName: string; otherPhotoUrl?: string | null; callRequest: { type: "audio" | "video"; id: number } | null; open: boolean; onDraft: (text: string) => void; onClose: () => void }) {
  const [myCallPermission]=useState<CallPermission>("video");
  const [partnerCallPermission]=useState<CallPermission>("video");
  const [permissionsLoaded]=useState(true);
@@ -66,7 +66,7 @@ export default function CommunicationLounge({ conversationId, currentUserId, clo
    {!voiceNotesAvailable?<span role="status">Voice-note service is unavailable until the database update is installed.</span>:voiceNotes.length?<ul className="communication-voice-list">{voiceNotes.map(note=><li key={note.id}><div><span>Voice note · {Math.ceil(note.duration_ms/1000)} sec</span>{closed?<span>Playback is unavailable after this conversation closed.</span>:<audio controls preload="none" src={"/api/conversation-media/voice-notes/"+encodeURIComponent(note.id)}/>}</div>{note.sender_id===currentUserId?<button type="button" className="member-action secondary" disabled={voiceBusy} onClick={()=>void deleteVoiceNote(note.id)}>Remove</button>:null}</li>)}</ul>:<span>No voice notes yet.</span>}</div></details>
 
   </> : null}
-  <LiveCallControls open={open} conversationId={conversationId} otherName={otherName} otherPhotoUrl={otherPhotoUrl} closed={closed} myPermission={myCallPermission} partnerPermission={partnerCallPermission} currentUserId={currentUserId} permissionsLoaded={permissionsLoaded} callRequest={callRequest} />
+  <LiveCallControls open={open} conversationId={conversationId} otherMemberId={otherMemberId} otherName={otherName} otherPhotoUrl={otherPhotoUrl} closed={closed} myPermission={myCallPermission} partnerPermission={partnerCallPermission} currentUserId={currentUserId} permissionsLoaded={permissionsLoaded} callRequest={callRequest} />
   {open&&notice?<p className="communication-notice" role="status">{notice}</p>:null}{open&&closed?<p className="communication-notice" role="status">This conversation is closed. New activities are disabled.</p>:null}
  </section>;
 }
