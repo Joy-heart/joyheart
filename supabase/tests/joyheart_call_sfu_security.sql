@@ -295,4 +295,30 @@ begin
  end if;
 end $test$;
 
+
+-- PostgREST matches named JSON keys to public function argument names.
+do $test$
+declare v_names text[];
+begin
+ select p.proargnames into v_names
+ from pg_proc p
+ join pg_namespace n on n.oid=p.pronamespace
+ where n.nspname='public'
+   and p.proname='joyheart_server_get_sfu_peer_session_snapshot'
+   and pg_get_function_identity_arguments(p.oid)='uuid, uuid';
+ if v_names[1] <> 'p_call_session_id' or v_names[2] <> 'p_actor_id' then
+   raise exception 'public peer snapshot RPC arguments are not named for PostgREST: %',v_names;
+ end if;
+ if not has_function_privilege('service_role',
+      'public.joyheart_server_get_sfu_peer_session_snapshot(uuid,uuid)','EXECUTE')
+    or has_function_privilege('authenticated',
+      'public.joyheart_server_get_sfu_peer_session_snapshot(uuid,uuid)','EXECUTE')
+    or has_function_privilege('anon',
+      'public.joyheart_server_get_sfu_peer_session_snapshot(uuid,uuid)','EXECUTE')
+    or has_function_privilege('public',
+      'public.joyheart_server_get_sfu_peer_session_snapshot(uuid,uuid)','EXECUTE') then
+   raise exception 'public peer snapshot RPC privilege boundary changed';
+ end if;
+end $test$;
+
 rollback;
