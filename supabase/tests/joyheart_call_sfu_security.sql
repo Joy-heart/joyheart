@@ -165,11 +165,11 @@ select * from public.joyheart_server_register_sfu_session(
 do $$
 begin
  if (select own_provider_session_id from public.joyheart_server_get_own_sfu_session(
-   current_setting('test.call_id')::uuid,'00000000-0000-4000-8000-000000000001')) <> 'provider-session-one' then
+   current_setting('test.call_id')::uuid,'00000000-0000-4000-8000-000000000001')) <> 'provider-session-caller-v1' then
   raise exception 'protected own-session RPC returned the wrong session';
  end if;
  if (select peer_provider_session_id from public.joyheart_server_get_sfu_peer_session(
-   current_setting('test.call_id')::uuid,'00000000-0000-4000-8000-000000000001')) <> 'provider-session-two' then
+   current_setting('test.call_id')::uuid,'00000000-0000-4000-8000-000000000001')) <> 'provider-session-callee-v2' then
   raise exception 'protected peer-session RPC returned the wrong session';
  end if;
 end $$;
