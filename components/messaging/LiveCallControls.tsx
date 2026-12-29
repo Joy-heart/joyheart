@@ -156,6 +156,8 @@ export default function LiveCallControls({conversationId,otherMemberId,otherName
    // transitions. Release local media only; explicit Answer/Decline/End actions
    // own server-side call transitions so navigation cannot terminate a live call.
    alive.current=false;refreshGeneration.current++;connectionGeneration.current++;
+   if(disconnectGraceTimer.current){clearTimeout(disconnectGraceTimer.current);disconnectGraceTimer.current=null;}
+   if(mediaStatsTimer.current){clearInterval(mediaStatsTimer.current);mediaStatsTimer.current=null;}
    peer.current?.close();peer.current=null;
    localStreamRef.current?.getTracks().forEach(t=>t.stop());localStreamRef.current=null;
   };
