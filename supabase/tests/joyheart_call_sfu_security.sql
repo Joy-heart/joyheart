@@ -101,8 +101,23 @@ select set_config('test.peer_version_after',peer_session_updated_at::text,true)
 reset role;
 do $test$
 begin
- if current_setting('peer_version_after')::timestamptz <= current_setting('peer_version_before')::timestamptz then
+ if current_setting('test.peer_version_after')::timestamptz <= current_setting('test.peer_version_before')::timestamptz then
   raise exception 'peer SFU version did not change after session replacement';
+ end if;
+end $test$;
+set local role service_role;
+select set_config('test.peer_snapshot_id',peer_provider_session_id,true),
+       set_config('test.peer_snapshot_version',peer_session_updated_at::text,true)
+ from public.joyheart_server_get_sfu_peer_session_snapshot(
+  current_setting('test.call_id')::uuid,'00000000-0000-4000-8000-000000000001'
+ );
+reset role;
+do $test$
+begin
+ if current_setting('test.peer_snapshot_id') <> 'provider-session-callee-v2'
+    or current_setting('test.peer_snapshot_version')::timestamptz
+       <> current_setting('test.peer_version_after')::timestamptz then
+  raise exception 'atomic peer SFU snapshot did not return matching locator and version';
  end if;
 end $test$;
 
