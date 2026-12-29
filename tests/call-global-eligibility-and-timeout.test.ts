@@ -24,6 +24,9 @@ test("call creation prevents a member joining simultaneous calls in different co
 test("call acceptance shares participant locks with invitation creation and rechecks global busy state", () => {
   const acceptance = readFileSync(new URL("../supabase/migrations/20261229120000_joyheart_call_acceptance_participant_lock.sql", import.meta.url), "utf8");
   assert.match(acceptance, /joyheart-call-member:/);
+  const pairLockIndex = acceptance.indexOf("private.joyheart_server_voice_pair");
+  const participantLockIndex = acceptance.indexOf("pg_advisory_xact_lock");
+  assert.ok(pairLockIndex >= 0 && participantLockIndex > pairLockIndex, "pair lock must precede participant locks to avoid lock-order deadlocks");
   assert.match(acceptance, /pg_advisory_xact_lock/);
   assert.match(acceptance, /v_first/);
   assert.match(acceptance, /v_second/);
