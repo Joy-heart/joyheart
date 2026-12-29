@@ -191,8 +191,17 @@ export async function GET(request: NextRequest, context: { params: Promise<{ ses
       return voiceJsonError("The other member's media session is unavailable.", 409);
     }
     const peer = Array.isArray(data) ? data[0] : data;
+    const { data: versionRows, error: versionError } = await authorized.admin.rpc("joyheart_server_get_sfu_peer_session_version", {
+      p_call_session_id: sessionId, p_actor_id: auth.user.id,
+    });
+    if (versionError) {
+      console.error("[JoyHeart calls] SFU peer version lookup failed", { stage: "peer_version", code: versionError.code ?? "UNKNOWN" });
+      return voiceJsonError("The other member's media session could not be checked.", 409);
+    }
+    const version = Array.isArray(versionRows) ? versionRows[0] : versionRows;
+    const peerSessionVersion = typeof version?.peer_session_updated_at === "string" ? version.peer_session_updated_at : null;
     const peerSessionId = peer?.peer_provider_session_id ? String(peer.peer_provider_session_id) : null;
-    if (!peerSessionId) return Response.json({ ok: true, availableTracks: [] }, { headers: HEADERS });
+    if (!peerSessionId) return Response.json({ ok: true, availableTracks: [], peerSessionVersion }, { headers: HEADERS });
     const snapshot = await cloudflareSfuRequest<{ tracks?: Array<{ location?: unknown; status?: unknown; trackName?: unknown }> }>(
       "/sessions/" + encodeURIComponent(peerSessionId),
       { method: "GET" },
@@ -203,7 +212,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ ses
             && (track.trackName === "microphone" || track.trackName === "camera"))
           .map((track) => track.trackName as "microphone" | "camera")
       : [];
-    return Response.json({ ok: true, availableTracks: [...new Set(availableTracks)] }, { headers: HEADERS });
+    return Response.json({ ok: true, availableTracks: [...new Set(availableTracks)], peerSessionVersion }, { headers: HEADERS });
   } catch {
     return voiceJsonError("Call media is temporarily unavailable.", 503);
   }
