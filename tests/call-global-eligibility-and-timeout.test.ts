@@ -21,6 +21,21 @@ test("call creation prevents a member joining simultaneous calls in different co
   assert.match(migration, /Both participants must be globally free/);
 });
 
+test("call acceptance shares participant locks with invitation creation and rechecks global busy state", () => {
+  const acceptance = readFileSync(new URL("../supabase/migrations/20261229120000_joyheart_call_acceptance_participant_lock.sql", import.meta.url), "utf8");
+  assert.match(acceptance, /joyheart-call-member:/);
+  assert.match(acceptance, /pg_advisory_xact_lock/);
+  assert.match(acceptance, /v_first/);
+  assert.match(acceptance, /v_second/);
+  assert.match(acceptance, /Revalidate the matched pair and call row after acquiring both locks/);
+  assert.match(acceptance, /p_status='active' and exists/);
+  assert.match(acceptance, /s\.status in \('ringing','active'\)/);
+  assert.match(acceptance, /s\.id<>p_session_id/);
+  assert.match(acceptance, /using errcode='23505'/);
+  assert.doesNotMatch(acceptance, /create policy/i);
+  assert.doesNotMatch(acceptance, /grant .* on public\.call_sessions/i);
+});
+
 test("call invitation attempts are rate limited per caller across conversations", () => {
   assert.match(migration, /s\.caller_id=p_actor_id/);
   assert.match(migration, /s\.created_at > now\(\)-interval '5 minutes'/);
