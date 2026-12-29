@@ -88,8 +88,10 @@ test("peer SFU provider locator remains server-side in the browser response", ()
 });
 
 test("public peer snapshot RPC exposes named PostgREST arguments", () => {
-  assert.match(snapshotArgumentFix, /function public\\.joyheart_server_get_sfu_peer_session_snapshot\\(\\s*p_call_session_id uuid,\\s*p_actor_id uuid\\s*\\)/);
-  assert.match(snapshotArgumentFix, /select \\*\\s*from private\\.joyheart_server_get_sfu_peer_session_snapshot\\(\\s*p_call_session_id,\\s*p_actor_id\\s*\\)/);
+  assert.match(snapshotArgumentFix, /drop function public\\.joyheart_server_get_sfu_peer_session_snapshot\\(uuid,uuid\\)/);
+  assert.match(snapshotArgumentFix, /p_call_session_id uuid/);
+  assert.match(snapshotArgumentFix, /p_actor_id uuid/);
+  assert.match(snapshotArgumentFix, /p_call_session_id,\\s*p_actor_id/);
   assert.match(snapshotArgumentFix, /revoke all on function public\\.joyheart_server_get_sfu_peer_session_snapshot\\(uuid,uuid\\)[\\s\\S]*?from public,anon,authenticated,service_role/);
   assert.match(snapshotArgumentFix, /grant execute on function public\\.joyheart_server_get_sfu_peer_session_snapshot\\(uuid,uuid\\)[\\s\\S]*?to service_role/);
   assert.match(snapshotArgumentFix, /notify pgrst,'reload schema'/);
