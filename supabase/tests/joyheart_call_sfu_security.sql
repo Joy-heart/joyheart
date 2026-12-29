@@ -77,7 +77,7 @@ insert into public.call_sessions(conversation_id,caller_id,callee_id,call_type)
  returning id as competing_call_id \gset
 select set_config('test.competing_call_id', :'competing_call_id', true);
 set local role service_role;
-do $
+do $guard$
 begin
   begin
     perform * from public.joyheart_server_transition_call_session(
