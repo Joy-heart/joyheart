@@ -52,6 +52,14 @@ begin
   or not has_function_privilege('service_role','public.joyheart_server_heartbeat_call_session(uuid,uuid)','EXECUTE') then
   raise exception 'call heartbeat grants are incorrect';
  end if;
+ if has_function_privilege('anon','public.joyheart_server_get_sfu_peer_session_version(uuid,uuid)','EXECUTE')
+  or has_function_privilege('authenticated','public.joyheart_server_get_sfu_peer_session_version(uuid,uuid)','EXECUTE')
+  or not has_function_privilege('service_role','public.joyheart_server_get_sfu_peer_session_version(uuid,uuid)','EXECUTE') then
+  raise exception 'peer SFU version lookup grants are incorrect';
+ end if;
+ if (select prosecdef from pg_proc where oid='private.joyheart_server_get_sfu_peer_session_version(uuid,uuid)'::regprocedure) is not true then
+  raise exception 'peer SFU version lookup must remain security definer';
+ end if;
 end $$;
 
 set local role service_role;
