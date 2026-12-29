@@ -36,6 +36,6 @@ test("terminal call transitions clean subordinate SFU state without changing cal
 test("replacement RPCs remain service-role-only", () => {
   assert.match(migration, /grant execute on function private\.joyheart_server_claim_sfu_session\(uuid,uuid,boolean,text\)[\s\S]*?to service_role/);
   assert.match(migration, /grant execute on function public\.joyheart_server_claim_sfu_session\(uuid,uuid,boolean,text\)[\s\S]*?to service_role/);
-  assert.match(migration, /grant execute on function private\\.joyheart_server_claim_sfu_session\\(uuid,uuid,boolean,text\\),[\\s\\S]*?private\\.joyheart_server_finalize_sfu_session\\(uuid,uuid,uuid,text,text\\) to service_role/);
-  assert.match(migration, /grant execute on function public\\.joyheart_server_claim_sfu_session\\(uuid,uuid,boolean,text\\),[\\s\\S]*?public\\.joyheart_server_finalize_sfu_session\\(uuid,uuid,uuid,text,text\\) to service_role/);
+  assert.match(migration, /grant execute on function private\.joyheart_server_claim_sfu_session\(uuid,uuid,boolean,text\),[\s\S]*?private\.joyheart_server_finalize_sfu_session\(uuid,uuid,uuid,text,text\) to service_role/);
+  assert.match(migration, /grant execute on function public\.joyheart_server_claim_sfu_session\(uuid,uuid,boolean,text\),[\s\S]*?public\.joyheart_server_finalize_sfu_session\(uuid,uuid,uuid,text,text\) to service_role/);
 });
