@@ -113,7 +113,20 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
    element.muted=label==="video";
    element.srcObject=stream;
    try{await element.play();if(label==="audio"&&alive.current)setRemoteAudioBlocked(false);}
-   catch(error){console.warn("[JoyHeart calls] remote media playback blocked",{media:label,errorType:error instanceof Error?error.name:"unknown"});if(alive.current){if(label==="audio")setRemoteAudioBlocked(true);setStatus("Your browser blocked "+label+" playback. Tap Enable audio to hear the other member.");}}
+   catch(error){
+    if(label==="audio"){
+     const hasLiveRemoteAudio=stream.getAudioTracks().some(track=>track.readyState==="live");
+     console.warn("[JoyHeart calls] remote audio playback attempt failed",{errorType:error instanceof Error?error.name:"unknown",hasLiveRemoteAudio,remoteAudioTrackCount:stream.getAudioTracks().length});
+     void summarizePeerStats(peer.current).then(networkDiagnostics=>console.info("[JoyHeart calls] remote audio flow snapshot",{hasLiveRemoteAudio,networkDiagnostics}));
+     if(alive.current){
+      setRemoteAudioBlocked(hasLiveRemoteAudio);
+      setStatus(hasLiveRemoteAudio?"Your browser could not start audio playback. Tap Enable audio to try again.":"Waiting for the other member's audio track. This is a media-delivery issue, not a microphone permission prompt.");
+     }
+    }else{
+     console.warn("[JoyHeart calls] remote media playback blocked",{media:label,errorType:error instanceof Error?error.name:"unknown"});
+     if(alive.current)setStatus("Your browser blocked "+label+" playback.");
+    }
+   }
   };
   void attach(audioEl.current,remoteStream,"audio");
   void attach(videoEl.current,remoteStream,"video");
