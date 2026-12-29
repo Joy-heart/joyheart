@@ -72,6 +72,34 @@ select id from public.joyheart_server_transition_call_session(
  current_setting('test.call_id')::uuid,
  '00000000-0000-4000-8000-000000000002','active'
 );
+reset role;
+
+-- The peer version changes when the other participant replaces its SFU locator.
+insert into public.call_sfu_participant_sessions(call_session_id,user_id,provider_session_id) values
+ (current_setting('test.call_id')::uuid,'00000000-0000-4000-8000-000000000001','provider-session-caller-v1'),
+ (current_setting('test.call_id')::uuid,'00000000-0000-4000-8000-000000000002','provider-session-callee-v1');
+set local role service_role;
+select peer_session_updated_at as peer_version_before
+ from public.joyheart_server_get_sfu_peer_session_version(
+  current_setting('test.call_id')::uuid,'00000000-0000-4000-8000-000000000001'
+ ) \\gset
+reset role;
+update public.call_sfu_participant_sessions
+ set provider_session_id='provider-session-callee-v2',updated_at=now()+interval '1 second'
+ where call_session_id=current_setting('test.call_id')::uuid
+   and user_id='00000000-0000-4000-8000-000000000002';
+set local role service_role;
+select peer_session_updated_at as peer_version_after
+ from public.joyheart_server_get_sfu_peer_session_version(
+  current_setting('test.call_id')::uuid,'00000000-0000-4000-8000-000000000001'
+ ) \\gset
+reset role;
+do $test$
+begin
+ if current_setting('peer_version_after')::timestamptz <= current_setting('peer_version_before')::timestamptz then
+  raise exception 'peer SFU version did not change after session replacement';
+ end if;
+end $test$;
 
 -- A participant must not accept a second call while already active in another
 -- conversation. Insert a ringing row as the privileged fixture owner to model
