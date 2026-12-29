@@ -45,11 +45,12 @@ const peerVersionMigration = migration;
 const sfuRoute = route;
 
 test("peer SFU replacement exposes only a version marker through a service-role RPC", () => {
-  assert.match(peerVersionMigration, /joyheart_server_get_sfu_peer_session_version/);
-  assert.match(peerVersionMigration, /returns table\(peer_session_updated_at timestamptz\)/);
+  assert.match(peerVersionMigration, /joyheart_server_get_sfu_peer_session_snapshot/);
+  assert.match(peerVersionMigration, /returns table\\(peer_provider_session_id text,peer_session_updated_at timestamptz\\)/);
   assert.match(peerVersionMigration, /grant execute on function public\.joyheart_server_get_sfu_peer_session_version\(uuid,uuid\)[\s\S]*?to service_role/);
-  assert.match(sfuRoute, /joyheart_server_get_sfu_peer_session_version/);
+  assert.match(sfuRoute, /joyheart_server_get_sfu_peer_session_snapshot/);
   assert.match(sfuRoute, /peerSessionVersion/);
+  assert.doesNotMatch(sfuRoute, /joyheart_server_get_sfu_peer_session\\(uuid,uuid\\)[\\s\\S]*?joyheart_server_get_sfu_peer_session_version/);
   assert.doesNotMatch(sfuRoute, /peerSessionVersion[^\n]*peer_provider_session_id/);
 });
 
