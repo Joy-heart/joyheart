@@ -88,7 +88,7 @@ begin
   exception when sqlstate '23505' then
     null;
   end;
-end $;
+end $guard$;
 select id from public.joyheart_server_transition_call_session(
  current_setting('test.competing_call_id')::uuid,
  '00000000-0000-4000-8000-000000000003','rejected'
