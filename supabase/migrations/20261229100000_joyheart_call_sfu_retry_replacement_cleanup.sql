@@ -230,5 +230,46 @@ revoke all on function public.joyheart_server_get_sfu_peer_session_version(uuid,
 grant execute on function public.joyheart_server_get_sfu_peer_session_version(uuid,uuid)
   to service_role;
 
+
+-- Read the peer's provider locator and replacement version in one database
+-- snapshot. Separate RPCs could observe different replacements during a race.
+create function private.joyheart_server_get_sfu_peer_session_snapshot(
+  p_call_session_id uuid,p_actor_id uuid
+) returns table(peer_provider_session_id text,peer_session_updated_at timestamptz)
+language plpgsql volatile security definer set search_path=''
+as $peer_snapshot$
+declare v_call public.call_sessions%rowtype; v_peer uuid; v_pair record;
+begin
+  if p_actor_id is null then raise exception 'Call unavailable' using errcode='42501'; end if;
+  select * into v_call from public.call_sessions where id=p_call_session_id;
+  if not found or v_call.status <> 'active'
+     or p_actor_id not in (v_call.caller_id,v_call.callee_id) then
+    raise exception 'Call unavailable' using errcode='42501';
+  end if;
+  select * into v_pair
+    from private.joyheart_server_voice_pair(v_call.conversation_id,p_actor_id);
+  v_peer := case when p_actor_id=v_call.caller_id then v_call.callee_id else v_call.caller_id end;
+  return query
+    select s.provider_session_id,s.updated_at
+      from public.call_sfu_participant_sessions s
+     where s.call_session_id=p_call_session_id and s.user_id=v_peer;
+end;
+$peer_snapshot$;
+alter function private.joyheart_server_get_sfu_peer_session_snapshot(uuid,uuid) owner to postgres;
+
+create function public.joyheart_server_get_sfu_peer_session_snapshot(uuid,uuid)
+returns table(peer_provider_session_id text,peer_session_updated_at timestamptz)
+language sql security invoker set search_path=''
+as $peer_snapshot$ select * from private.joyheart_server_get_sfu_peer_session_snapshot($1,$2); $peer_snapshot$;
+
+revoke all on function private.joyheart_server_get_sfu_peer_session_snapshot(uuid,uuid)
+  from public,anon,authenticated,service_role;
+grant execute on function private.joyheart_server_get_sfu_peer_session_snapshot(uuid,uuid)
+  to service_role;
+revoke all on function public.joyheart_server_get_sfu_peer_session_snapshot(uuid,uuid)
+  from public,anon,authenticated,service_role;
+grant execute on function public.joyheart_server_get_sfu_peer_session_snapshot(uuid,uuid)
+  to service_role;
+
 notify pgrst,'reload schema';
 commit;
