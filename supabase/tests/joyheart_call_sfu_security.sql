@@ -79,20 +79,20 @@ insert into public.call_sfu_participant_sessions(call_session_id,user_id,provide
  (current_setting('test.call_id')::uuid,'00000000-0000-4000-8000-000000000001','provider-session-caller-v1'),
  (current_setting('test.call_id')::uuid,'00000000-0000-4000-8000-000000000002','provider-session-callee-v1');
 set local role service_role;
-select peer_session_updated_at as peer_version_before
+select set_config('test.peer_version_before',peer_session_updated_at::text,true)
  from public.joyheart_server_get_sfu_peer_session_version(
   current_setting('test.call_id')::uuid,'00000000-0000-4000-8000-000000000001'
- ) \\gset
+ );
 reset role;
 update public.call_sfu_participant_sessions
  set provider_session_id='provider-session-callee-v2',updated_at=now()+interval '1 second'
  where call_session_id=current_setting('test.call_id')::uuid
    and user_id='00000000-0000-4000-8000-000000000002';
 set local role service_role;
-select peer_session_updated_at as peer_version_after
+select set_config('test.peer_version_after',peer_session_updated_at::text,true)
  from public.joyheart_server_get_sfu_peer_session_version(
   current_setting('test.call_id')::uuid,'00000000-0000-4000-8000-000000000001'
- ) \\gset
+ );
 reset role;
 do $test$
 begin
