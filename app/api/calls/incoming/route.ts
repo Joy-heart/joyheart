@@ -26,6 +26,16 @@ export async function GET(request: NextRequest) {
     });
     if (error) return voiceJsonError("Incoming call status is temporarily unavailable.", 503);
     const call = Array.isArray(data) ? data[0] : data;
+    if (call?.status === "ringing") {
+      const createdAt = Date.parse(call.created_at);
+      if (!Number.isFinite(createdAt) || Date.now() - createdAt >= 30_000) {
+        const { error: expireError } = await admin.rpc("joyheart_server_expire_call_session", {
+          p_session_id: call.id,
+        });
+        if (expireError) return voiceJsonError("Missed-call status is temporarily unavailable.", 503);
+        return Response.json({ ok: true, call: null }, { headers: HEADERS });
+      }
+    }
     return Response.json({ ok: true, call: call ?? null }, { headers: HEADERS });
   } catch {
     return voiceJsonError("Incoming call status is temporarily unavailable.", 503);
