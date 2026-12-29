@@ -192,6 +192,10 @@ export async function GET(request: NextRequest, context: { params: Promise<{ ses
     }
     const snapshotRow = Array.isArray(snapshotRows) ? snapshotRows[0] : snapshotRows;
     const peerSessionVersion = typeof snapshotRow?.peer_session_updated_at === "string" ? snapshotRow.peer_session_updated_at : null;
+    const since = request.nextUrl.searchParams.get("since");
+    if (since && peerSessionVersion && since === peerSessionVersion) {
+      return Response.json({ ok: true, unchanged: true, peerSessionVersion }, { headers: HEADERS });
+    }
     const peerSessionId = snapshotRow?.peer_provider_session_id ? String(snapshotRow.peer_provider_session_id) : null;
     if (!peerSessionId) return Response.json({ ok: true, availableTracks: [], peerSessionVersion }, { headers: HEADERS });
     const snapshot = await cloudflareSfuRequest<{ tracks?: Array<{ location?: unknown; status?: unknown; trackName?: unknown }> }>(
