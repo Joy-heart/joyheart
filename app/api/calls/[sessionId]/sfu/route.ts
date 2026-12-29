@@ -28,7 +28,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ se
 
   const parsedBody = await voiceReadJsonBody(request);
   if (!parsedBody.ok) return voiceJsonError(parsedBody.status === 413 ? "Request body is too large." : "Invalid request body.", parsedBody.status);
-  const requestBody = parsedBody.value;
+  const requestBody = parsedBody.value as Record<string, unknown>;
   if (!requestBody || typeof requestBody !== "object" || Array.isArray(requestBody)) {
     return voiceJsonError("Invalid media retry request.", 400);
   }
@@ -72,6 +72,9 @@ export async function POST(request: NextRequest, context: { params: Promise<{ se
       // A Cloudflare SFU session belongs to one PeerConnection. Never hand the
       // same provider session to a second browser tab or device.
       return voiceJsonError("This call already has a media connection in another tab or device.", 409);
+    }
+    if (claim?.claim_state === "stale_attempt") {
+      return voiceJsonError("This media attempt was replaced elsewhere. Close the other call window and retry from this device.", 409);
     }
     if (claim?.claim_state !== "claimed" || !claim.claim_token) {
       console.warn("[JoyHeart calls] SFU reservation not acquired", {
