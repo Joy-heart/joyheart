@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 const migration = readFileSync(new URL("../supabase/migrations/20261229100000_joyheart_call_sfu_retry_replacement_cleanup.sql", import.meta.url), "utf8");
+const snapshotArgumentFix = readFileSync(new URL("../supabase/migrations/20261229130000_joyheart_sfu_peer_snapshot_rpc_argument_names.sql", import.meta.url), "utf8");
 const route = readFileSync(new URL("../app/api/calls/[sessionId]/sfu/route.ts", import.meta.url), "utf8");
 const controls = readFileSync(new URL("../components/messaging/LiveCallControls.tsx", import.meta.url), "utf8");
 
@@ -84,4 +85,12 @@ test("peer SFU provider locator remains server-side in the browser response", ()
   assert.match(getHandler, /availableTracks/);
   assert.doesNotMatch(getHandler, /Response\.json\(\{[^}]*peer_provider_session_id/);
   assert.match(getHandler, /peerSessionVersion/);
+});
+
+test("public peer snapshot RPC exposes named PostgREST arguments", () => {
+  assert.match(snapshotArgumentFix, /function public\\.joyheart_server_get_sfu_peer_session_snapshot\\(\\s*p_call_session_id uuid,\\s*p_actor_id uuid\\s*\\)/);
+  assert.match(snapshotArgumentFix, /select \\*\\s*from private\\.joyheart_server_get_sfu_peer_session_snapshot\\(\\s*p_call_session_id,\\s*p_actor_id\\s*\\)/);
+  assert.match(snapshotArgumentFix, /revoke all on function public\\.joyheart_server_get_sfu_peer_session_snapshot\\(uuid,uuid\\)[\\s\\S]*?from public,anon,authenticated,service_role/);
+  assert.match(snapshotArgumentFix, /grant execute on function public\\.joyheart_server_get_sfu_peer_session_snapshot\\(uuid,uuid\\)[\\s\\S]*?to service_role/);
+  assert.match(snapshotArgumentFix, /notify pgrst,'reload schema'/);
 });
