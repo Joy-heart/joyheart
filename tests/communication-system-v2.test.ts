@@ -182,7 +182,7 @@ test("live call media cleanup releases local capture on unmount without ending t
 });
 
 
-test("SFU readiness inspects active peer publications before making one subscription mutation", () => {
+test("SFU readiness inspects active peer publications before initial and replacement subscriptions", () => {
   const route = readFileSync(new URL("../app/api/calls/[sessionId]/sfu/route.ts", import.meta.url), "utf8");
   const tracks = readFileSync(new URL("../app/api/calls/[sessionId]/sfu/tracks/route.ts", import.meta.url), "utf8");
   const controls = readFileSync(new URL("../components/messaging/LiveCallControls.tsx", import.meta.url), "utf8");
@@ -192,7 +192,7 @@ test("SFU readiness inspects active peer publications before making one subscrip
   assert.match(tracks, /body\.trackNames\.map\(\(trackName: "microphone" \| "camera"\)/);
   assert.match(controls, /publication\.availableTracks/);
   assert.match(controls, /if\(!ready\)await new Promise\(r=>setTimeout\(r,1800\)\)/);
-  assert.equal((controls.match(/action:"subscribe"/g) || []).length, 1);
+  assert.equal((controls.match(/action:"subscribe"/g) || []).length, 2);
   assert.doesNotMatch(controls, /for\(let attempt=0;attempt<15&&!subscribed/);
 });
 
@@ -471,13 +471,14 @@ test("failed local SFU setup releases the publish mutation lease", () => {
 });
 
 
-test("component unmount does not end a call, while remote audio-track loss still ends the session", () => {
+test("component unmount and remote track loss preserve the authoritative call during SFU recovery", () => {
   const controls = readFileSync(new URL("../components/messaging/LiveCallControls.tsx", import.meta.url), "utf8");
   const cleanup = controls.slice(controls.indexOf("alive.current=true;"), controls.indexOf("const waitIce="));
   assert.doesNotMatch(cleanup, /fetch\(["']\/api\/calls\//);
   assert.match(controls, /incoming\.addTrack\(e\.track\)[\s\S]*?e\.track\.onended/);
-  assert.match(controls, /remaining\.length===0&&isCurrent\(\)/);
-  assert.match(controls, /The other member left the call/);
+  assert.match(controls, /e\.track\.onended=\(\)=>/);
+  assert.match(controls, /The other member\x27s media connection changed\. Reconnecting/);
+  assert.doesNotMatch(controls, /remaining\.length===0&&isCurrent\(\)/);
 });
 
 
