@@ -91,6 +91,25 @@ begin
     raise exception 'Invalid call transition' using errcode='42501';
   end if;
 
+  -- Clear stale invitations and heartbeat-expired active calls for these
+  -- participants before the global busy check, matching create-call behavior.
+  perform set_config('joyheart.v2_rpc_write','on',true);
+  update public.call_sessions s
+     set status='missed',updated_at=now(),ended_at=now()
+   where s.id<>p_session_id
+     and s.status='ringing'
+     and s.created_at < now()-interval '30 seconds'
+     and (s.caller_id in (v_session.caller_id,v_session.callee_id)
+       or s.callee_id in (v_session.caller_id,v_session.callee_id));
+
+  update public.call_sessions s
+     set status='ended',updated_at=now(),ended_at=now()
+   where s.id<>p_session_id
+     and s.status='active'
+     and s.updated_at < now()-interval '2 minutes'
+     and (s.caller_id in (v_session.caller_id,v_session.callee_id)
+       or s.callee_id in (v_session.caller_id,v_session.callee_id));
+
   -- Acceptance is serialized with create-call. A member cannot accept one
   -- invitation while either participant is already busy in another call.
   if p_status='active' and exists (
