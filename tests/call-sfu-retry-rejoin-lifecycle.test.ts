@@ -65,3 +65,23 @@ test("an ended remote track does not end the authoritative call during SFU repla
   assert.match(controls, /"\/sfu\/renegotiate","PUT"/);
   assert.doesNotMatch(controls, /e\.track\.onended=\(\)=>\{[\s\S]{0,500}status:"ended"/);
 });
+
+
+test("unchanged peer-session polls return before contacting the Cloudflare SFU", () => {
+  const providerLookup = sfuRoute.indexOf('const snapshot = await cloudflareSfuRequest');
+  const unchangedCheck = sfuRoute.indexOf('if (since && peerSessionVersion && since === peerSessionVersion)');
+  const response = sfuRoute.indexOf('return Response.json({ ok: true, unchanged: true, peerSessionVersion }');
+  assert.ok(unchangedCheck >= 0 && response > unchangedCheck);
+  assert.ok(providerLookup > response);
+  assert.doesNotMatch(sfuRoute.slice(unchangedCheck, providerLookup), /peer_provider_session_id/);
+});
+
+test("peer SFU provider locator remains server-side in the browser response", () => {
+  const getStart = sfuRoute.indexOf('export async function GET');
+  const getEnd = sfuRoute.indexOf('\n}', getStart);
+  const getHandler = sfuRoute.slice(getStart, getEnd);
+  assert.match(getHandler, /peer_provider_session_id/);
+  assert.match(getHandler, /availableTracks/);
+  assert.doesNotMatch(getHandler, /Response\.json\(\{[^}]*peer_provider_session_id/);
+  assert.match(getHandler, /peerSessionVersion/);
+});
