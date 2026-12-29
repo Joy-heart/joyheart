@@ -37,6 +37,8 @@ export default function LiveCallControls({conversationId,otherMemberId,otherName
  const connectionGeneration=useRef(0);
  const disconnectGraceTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
  const mediaStatsTimer=useRef<ReturnType<typeof setInterval>|null>(null);
+ const peerSessionWatchTimer=useRef<ReturnType<typeof setInterval>|null>(null);
+ const peerSessionVersion=useRef<string|null>(null);
  const refreshGeneration=useRef(0);
  const handledCallRequest=useRef<number|null>(null);
  const startingCall=useRef(false);
@@ -143,6 +145,8 @@ export default function LiveCallControls({conversationId,otherMemberId,otherName
   connectionGeneration.current++;
   if(disconnectGraceTimer.current){clearTimeout(disconnectGraceTimer.current);disconnectGraceTimer.current=null;}
   if(mediaStatsTimer.current){clearInterval(mediaStatsTimer.current);mediaStatsTimer.current=null;}
+  if(peerSessionWatchTimer.current){clearInterval(peerSessionWatchTimer.current);peerSessionWatchTimer.current=null;}
+  peerSessionVersion.current=null;
   peer.current?.close();peer.current=null;
   localStreamRef.current?.getTracks().forEach(t=>t.stop());localStreamRef.current=null;setLocalStream(null);setRemoteStream(null);
   busyNegotiating.current=false;setRemoteAudioBlocked(false);setMuted(false);setCameraOn(true);setCameraFacing("user");
@@ -158,6 +162,8 @@ export default function LiveCallControls({conversationId,otherMemberId,otherName
    alive.current=false;refreshGeneration.current++;connectionGeneration.current++;
    if(disconnectGraceTimer.current){clearTimeout(disconnectGraceTimer.current);disconnectGraceTimer.current=null;}
    if(mediaStatsTimer.current){clearInterval(mediaStatsTimer.current);mediaStatsTimer.current=null;}
+   if(peerSessionWatchTimer.current){clearInterval(peerSessionWatchTimer.current);peerSessionWatchTimer.current=null;}
+   peerSessionVersion.current=null;
    peer.current?.close();peer.current=null;
    localStreamRef.current?.getTracks().forEach(t=>t.stop());localStreamRef.current=null;
   };
@@ -269,13 +275,12 @@ export default function LiveCallControls({conversationId,otherMemberId,otherName
     e.track.onmute=()=>console.warn("[JoyHeart calls] remote media track muted",{kind:e.track.kind,readyState:e.track.readyState});
     e.track.onunmute=()=>console.info("[JoyHeart calls] remote media track resumed",{kind:e.track.kind,readyState:e.track.readyState});
     e.track.onended=()=>{
+     if(!isCurrent())return;
      const remaining=incoming.getTracks().filter(track=>track!==e.track&&track.readyState==="live");
-     if(remaining.length===0&&isCurrent()){
-      setStatus("The other member left the call.");
-      stopMedia();mediaSession.current=null;
-      void api("/api/calls/"+encodeURIComponent(session.id),"PATCH",{status:"ended"}).catch(()=>{});
-      setCall(null);
-     }
+     setRemoteStream(new MediaStream(remaining));
+     setStatus(remaining.length===0
+      ?"The other member's media connection changed. Reconnecting…"
+      :"The other member's media track changed.");
     };
     setRemoteStream(new MediaStream(incoming.getTracks()));
    };
@@ -346,6 +351,7 @@ export default function LiveCallControls({conversationId,otherMemberId,otherName
    for(let attempt=0;attempt<15&&!ready;attempt++){
     const publication=await api("/api/calls/"+encodeURIComponent(session.id)+"/sfu");ensureCurrent();
     const available=Array.isArray(publication.availableTracks)?publication.availableTracks:[];
+    if(typeof publication.peerSessionVersion==="string")peerSessionVersion.current=publication.peerSessionVersion;
     ready=names.every(name=>available.includes(name));
     if(!ready)await new Promise(r=>setTimeout(r,1800));
    }
@@ -364,6 +370,31 @@ export default function LiveCallControls({conversationId,otherMemberId,otherName
    await waitForRemoteMedia(incoming,session.call_type);ensureCurrent();
    diagnosticStage="connected";
    setStatus("Media connection ready.");
+   if(peerSessionWatchTimer.current)clearInterval(peerSessionWatchTimer.current);
+   peerSessionWatchTimer.current=setInterval(()=>{
+    if(!isCurrent()||peer.current!==pc||busyNegotiating.current)return;
+    busyNegotiating.current=true;
+    void (async()=>{
+     const publication=await api("/api/calls/"+encodeURIComponent(session.id)+"/sfu");
+     ensureCurrent();
+     const nextVersion=typeof publication.peerSessionVersion==="string"?publication.peerSessionVersion:null;
+     if(!nextVersion||nextVersion===peerSessionVersion.current)return;
+     const available=Array.isArray(publication.availableTracks)?publication.availableTracks:[];
+     if(!names.every(name=>available.includes(name)))return;
+     setStatus("The other member reconnected. Restoring media…");
+     const received=await api("/api/calls/"+encodeURIComponent(session.id)+"/sfu/tracks","POST",{action:"subscribe",trackNames:names});
+     ensureCurrent();
+     if(!received.sessionDescription||typeof received.mutationToken!=="string")throw new Error("The replacement media subscription could not be prepared.");
+     await pc.setRemoteDescription(received.sessionDescription);
+     const answer=await pc.createAnswer();await pc.setLocalDescription(answer);await waitIce(pc);
+     await api("/api/calls/"+encodeURIComponent(session.id)+"/sfu/renegotiate","PUT",{sessionDescription:pc.localDescription,mutationToken:received.mutationToken});
+     ensureCurrent();
+     peerSessionVersion.current=nextVersion;
+     setStatus("Reconnected to the other member.");
+    })().catch(error=>{
+     if(isCurrent())console.warn("[JoyHeart calls] peer SFU replacement renegotiation failed",{errorType:error instanceof Error?error.name:"unknown"});
+    }).finally(()=>{busyNegotiating.current=false;});
+   },3_500);
   }catch(error){
    const networkDiagnostics=await summarizePeerStats(peer.current);
    console.warn("[JoyHeart calls] media setup failed",{stage:diagnosticStage,errorType:error instanceof CallRequestError?"api_request":error instanceof Error?error.name:"unknown",httpStatus:error instanceof CallRequestError?error.status:undefined,iceGatheringState:peer.current?.iceGatheringState,networkDiagnostics});
