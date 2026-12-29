@@ -3,7 +3,11 @@
 -- with unnamed UUID arguments, so PostgREST could not match the named JSON payload.
 begin;
 
-create or replace function public.joyheart_server_get_sfu_peer_session_snapshot(
+-- PostgreSQL cannot rename existing input parameters with CREATE OR REPLACE.
+-- Drop only the public wrapper (no tables or private implementation), then recreate it.
+drop function public.joyheart_server_get_sfu_peer_session_snapshot(uuid,uuid);
+
+create function public.joyheart_server_get_sfu_peer_session_snapshot(
   p_call_session_id uuid,
   p_actor_id uuid
 ) returns table(
