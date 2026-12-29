@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { areCommunicationCallsAvailable } from "@/app/lib/messaging/communication-call-availability";
 import { cloudflareSfuRequest } from "@/app/lib/messaging/cloudflare-realtime-server";
-import { requireVoiceUser, voiceAdmin, voiceJsonError, voiceSameOrigin } from "@/app/lib/messaging/voice-note-server";
+import { requireVoiceUser, voiceAdmin, voiceJsonError, voiceReadJsonBody, voiceSameOrigin } from "@/app/lib/messaging/voice-note-server";
 
 export const dynamic = "force-dynamic";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -26,6 +26,22 @@ export async function POST(request: NextRequest, context: { params: Promise<{ se
   const { sessionId } = await context.params;
   if (!UUID.test(sessionId)) return voiceJsonError("Call not found.", 404);
 
+  const parsedBody = await voiceReadJsonBody(request);
+  if (!parsedBody.ok) return voiceJsonError(parsedBody.status === 413 ? "Request body is too large." : "Invalid request body.", parsedBody.status);
+  const requestBody = parsedBody.value;
+  if (!requestBody || typeof requestBody !== "object" || Array.isArray(requestBody)) {
+    return voiceJsonError("Invalid media retry request.", 400);
+  }
+  const replaceExisting = requestBody.replaceExisting === true;
+  const expectedProviderSessionId = requestBody.expectedProviderSessionId;
+  if (replaceExisting && (typeof expectedProviderSessionId !== "string"
+      || expectedProviderSessionId.length < 1 || expectedProviderSessionId.length > 256)) {
+    return voiceJsonError("The previous media attempt could not be verified. End the call and start again.", 400);
+  }
+  if (!replaceExisting && expectedProviderSessionId !== undefined) {
+    return voiceJsonError("Invalid media retry request.", 400);
+  }
+
   let diagnosticStage = "authorize_call";
   const startedAt = Date.now();
   try {
@@ -39,6 +55,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ se
     const { data: claimData, error: claimError } = await authorized.admin.rpc("joyheart_server_claim_sfu_session", {
       p_call_session_id: sessionId,
       p_actor_id: auth.user.id,
+      p_replace_existing: replaceExisting,
+      p_expected_provider_session_id: replaceExisting ? expectedProviderSessionId : null,
     });
     if (claimError) {
       console.error("[JoyHeart calls] SFU reservation RPC failed", {
@@ -106,6 +124,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ se
       p_actor_id: auth.user.id,
       p_claim_token: claim.claim_token,
       p_provider_session_id: created.sessionId,
+      p_expected_provider_session_id: replaceExisting ? expectedProviderSessionId : null,
     });
     if (error) {
       // Keep the lease until expiry: the provider session may already exist,
