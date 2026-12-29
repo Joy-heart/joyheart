@@ -35,6 +35,8 @@ export default function LiveCallControls({conversationId,otherMemberId,otherName
  const callRef=useRef<LiveCall|null>(null);
  const currentUserIdRef=useRef<string|null>(null);
  const connectionGeneration=useRef(0);
+ const disconnectGraceTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
+ const mediaStatsTimer=useRef<ReturnType<typeof setInterval>|null>(null);
  const refreshGeneration=useRef(0);
  const handledCallRequest=useRef<number|null>(null);
  const startingCall=useRef(false);
@@ -139,6 +141,8 @@ export default function LiveCallControls({conversationId,otherMemberId,otherName
  },[remoteStream,localStream]);
  const stopMedia=useCallback(()=>{
   connectionGeneration.current++;
+  if(disconnectGraceTimer.current){clearTimeout(disconnectGraceTimer.current);disconnectGraceTimer.current=null;}
+  if(mediaStatsTimer.current){clearInterval(mediaStatsTimer.current);mediaStatsTimer.current=null;}
   peer.current?.close();peer.current=null;
   localStreamRef.current?.getTracks().forEach(t=>t.stop());localStreamRef.current=null;setLocalStream(null);setRemoteStream(null);
   busyNegotiating.current=false;setRemoteAudioBlocked(false);setMuted(false);setCameraOn(true);setCameraFacing("user");
@@ -260,6 +264,8 @@ export default function LiveCallControls({conversationId,otherMemberId,otherName
    pc.ontrack=e=>{
     console.info("[JoyHeart calls] remote SFU track received",{kind:e.track.kind,mid:e.transceiver.mid,readyState:e.track.readyState,streamCount:e.streams.length});
     incoming.addTrack(e.track);
+    e.track.onmute=()=>console.warn("[JoyHeart calls] remote media track muted",{kind:e.track.kind,readyState:e.track.readyState});
+    e.track.onunmute=()=>console.info("[JoyHeart calls] remote media track resumed",{kind:e.track.kind,readyState:e.track.readyState});
     e.track.onended=()=>{
      const remaining=incoming.getTracks().filter(track=>track!==e.track&&track.readyState==="live");
      if(remaining.length===0&&isCurrent()){
@@ -271,7 +277,45 @@ export default function LiveCallControls({conversationId,otherMemberId,otherName
     };
     setRemoteStream(new MediaStream(incoming.getTracks()));
    };
-   pc.onconnectionstatechange=()=>{if(pc.connectionState==="connected")setStatus("Connected securely.");else if(pc.connectionState==="disconnected")setStatus("Connection interrupted. Check your internet.");else if(pc.connectionState==="failed"){setStatus("The connection was interrupted. Your call is still open. Check your connection and tap Retry.");stopMedia();}};
+   const scheduleRecovery=()=>{
+    if(disconnectGraceTimer.current)return;
+    setStatus("Connection interrupted. Trying to recover…");
+    disconnectGraceTimer.current=setTimeout(()=>{
+     disconnectGraceTimer.current=null;
+     if(!isCurrent()||peer.current!==pc)return;
+     if(pc.connectionState==="disconnected"||pc.connectionState==="failed"||pc.iceConnectionState==="disconnected"||pc.iceConnectionState==="failed"){
+      void summarizePeerStats(pc).then(networkDiagnostics=>console.warn("[JoyHeart calls] media connection did not recover within grace window",{connectionState:pc.connectionState,iceConnectionState:pc.iceConnectionState,networkDiagnostics}));
+      stopMedia();
+      setStatus("Connection lost. Your call is still open. Tap Retry to reconnect.");
+     }
+    },8_000);
+   };
+   const clearRecovery=()=>{if(disconnectGraceTimer.current){clearTimeout(disconnectGraceTimer.current);disconnectGraceTimer.current=null;}};
+   pc.oniceconnectionstatechange=()=>{
+    console.info("[JoyHeart calls] ICE connection state changed",{state:pc.iceConnectionState});
+    if(pc.iceConnectionState==="connected"||pc.iceConnectionState==="completed"){
+     clearRecovery();setStatus("Connected securely.");
+    }else if(pc.iceConnectionState==="disconnected")scheduleRecovery();
+    else if(pc.iceConnectionState==="failed"){
+     clearRecovery();
+     void summarizePeerStats(pc).then(networkDiagnostics=>console.warn("[JoyHeart calls] ICE connection failed",{networkDiagnostics}));
+     stopMedia();setStatus("The network path failed. Your call is still open. Tap Retry to reconnect.");
+    }
+   };
+   pc.onconnectionstatechange=()=>{
+    console.info("[JoyHeart calls] peer connection state changed",{state:pc.connectionState});
+    if(pc.connectionState==="connected"){clearRecovery();setStatus("Connected securely.");}
+    else if(pc.connectionState==="disconnected")scheduleRecovery();
+    else if(pc.connectionState==="failed"){
+     clearRecovery();
+     void summarizePeerStats(pc).then(networkDiagnostics=>console.warn("[JoyHeart calls] peer connection failed",{networkDiagnostics}));
+     stopMedia();setStatus("The connection failed. Your call is still open. Tap Retry to reconnect.");
+    }
+   };
+   mediaStatsTimer.current=setInterval(()=>{
+    if(!isCurrent()||peer.current!==pc||pc.connectionState!=="connected")return;
+    void summarizePeerStats(pc).then(networkDiagnostics=>console.info("[JoyHeart calls] media flow health",{networkDiagnostics}));
+   },10_000);
    stream.getTracks().forEach(track=>pc.addTransceiver(track,{direction:"sendonly"}));
    diagnosticStage="create_sfu_session";
    setStatus("Creating secure media connection…");
