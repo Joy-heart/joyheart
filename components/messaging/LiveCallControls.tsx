@@ -375,8 +375,10 @@ export default function LiveCallControls({conversationId,otherMemberId,otherName
     if(!isCurrent()||peer.current!==pc||busyNegotiating.current)return;
     busyNegotiating.current=true;
     void (async()=>{
-     const publication=await api("/api/calls/"+encodeURIComponent(session.id)+"/sfu");
+     const currentVersion=peerSessionVersion.current;
+     const publication=await api("/api/calls/"+encodeURIComponent(session.id)+"/sfu"+(currentVersion?"?since="+encodeURIComponent(currentVersion):""));
      ensureCurrent();
+     if(publication.unchanged===true)return;
      const nextVersion=typeof publication.peerSessionVersion==="string"?publication.peerSessionVersion:null;
      if(!nextVersion||nextVersion===peerSessionVersion.current)return;
      const available=Array.isArray(publication.availableTracks)?publication.availableTracks:[];
