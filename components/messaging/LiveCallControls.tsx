@@ -385,6 +385,9 @@ export default function LiveCallControls({conversationId,otherMemberId,otherName
      const received=await api("/api/calls/"+encodeURIComponent(session.id)+"/sfu/tracks","POST",{action:"subscribe",trackNames:names});
      ensureCurrent();
      if(!received.sessionDescription||typeof received.mutationToken!=="string")throw new Error("The replacement media subscription could not be prepared.");
+     // Drop stale receiver tracks before applying the replacement offer so the remote stream cannot keep playing old and new publications together.
+     incoming.getTracks().forEach(track=>{incoming.removeTrack(track);track.stop();});
+     setRemoteStream(new MediaStream());
      await pc.setRemoteDescription(received.sessionDescription);
      const answer=await pc.createAnswer();await pc.setLocalDescription(answer);await waitIce(pc);
      await api("/api/calls/"+encodeURIComponent(session.id)+"/sfu/renegotiate","PUT",{sessionDescription:pc.localDescription,mutationToken:received.mutationToken});
