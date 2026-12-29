@@ -73,7 +73,7 @@ test("unchanged peer-session polls return before contacting the Cloudflare SFU",
   const response = sfuRoute.indexOf('return Response.json({ ok: true, unchanged: true, peerSessionVersion }');
   assert.ok(unchangedCheck >= 0 && response > unchangedCheck);
   assert.ok(providerLookup > response);
-  assert.doesNotMatch(sfuRoute.slice(unchangedCheck, providerLookup), /peer_provider_session_id/);
+  assert.doesNotMatch(sfuRoute.slice(unchangedCheck, providerLookup), /cloudflareSfuRequest\(/);
 });
 
 test("peer SFU provider locator remains server-side in the browser response", () => {
