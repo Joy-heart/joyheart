@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { supabase } from "@/app/lib/supabase/client";
 
 type CallPermission = "none" | "audio" | "video";
 
@@ -9,7 +10,7 @@ class CallRequestError extends Error {
 }
 type LiveCall = { id:string; conversation_id:string; caller_id:string; callee_id:string; call_type:"audio"|"video"; status:"ringing"|"active"|"ended"|"rejected"|"missed"; created_at:string };
 
-export default function LiveCallControls({conversationId,otherName,closed,myPermission,partnerPermission,currentUserId,permissionsLoaded,callRequest,open,otherPhotoUrl}:{conversationId:string;otherName:string;otherPhotoUrl?:string|null;closed:boolean;myPermission:CallPermission;partnerPermission:CallPermission;currentUserId:string|null;permissionsLoaded:boolean;callRequest:{type:"audio"|"video";id:number}|null;open:boolean}) {
+export default function LiveCallControls({conversationId,otherMemberId,otherName,closed,myPermission,partnerPermission,currentUserId,permissionsLoaded,callRequest,open,otherPhotoUrl}:{conversationId:string;otherMemberId:string;otherName:string;otherPhotoUrl?:string|null;closed:boolean;myPermission:CallPermission;partnerPermission:CallPermission;currentUserId:string|null;permissionsLoaded:boolean;callRequest:{type:"audio"|"video";id:number}|null;open:boolean}) {
  const [call,setCall]=useState<LiveCall|null>(null);
  const [busy,setBusy]=useState(false);
  const [status,setStatus]=useState("");
@@ -17,6 +18,10 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
  const [muted,setMuted]=useState(false);
  const [cameraOn,setCameraOn]=useState(true);
  const [cameraFacing,setCameraFacing]=useState<"user"|"environment">("user");
+ const [safetyBusy,setSafetyBusy]=useState(false);
+ const [reportOpen,setReportOpen]=useState(false);
+ const [reportReason,setReportReason]=useState("");
+ const [safetyNotice,setSafetyNotice]=useState("");
  const [remoteStream,setRemoteStream]=useState<MediaStream|null>(null);
  const [localStream,setLocalStream]=useState<MediaStream|null>(null);
  const localStreamRef=useRef<MediaStream|null>(null);
@@ -342,6 +347,36 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
    else{stopMedia();mediaSession.current=null;setCall(null);setStatus(next==="rejected"?"Call declined.":"Call ended.");}
   }catch(e){setStatus(e instanceof Error?e.message:"Call action failed.");}finally{setBusy(false);}
  }
+ async function submitCallReport(){
+  const detail=reportReason.trim();
+  if(!supabase||!call||detail.length<3||detail.length>1000||safetyBusy)return;
+  setSafetyBusy(true);setSafetyNotice("");
+  try{
+   const {data:{user},error:authError}=await supabase.auth.getUser();
+   if(authError||!user||user.id!==currentUserId)throw new Error("Your sign-in could not be verified. Please sign in again.");
+   const {error}=await supabase.rpc("joyheart_report_member",{p_reported_id:otherMemberId,p_reason:detail,p_conversation_id:conversationId,p_message_id:null});
+   if(error)throw new Error("Your report could not be sent. Please try again.");
+   setReportReason("");setReportOpen(false);setSafetyNotice("Your private report has been sent to the JoyHeart safety team.");
+  }catch(error){setSafetyNotice(error instanceof Error?error.message:"Your report could not be sent.");}
+  finally{setSafetyBusy(false);}
+ }
+ async function blockDuringCall(){
+  if(!supabase||!call||safetyBusy)return;
+  if(!window.confirm("Block this member? This will end the call and close the conversation."))return;
+  setSafetyBusy(true);setSafetyNotice("");
+  try{
+   const next=call.status==="active"?"ended":call.callee_id===currentUserId?"rejected":"ended";
+   const transition=await api("/api/calls/"+encodeURIComponent(call.id),"PATCH",{status:next});
+   if(transition?.call?.id!==call.id||transition?.call?.status!==next)throw new Error("The call could not be safely ended. Please end it first, then block the member.");
+   stopMedia();mediaSession.current=null;setCall(null);
+   const {data:{user},error:authError}=await supabase.auth.getUser();
+   if(authError||!user||user.id!==currentUserId)throw new Error("The call ended, but your sign-in could not be verified. Please sign in again before blocking.");
+   const {error}=await supabase.rpc("joyheart_block_member",{p_target_id:otherMemberId});
+   if(error)throw new Error("The call ended, but the member could not be blocked. Please use the conversation safety menu and try again.");
+   setStatus("This member has been blocked. The conversation is closed.");setSafetyNotice("Member blocked. The call has ended.");
+  }catch(error){setSafetyNotice(error instanceof Error?error.message:"The member could not be blocked.");}
+  finally{setSafetyBusy(false);}
+ }
  async function enableRemoteAudio(){
   const element=audioEl.current;
   if(!element||!remoteStream){setStatus("Remote audio is not ready yet. Please wait a moment.");return;}
@@ -398,5 +433,5 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
 
  return <div className={"communication-coming communication-live-call"+(callsUnavailable?" calls-unavailable":"")}><div><strong>Audio and video calls</strong>{callsUnavailable?<span role="status">Live calling is currently unavailable. You can keep messaging.</span>:<><div className="communication-actions" role="group" aria-label="Start an audio or video call"><button type="button" className="member-action secondary" disabled={closed||busy||!!call} onClick={()=>void start("audio")}>Call audio</button><button type="button" className="member-action secondary" disabled={closed||busy||!!call} onClick={()=>void start("video")}>Call video</button></div></>}
  {call?<><span>{call.status==="ringing"?callDirectionLabel:"Call in progress · "+call.call_type}</span><div className="communication-actions" role="group" aria-label="Call controls">{call.status==="ringing"&&call.callee_id===currentUserId?<><button type="button" className="member-action secondary" disabled={busy} onClick={()=>void transition("active")}>Answer</button><button type="button" className="member-action secondary" disabled={busy} onClick={()=>void transition("rejected")}>Decline</button></>:null}{call.status==="ringing"&&call.caller_id===currentUserId?<button type="button" className="member-action secondary" disabled={busy} onClick={()=>void transition("ended")}>Cancel</button>:null}{call.status==="active"?<><button type="button" className="member-action secondary" disabled={!localStream} onClick={toggleMute}>{muted?"Unmute":"Mute"}</button>{call.call_type==="video"?<><button type="button" className="member-action secondary" disabled={!localStream} onClick={toggleCamera}>{cameraOn?"Camera off":"Camera on"}</button><button type="button" className="member-action secondary" disabled={busy||!localStream} onClick={()=>void switchCamera()}>Switch camera</button></>:null}{call.status==="active"&&!peer.current?<button type="button" className="member-action secondary" disabled={busy} onClick={()=>void connect(call)}>Retry connection</button>:null}<button type="button" className="member-action secondary" disabled={busy} onClick={()=>void transition("ended")}>End call</button></>:null}</div></>:null}
- {status&&!callsUnavailable?<span role="status" aria-live="polite">{status}</span>:null}</div>{!callsUnavailable?<span className="communication-disabled">{call?.status ?? "Ready"}</span>:null}{call?<section className="joyheart-call-stage" role="dialog" aria-modal="true" aria-label={call.call_type==="video"?"Video call":"Audio call"}><header className="joyheart-call-stage-header"><span>{otherName}</span><small>{call.call_type==="video"?"Video call":"Voice call"} · JoyHeart</small></header><div className="joyheart-call-stage-visual">{call.call_type==="video"?<><video ref={videoEl} autoPlay playsInline className="joyheart-call-remote-video"/>{localStream?<video ref={localVideoEl} autoPlay muted playsInline className="joyheart-call-local-video"/>:null}</>:<div className="joyheart-call-avatar" aria-hidden="true">{otherPhotoUrl?<img src={otherPhotoUrl} alt="" referrerPolicy="no-referrer" onError={(event)=>{event.currentTarget.style.display="none";if(event.currentTarget.nextElementSibling instanceof HTMLElement)event.currentTarget.nextElementSibling.style.display="grid";}}/>:null}<span style={otherPhotoUrl?{display:"none"}:undefined}>{otherName.trim().charAt(0).toUpperCase()}</span></div>}<audio ref={audioEl} autoPlay playsInline/><p role="status" aria-live="polite">{status|| (call.status==="ringing"?callDirectionLabel:"Connecting…")}</p></div><footer className="joyheart-call-stage-controls">{call.status==="ringing"&&call.callee_id===currentUserId?<><button className="joyheart-call-stage-answer" disabled={busy} onClick={()=>void transition("active")}>Answer</button><button className="joyheart-call-stage-end" disabled={busy} onClick={()=>void transition("rejected")}>Decline</button></>:null}{call.status==="ringing"&&call.caller_id===currentUserId?<button className="joyheart-call-stage-end" disabled={busy} onClick={()=>void transition("ended")}>Cancel call</button>:null}{call.status==="active"?<>{remoteAudioBlocked&&remoteStream?<button onClick={()=>void enableRemoteAudio()}>Enable audio</button>:null}<button disabled={!localStream} onClick={toggleMute}>{muted?"Unmute":"Mute"}</button>{call.call_type==="video"?<button disabled={!localStream} onClick={toggleCamera}>{cameraOn?"Camera off":"Camera on"}</button>:null}{!peer.current?<button disabled={busy} onClick={()=>void connect(call)}>Retry</button>:null}<button className="joyheart-call-stage-end" disabled={busy} onClick={()=>void transition("ended")}>End call</button></>:null}</footer></section>:null}</div>;
+ {status&&!callsUnavailable?<span role="status" aria-live="polite">{status}</span>:null}</div>{!callsUnavailable?<span className="communication-disabled">{call?.status ?? "Ready"}</span>:null}{call?<section className="joyheart-call-stage" role="dialog" aria-modal="true" aria-label={call.call_type==="video"?"Video call":"Audio call"}><header className="joyheart-call-stage-header"><span>{otherName}</span><small>{call.call_type==="video"?"Video call":"Voice call"} · JoyHeart</small></header><div className="joyheart-call-stage-visual">{call.call_type==="video"?<><video ref={videoEl} autoPlay playsInline className="joyheart-call-remote-video"/>{localStream?<video ref={localVideoEl} autoPlay muted playsInline className="joyheart-call-local-video"/>:null}</>:<div className="joyheart-call-avatar" aria-hidden="true">{otherPhotoUrl?<img src={otherPhotoUrl} alt="" referrerPolicy="no-referrer" onError={(event)=>{event.currentTarget.style.display="none";if(event.currentTarget.nextElementSibling instanceof HTMLElement)event.currentTarget.nextElementSibling.style.display="grid";}}/>:null}<span style={otherPhotoUrl?{display:"none"}:undefined}>{otherName.trim().charAt(0).toUpperCase()}</span></div>}<audio ref={audioEl} autoPlay playsInline/><p role="status" aria-live="polite">{status|| (call.status==="ringing"?callDirectionLabel:"Connecting…")}</p></div><footer className="joyheart-call-stage-controls">{call.status==="ringing"&&call.callee_id===currentUserId?<><button className="joyheart-call-stage-answer" disabled={busy} onClick={()=>void transition("active")}>Answer</button><button className="joyheart-call-stage-end" disabled={busy} onClick={()=>void transition("rejected")}>Decline</button></>:null}{call.status==="ringing"&&call.caller_id===currentUserId?<button className="joyheart-call-stage-end" disabled={busy} onClick={()=>void transition("ended")}>Cancel call</button>:null}{call.status==="active"?<>{remoteAudioBlocked&&remoteStream?<button onClick={()=>void enableRemoteAudio()}>Enable audio</button>:null}<button disabled={!localStream} onClick={toggleMute}>{muted?"Unmute":"Mute"}</button>{call.call_type==="video"?<button disabled={!localStream} onClick={toggleCamera}>{cameraOn?"Camera off":"Camera on"}</button>:null}{!peer.current?<button disabled={busy} onClick={()=>void connect(call)}>Retry</button>:null}<button className="joyheart-call-stage-end" disabled={busy} onClick={()=>void transition("ended")}>End call</button></>:null}{call.status==="ringing"||call.status==="active"?<><button type="button" disabled={safetyBusy} onClick={()=>{setReportOpen(value=>!value);setSafetyNotice("");}}>{reportOpen?"Close report":"Report"}</button><button type="button" disabled={safetyBusy} onClick={()=>void blockDuringCall()}>Block</button></>:null}</footer>{reportOpen?<form className="joyheart-call-safety-report" onSubmit={event=>{event.preventDefault();void submitCallReport();}}><label htmlFor="joyheart-call-report-reason">Why are you reporting this member?</label><textarea id="joyheart-call-report-reason" value={reportReason} onChange={event=>setReportReason(event.target.value)} minLength={3} maxLength={1000} rows={3} required placeholder="Describe the safety concern."/><button type="submit" disabled={safetyBusy||reportReason.trim().length<3}>{safetyBusy?"Sending…":"Send private report"}</button></form>:null}{safetyNotice?<p role="status" aria-live="polite">{safetyNotice}</p>:null}</section>:null}</div>;
 }
