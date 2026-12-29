@@ -10,6 +10,38 @@ class CallRequestError extends Error {
 }
 type LiveCall = { id:string; conversation_id:string; caller_id:string; callee_id:string; call_type:"audio"|"video"; status:"ringing"|"active"|"ended"|"rejected"|"missed"; created_at:string };
 
+const MEDIA_PERMISSION_TIMEOUT_MS = 25_000;
+const ICE_GATHERING_TIMEOUT_MS = 30_000;
+const PEER_CONNECTION_TIMEOUT_MS = 25_000;
+
+async function requestCallMedia(
+ mediaDevices: MediaDevices,
+ callType: "audio" | "video",
+): Promise<MediaStream> {
+ const request = mediaDevices.getUserMedia({
+  audio: { echoCancellation: true, noiseSuppression: true },
+  video: callType === "video" ? { facingMode: { ideal: "user" } } : false,
+ });
+ let timedOut = false;
+ let timer: ReturnType<typeof setTimeout> | null = null;
+ void request.then((lateStream) => {
+  if (timedOut) lateStream.getTracks().forEach((track) => track.stop());
+ }, () => {});
+ try {
+  return await Promise.race([
+   request,
+   new Promise<MediaStream>((_, reject) => {
+    timer = setTimeout(() => {
+     timedOut = true;
+     reject(new Error("The microphone or camera did not become ready. Check that no other app is using it, then tap Retry."));
+    }, MEDIA_PERMISSION_TIMEOUT_MS);
+   }),
+  ]);
+ } finally {
+  if (timer !== null) clearTimeout(timer);
+ }
+}
+
 export default function LiveCallControls({conversationId,otherMemberId,otherName,closed,myPermission,partnerPermission,currentUserId,permissionsLoaded,callRequest,open,otherPhotoUrl}:{conversationId:string;otherMemberId:string;otherName:string;otherPhotoUrl?:string|null;closed:boolean;myPermission:CallPermission;partnerPermission:CallPermission;currentUserId:string|null;permissionsLoaded:boolean;callRequest:{type:"audio"|"video";id:number}|null;open:boolean}) {
  const [call,setCall]=useState<LiveCall|null>(null);
  const [busy,setBusy]=useState(false);
@@ -176,7 +208,16 @@ export default function LiveCallControls({conversationId,otherMemberId,otherName
      if(pc.iceGatheringState==="complete"){cleanup();resolve();}
      else if(pc.signalingState==="closed"){cleanup();reject(new Error("The media connection closed while preparing network routes."));}
     };
-    const timeout=setTimeout(()=>{cleanup();reject(new Error("Your network did not finish preparing the media connection. Check your connection and retry."));},12_000);
+    const timeout=setTimeout(()=>{
+     cleanup();
+     console.warn("[JoyHeart calls] ICE gathering timed out",{
+      timeoutMs:ICE_GATHERING_TIMEOUT_MS,
+      gatheringState:pc.iceGatheringState,
+      signalingState:pc.signalingState,
+      candidateCount:(pc.localDescription?.sdp?.match(/^a=candidate:/gm)??[]).length,
+     });
+     reject(new Error("Your network is taking too long to prepare the media connection. Keep both phones online and tap Retry."));
+    },ICE_GATHERING_TIMEOUT_MS);
     pc.addEventListener("icegatheringstatechange",check);
     check();
    });
@@ -227,7 +268,7 @@ export default function LiveCallControls({conversationId,otherMemberId,otherName
   const ready=()=>requiredKinds.every(kind=>stream.getTracks().some(track=>track.kind===kind&&track.readyState==="live"));
   if(ready())return;
   await new Promise<void>((resolve,reject)=>{
-   const timeout=setTimeout(()=>{cleanup();reject(new Error(callType==="video"?"The call connected to the media service, but remote audio or video did not arrive. Retry the call or check the other member's camera and microphone.":"The call connected to the media service, but remote audio did not arrive. Retry the call or check the other member's microphone."));},12000);
+   const timeout=setTimeout(()=>{cleanup();reject(new Error(callType==="video"?"The media service connected, but the other member's audio or video did not arrive. Both members should tap Retry.":"The media service connected, but the other member's audio did not arrive. Both members should tap Retry."));},20_000);
    const changed=()=>{if(ready()){cleanup();resolve();}};
    const cleanup=()=>{clearTimeout(timeout);stream.removeEventListener("addtrack",changed);};
    stream.addEventListener("addtrack",changed);
@@ -237,7 +278,7 @@ export default function LiveCallControls({conversationId,otherMemberId,otherName
  const waitConnected=async(pc:RTCPeerConnection)=>{
   if(pc.connectionState==="connected")return;
   await new Promise<void>((resolve,reject)=>{
-   const timeout=setTimeout(()=>{pc.removeEventListener("connectionstatechange",check);reject(new Error("The media connection did not become ready. Check your network and try again."));},12000);
+   const timeout=setTimeout(()=>{pc.removeEventListener("connectionstatechange",check);reject(new Error("The media connection did not become ready within 25 seconds. Check your mobile data or Wi-Fi and tap Retry."));},PEER_CONNECTION_TIMEOUT_MS);
    const check=()=>{
     if(pc.connectionState==="connected"){clearTimeout(timeout);pc.removeEventListener("connectionstatechange",check);resolve();}
     else if(pc.connectionState==="failed"||pc.connectionState==="closed"){clearTimeout(timeout);pc.removeEventListener("connectionstatechange",check);reject(new Error("The media connection failed before it was ready."));}
@@ -257,13 +298,26 @@ export default function LiveCallControls({conversationId,otherMemberId,otherName
    if(!navigator.mediaDevices?.getUserMedia||typeof RTCPeerConnection==="undefined")throw new Error("This browser cannot start live calls. Open JoyHeart in an up-to-date browser and allow microphone access.");
    setStatus("Requesting microphone and camera permission…");
    let stream: MediaStream;
-   try { stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},video:session.call_type==="video"?{facingMode:"user"}:false}); }
+   const mediaRequestStartedAt=Date.now();
+   try { stream=await requestCallMedia(navigator.mediaDevices,session.call_type); }
    catch(error) {
+    console.warn("[JoyHeart calls] local media request failed",{
+     callType:session.call_type,
+     elapsedMs:Date.now()-mediaRequestStartedAt,
+     errorName:error instanceof Error?error.name:"UnknownError",
+    });
+    if(error instanceof Error && error.message.includes("did not become ready")) throw error;
     if(error instanceof DOMException && (error.name==="NotAllowedError"||error.name==="PermissionDeniedError")) throw new Error("Allow microphone"+(session.call_type==="video"?" and camera":"")+" access in your browser settings, then try the call again.");
     if(error instanceof DOMException && error.name==="NotFoundError") throw new Error("No "+(session.call_type==="video"?"microphone or camera":"microphone")+" was found on this device.");
     if(error instanceof DOMException && error.name==="NotReadableError") throw new Error("Your microphone or camera is busy in another app. Close that app and try again.");
     throw new Error("The microphone or camera could not start. Check browser permissions and try again.");
    }
+   console.info("[JoyHeart calls] local media ready",{
+    callType:session.call_type,
+    elapsedMs:Date.now()-mediaRequestStartedAt,
+    audioTracks:stream.getAudioTracks().length,
+    videoTracks:stream.getVideoTracks().length,
+   });
    if(!isCurrent()){stream.getTracks().forEach(t=>t.stop());return;}localStreamRef.current=stream;setLocalStream(stream);
    diagnosticStage="ice_credentials";
    const ice=await api("/api/calls/"+encodeURIComponent(session.id)+"/ice");ensureCurrent();
