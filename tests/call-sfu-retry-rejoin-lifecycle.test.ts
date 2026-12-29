@@ -39,3 +39,25 @@ test("replacement RPCs remain service-role-only", () => {
   assert.match(migration, /grant execute on function private\.joyheart_server_claim_sfu_session\(uuid,uuid,boolean,text\),[\s\S]*?private\.joyheart_server_finalize_sfu_session\(uuid,uuid,uuid,text,text\) to service_role/);
   assert.match(migration, /grant execute on function public\.joyheart_server_claim_sfu_session\(uuid,uuid,boolean,text\),[\s\S]*?public\.joyheart_server_finalize_sfu_session\(uuid,uuid,uuid,text,text\) to service_role/);
 });
+
+
+const peerVersionMigration = migration;
+const sfuRoute = route;
+
+test("peer SFU replacement exposes only a version marker through a service-role RPC", () => {
+  assert.match(peerVersionMigration, /joyheart_server_get_sfu_peer_session_version/);
+  assert.match(peerVersionMigration, /returns table\(peer_session_updated_at timestamptz\)/);
+  assert.match(peerVersionMigration, /grant execute on function public\.joyheart_server_get_sfu_peer_session_version\(uuid,uuid\)[\s\S]*?to service_role/);
+  assert.match(sfuRoute, /joyheart_server_get_sfu_peer_session_version/);
+  assert.match(sfuRoute, /peerSessionVersion/);
+  assert.doesNotMatch(sfuRoute, /peerSessionVersion[^\n]*peer_provider_session_id/);
+});
+
+test("an ended remote track does not end the authoritative call during SFU replacement", () => {
+  assert.match(controls, /The other member's media connection changed\. Reconnecting/);
+  assert.match(controls, /peerSessionWatchTimer\.current=setInterval/);
+  assert.match(controls, /nextVersion===peerSessionVersion\.current/);
+  assert.match(controls, /action:"subscribe",trackNames:names/);
+  assert.match(controls, /"\/sfu\/renegotiate","PUT"/);
+  assert.doesNotMatch(controls, /e\.track\.onended=\(\)=>\{[\s\S]{0,500}status:"ended"/);
+});
