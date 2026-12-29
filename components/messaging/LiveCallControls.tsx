@@ -136,7 +136,7 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
   connectionGeneration.current++;
   peer.current?.close();peer.current=null;
   localStreamRef.current?.getTracks().forEach(t=>t.stop());localStreamRef.current=null;setLocalStream(null);setRemoteStream(null);
-  mediaSession.current=null;busyNegotiating.current=false;setRemoteAudioBlocked(false);setMuted(false);setCameraOn(true);setCameraFacing("user");
+  busyNegotiating.current=false;setRemoteAudioBlocked(false);setMuted(false);setCameraOn(true);setCameraFacing("user");
  },[]);
  useEffect(()=>{callRef.current=call;},[call]);
  useEffect(()=>{currentUserIdRef.current=currentUserId;},[currentUserId]);
@@ -259,7 +259,7 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
      const remaining=incoming.getTracks().filter(track=>track!==e.track&&track.readyState==="live");
      if(remaining.length===0&&isCurrent()){
       setStatus("The other member left the call.");
-      stopMedia();
+      stopMedia();mediaSession.current=null;
       void api("/api/calls/"+encodeURIComponent(session.id),"PATCH",{status:"ended"}).catch(()=>{});
       setCall(null);
      }
@@ -270,7 +270,10 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
    stream.getTracks().forEach(track=>pc.addTransceiver(track,{direction:"sendonly"}));
    diagnosticStage="create_sfu_session";
    setStatus("Creating secure media connection…");
-   const created=await api("/api/calls/"+encodeURIComponent(session.id)+"/sfu","POST",{});ensureCurrent();
+   const previousProviderSessionId=mediaSession.current;
+   const created=await api("/api/calls/"+encodeURIComponent(session.id)+"/sfu","POST",previousProviderSessionId
+    ?{replaceExisting:true,expectedProviderSessionId:previousProviderSessionId}:{});
+   ensureCurrent();
    mediaSession.current=created.sessionId;
    diagnosticStage="publish_tracks";
    const offer=await pc.createOffer();await pc.setLocalDescription(offer);await waitIce(pc);
@@ -322,7 +325,7 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
   if(startingCall.current)return;
   startingCall.current=true;
   refreshGeneration.current++;
-  stopMedia();setCall(null);setStatus("");
+  stopMedia();mediaSession.current=null;setCall(null);setStatus("");
   setBusy(true);setStatus("Calling "+otherName+"…");
   try{const data=await api("/api/conversations/"+encodeURIComponent(conversationId)+"/calls","POST",{callType:type});const created=data?.call as LiveCall|undefined;if(!created||typeof created.id!=="string"||created.conversation_id!==conversationId||created.caller_id!==currentUserId||created.status!=="ringing"){console.error("[JoyHeart calls] create API returned an invalid call session",{hasCall:Boolean(created),hasId:typeof created?.id==="string",status:created?.status});throw new CallRequestError("The call service did not return a valid ringing session. Please try again.",502);}refreshGeneration.current++;if(alive.current)setCall(created);}
   catch(e){refreshGeneration.current++;setCall(null);setStatus(e instanceof Error?e.message:"Could not start the call.");}
@@ -336,7 +339,7 @@ export default function LiveCallControls({conversationId,otherName,closed,myPerm
    const transitioned=result?.call as LiveCall|undefined;
    if(!transitioned||transitioned.id!==call.id||transitioned.conversation_id!==conversationId||transitioned.status!==next){console.error("[JoyHeart calls] transition returned an unexpected session",{action:next,hasCall:Boolean(transitioned),idMatches:transitioned?.id===call.id,status:transitioned?.status});throw new CallRequestError("The call service did not confirm this call action. Please refresh and try again.",502);}
    if(next==="active"){setCall(transitioned);setStatus("Joining call…");await connect(transitioned);}
-   else{stopMedia();setCall(null);setStatus(next==="rejected"?"Call declined.":"Call ended.");}
+   else{stopMedia();mediaSession.current=null;setCall(null);setStatus(next==="rejected"?"Call declined.":"Call ended.");}
   }catch(e){setStatus(e instanceof Error?e.message:"Call action failed.");}finally{setBusy(false);}
  }
  async function enableRemoteAudio(){
