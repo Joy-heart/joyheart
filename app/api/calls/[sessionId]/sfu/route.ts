@@ -179,28 +179,20 @@ export async function GET(request: NextRequest, context: { params: Promise<{ ses
   try {
     const authorized = await authorizedSession(sessionId, auth.user.id);
     if (!authorized) return voiceJsonError("This call is not available.", 404);
-    const { data, error } = await authorized.admin.rpc("joyheart_server_get_sfu_peer_session", {
+    const { data: snapshotRows, error: snapshotError } = await authorized.admin.rpc("joyheart_server_get_sfu_peer_session_snapshot", {
       p_call_session_id: sessionId, p_actor_id: auth.user.id,
     });
-    if (error) {
-      console.error("[JoyHeart calls] SFU peer session lookup failed", {
-        stage: "peer_lookup",
+    if (snapshotError) {
+      console.error("[JoyHeart calls] SFU peer snapshot lookup failed", {
+        stage: "peer_snapshot",
         httpStatus: 409,
-        code: error.code ?? "UNKNOWN",
+        code: snapshotError.code ?? "UNKNOWN",
       });
       return voiceJsonError("The other member's media session is unavailable.", 409);
     }
-    const peer = Array.isArray(data) ? data[0] : data;
-    const { data: versionRows, error: versionError } = await authorized.admin.rpc("joyheart_server_get_sfu_peer_session_version", {
-      p_call_session_id: sessionId, p_actor_id: auth.user.id,
-    });
-    if (versionError) {
-      console.error("[JoyHeart calls] SFU peer version lookup failed", { stage: "peer_version", code: versionError.code ?? "UNKNOWN" });
-      return voiceJsonError("The other member's media session could not be checked.", 409);
-    }
-    const version = Array.isArray(versionRows) ? versionRows[0] : versionRows;
-    const peerSessionVersion = typeof version?.peer_session_updated_at === "string" ? version.peer_session_updated_at : null;
-    const peerSessionId = peer?.peer_provider_session_id ? String(peer.peer_provider_session_id) : null;
+    const snapshotRow = Array.isArray(snapshotRows) ? snapshotRows[0] : snapshotRows;
+    const peerSessionVersion = typeof snapshotRow?.peer_session_updated_at === "string" ? snapshotRow.peer_session_updated_at : null;
+    const peerSessionId = snapshotRow?.peer_provider_session_id ? String(snapshotRow.peer_provider_session_id) : null;
     if (!peerSessionId) return Response.json({ ok: true, availableTracks: [], peerSessionVersion }, { headers: HEADERS });
     const snapshot = await cloudflareSfuRequest<{ tracks?: Array<{ location?: unknown; status?: unknown; trackName?: unknown }> }>(
       "/sessions/" + encodeURIComponent(peerSessionId),
