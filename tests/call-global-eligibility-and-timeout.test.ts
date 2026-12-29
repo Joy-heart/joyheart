@@ -32,6 +32,9 @@ test("call acceptance shares participant locks with invitation creation and rech
   assert.match(acceptance, /v_second/);
   assert.match(acceptance, /Revalidate the matched pair and call row after acquiring both locks/);
   assert.match(acceptance, /p_status='active' and exists/);
+  assert.match(acceptance, /s\.status='ringing'[\s\S]*?interval '30 seconds'/);
+  assert.match(acceptance, /s\.status='active'[\s\S]*?interval '2 minutes'/);
+  assert.match(acceptance, /s\.id<>p_session_id/);
   assert.match(acceptance, /s\.status in \('ringing','active'\)/);
   assert.match(acceptance, /s\.id<>p_session_id/);
   assert.match(acceptance, /using errcode='23505'/);
