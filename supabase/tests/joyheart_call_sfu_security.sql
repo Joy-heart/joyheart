@@ -3,7 +3,8 @@ begin;
 
 insert into auth.users(id) values
  ('00000000-0000-4000-8000-000000000001'),
- ('00000000-0000-4000-8000-000000000002');
+ ('00000000-0000-4000-8000-000000000002'),
+ ('00000000-0000-4000-8000-000000000003');
 insert into public.profile_matches(id,member_low,member_high,status)
  values('00000000-0000-4000-8000-000000000010',
  '00000000-0000-4000-8000-000000000001',
@@ -11,6 +12,13 @@ insert into public.profile_matches(id,member_low,member_high,status)
 insert into public.conversations(id,match_id)
  values('00000000-0000-4000-8000-000000000020',
  '00000000-0000-4000-8000-000000000010');
+insert into public.profile_matches(id,member_low,member_high,status)
+ values('00000000-0000-4000-8000-000000000011',
+ '00000000-0000-4000-8000-000000000001',
+ '00000000-0000-4000-8000-000000000003','active');
+insert into public.conversations(id,match_id)
+ values('00000000-0000-4000-8000-000000000021',
+ '00000000-0000-4000-8000-000000000011');
 select set_config('joyheart.v2_rpc_write','on',true);
 insert into public.conversation_call_permissions(conversation_id,user_id,permission) values
  ('00000000-0000-4000-8000-000000000020','00000000-0000-4000-8000-000000000001','audio'),
@@ -56,6 +64,36 @@ select id from public.joyheart_server_transition_call_session(
  current_setting('test.call_id')::uuid,
  '00000000-0000-4000-8000-000000000002','active'
 );
+
+-- A participant must not accept a second call while already active in another
+-- conversation. Insert a ringing row as the privileged fixture owner to model
+-- a race where a second device already obtained an invitation.
+reset role;
+select set_config('joyheart.v2_rpc_write','on',true);
+insert into public.call_sessions(conversation_id,caller_id,callee_id,call_type)
+ values('00000000-0000-4000-8000-000000000021',
+ '00000000-0000-4000-8000-000000000001',
+ '00000000-0000-4000-8000-000000000003','audio')
+ returning id as competing_call_id \gset
+select set_config('test.competing_call_id', :'competing_call_id', true);
+set local role service_role;
+do $
+begin
+  begin
+    perform * from public.joyheart_server_transition_call_session(
+      current_setting('test.competing_call_id')::uuid,
+      '00000000-0000-4000-8000-000000000003','active'
+    );
+    raise exception 'a member accepted a second simultaneous call';
+  exception when sqlstate '23505' then
+    null;
+  end;
+end $;
+select id from public.joyheart_server_transition_call_session(
+ current_setting('test.competing_call_id')::uuid,
+ '00000000-0000-4000-8000-000000000003','rejected'
+);
+
 select public.joyheart_server_heartbeat_call_session(
  current_setting('test.call_id')::uuid,
  '00000000-0000-4000-8000-000000000001'
