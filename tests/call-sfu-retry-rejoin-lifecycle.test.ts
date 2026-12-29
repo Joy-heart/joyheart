@@ -50,6 +50,9 @@ test("peer SFU locator and version are read atomically through a service-role RP
   assert.match(peerVersionMigration, /grant execute on function public\.joyheart_server_get_sfu_peer_session_snapshot\(uuid,uuid\)[\s\S]*?to service_role/);
   assert.match(sfuRoute, /joyheart_server_get_sfu_peer_session_snapshot/);
   assert.match(sfuRoute, /peerSessionVersion/);
+  assert.match(sfuRoute, /searchParams\.get\("since"\)/);
+  assert.match(sfuRoute, /unchanged: true/);
+  assert.match(controls, /"\?since="\+encodeURIComponent\(currentVersion\)/);
   assert.doesNotMatch(sfuRoute, /joyheart_server_get_sfu_peer_session\(uuid,uuid\)[\s\S]*?joyheart_server_get_sfu_peer_session_version/);
   assert.doesNotMatch(sfuRoute, /peerSessionVersion[^\n]*peer_provider_session_id/);
 });
