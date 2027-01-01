@@ -4239,3 +4239,45 @@ body:has(.chat-layout) .joyheart-notices > * { pointer-events:auto; }
 .joyheart-call-stage-controls .joyheart-call-stage-answer { background:#25845b; }
 .joyheart-call-stage-controls .joyheart-call-stage-end { background:#e6003d; }
 @media (min-width:761px) { .joyheart-call-stage { padding-left:max(32px,calc((100vw - 760px)/2)); padding-right:max(32px,calc((100vw - 760px)/2)); } }
+
+
+/* Compact mobile inbox rows while keeping actions, unread counts and metadata
+   readable and preserving the established JoyHeart visual language. */
+@media (max-width: 680px) {
+  .inbox-page .inbox-row {
+    grid-template-columns: 18px 44px minmax(0, 1fr);
+    gap: 8px;
+    padding: 9px 4px;
+  }
+  .inbox-page .inbox-person-avatar {
+    width: 42px;
+    height: 42px;
+  }
+  .inbox-page .inbox-person-details > strong {
+    margin-bottom: 1px;
+    font-size: .94rem;
+    line-height: 1.25;
+  }
+  .inbox-page .inbox-last-message {
+    font-size: .82rem;
+    line-height: 1.3;
+  }
+  .inbox-page .inbox-status {
+    margin-top: 2px;
+    font-size: .7rem;
+    line-height: 1.25;
+  }
+  .inbox-page .inbox-row-actions {
+    grid-column: 3;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 3px;
+  }
+  .inbox-page .inbox-row-actions .member-action {
+    min-height: 32px;
+    padding: 0 10px;
+    font-size: .76rem;
+  }
+}
