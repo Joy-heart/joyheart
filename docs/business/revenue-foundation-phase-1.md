@@ -1,9 +1,18 @@
 # JoyHeart Revenue Foundation — Phase 1
 
-**Status:** Provider-neutral database foundation implemented on the feature branch; CI validation pending; not approved for production  
+**Status:** Provider-neutral database foundation implemented; PostgreSQL 17 migration and security CI passed; not approved for production  
 **Branch:** `feat/revenue-foundation-phase-1`  
 **Base:** `main`  
 **Scope:** Subscription catalogue, payment records, server-authoritative entitlements, billing lifecycle, and operational controls.
+
+## Validation record
+
+- GitHub Actions workflow: `JoyHeart revenue foundation migration validation`.
+- Run ID: `53196243042`.
+- PostgreSQL 17 disposable database setup: passed.
+- Revenue foundation migration application: passed.
+- Billing schema and access-control security checks: passed.
+- This validates the migration and test assertions in CI only. It is not a production migration, provider integration, or deployment approval.
 
 ## 1. Audit findings (2027-01-01)
 
