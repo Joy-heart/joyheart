@@ -1,6 +1,6 @@
-const CACHE_NAME = "joyheart-pwa-v1";
+const CACHE_NAME = "joyheart-pwa-v2";
 const OFFLINE_URL = "/offline";
-const BRAND_ASSETS = ["/joyheart-mark.svg", "/pwa-192.svg", "/pwa-512.svg"];
+const BRAND_ASSETS = ["/joyheart-mark.svg", "/pwa-192.svg", "/pwa-512.svg", "/pwa-512-maskable.svg"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -70,12 +70,10 @@ self.addEventListener("push", (event) => {
       if (conversationIsVisible) return;
     }
 
-    // Ask the browser/OS to present a normal, audible notification and vibrate.
-    // Android still controls heads-up display and sound through notification settings.
     await self.registration.showNotification(title, {
       body,
-      icon: "/pwa-192.png",
-      badge: "/pwa-192.png",
+      icon: "/pwa-192.svg",
+      badge: "/pwa-192.svg",
       data: { url },
       tag: typeof payload.tag === "string" ? payload.tag.slice(0, 120) : "joyheart-notification",
       silent: false,
