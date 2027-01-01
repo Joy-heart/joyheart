@@ -4241,25 +4241,34 @@ body:has(.chat-layout) .joyheart-notices > * { pointer-events:auto; }
 @media (min-width:761px) { .joyheart-call-stage { padding-left:max(32px,calc((100vw - 760px)/2)); padding-right:max(32px,calc((100vw - 760px)/2)); } }
 
 
-/* Mobile chat: let the conversation occupy the available viewport instead of
-   leaving an unused block below the composer and privacy note. */
-@media (max-width: 760px) {
+/* Mobile chat: size the conversation to the viewport above the fixed
+   member navigation. The navigation itself is 66px plus the device safe area. */
+@media (max-width: 640px) {
   .chat-layout.member-panel {
-    height: calc(100dvh - 80px - env(safe-area-inset-bottom));
+    height: calc(100dvh - 66px - env(safe-area-inset-bottom));
     min-height: 0 !important;
-    max-height: calc(100dvh - 80px - env(safe-area-inset-bottom));
+    max-height: calc(100dvh - 66px - env(safe-area-inset-bottom));
   }
   .chat-layout.member-panel > .chat-main-column {
+    display: flex !important;
     height: 100%;
     min-height: 0 !important;
+    max-height: 100%;
     flex: 1 1 auto;
+    flex-direction: column;
   }
   .chat-layout.member-panel > .chat-main-column > .chat-messages {
     min-height: 0 !important;
     max-height: none !important;
-    flex: 1 1 auto;
+    flex: 1 1 0 !important;
+  }
+  .chat-layout.member-panel > .chat-main-column > .chat-compose {
+    position: sticky;
+    bottom: 0;
+    flex: 0 0 auto !important;
   }
   .chat-layout.member-panel > .chat-main-column > .chat-privacy-note {
+    flex: 0 0 auto !important;
     margin: 0 !important;
     padding-bottom: 4px !important;
   }
