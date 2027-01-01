@@ -24,13 +24,13 @@
 
 ## 2. Product decisions proposed for Phase 1
 
-| Plan key | Display name | Draft monthly price (Kenya) | Billing |
-| --- | --- | ---: | --- |
-| `free` | Free | KSh 0 | No payment |
-| `premium` | Premium | KSh 799 | Monthly |
-| `elite` | Elite | KSh 1,499 | Monthly |
+| Plan key | Display name | Draft weekly price (Kenya) | Draft monthly price (Kenya) | Billing |
+| --- | --- | ---: | ---: | --- |
+| `free` | Free | KSh 0 | KSh 0 | No payment |
+| `premium` | Premium | KSh 200 | KSh 799 | Weekly or monthly |
+| `elite` | Elite | KSh 400 | KSh 1,499 | Weekly or monthly |
 
-Prices are proposals, not published offers. Three-month and annual offers must be separate price records rather than hard-coded discounts. International prices must be country/currency-specific and approved before display.
+All paid prices above are draft proposals, not published offers or active database price rows. Weekly and monthly options must be separate price records. Three-month and annual offers, if introduced, must also be separate price records rather than hard-coded discounts. International prices must be country/currency-specific and approved before display.
 
 Principles:
 - Free remains a useful product, not a crippled trial.
