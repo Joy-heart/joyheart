@@ -17,3 +17,10 @@ test("mobile member screens do not show overlays over conversations or member co
   assert.match(css, /body:has\(\.chat-layout\)[\s\S]*?\.jh-cookie-settings-link\s*\{\s*display:\s*none\s*!important;/);
   assert.match(css, /body:has\(\.member-area\)[\s\S]*?\.pwa-install-banner\s*\{\s*display:\s*none\s*!important;/);
 });
+
+
+test("mobile chat uses the available viewport without an empty block below the composer", () => {
+  assert.match(css, /\.chat-layout\.member-panel\s*\{[^}]*height:\s*calc\(100dvh\s*-\s*80px\s*-\s*env\(safe-area-inset-bottom\)\)/s);
+  assert.match(css, /\.chat-layout\.member-panel\s*>\s*\.chat-main-column\s*\{[^}]*min-height:\s*0\s*!important/s);
+  assert.match(css, /\.chat-layout\.member-panel\s*>\s*\.chat-main-column\s*>\s*\.chat-messages\s*\{[^}]*flex:\s*1\s*1\s*auto/s);
+});
