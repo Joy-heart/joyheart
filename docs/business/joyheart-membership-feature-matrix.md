@@ -67,7 +67,14 @@
 
 ## Pricing and experiment rules
 
-The earlier KSh 799 Premium and KSh 1,499 Elite monthly figures remain draft hypotheses only. They are not approved prices.
+Proposed Kenya price hypotheses (not approved or published):
+
+| Tier | Weekly | Monthly |
+| --- | ---: | ---: |
+| Premium | KSh 200 | KSh 799 |
+| Elite | KSh 400 | KSh 1,499 |
+
+Weekly and monthly options must be represented as separate price records. These figures are not currently seeded as active prices in the database. Validate willingness to pay, provider fees, renewal behaviour, refunds, and churn before publishing any offer.
 
 Before publishing prices:
 - Validate willingness to pay with Kenyan members and a small controlled experiment.
