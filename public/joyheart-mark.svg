@@ -1,7 +1,33 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" fill="none">
-  <rect x="3" y="3" width="90" height="90" rx="27" fill="#641D3B"/>
-  <path d="M48 75.5C42.4 70.7 19 52.8 19 35.7 19 25.7 26.1 19 35.2 19c6.2 0 10.8 3.3 12.8 8.1C50 22.3 54.6 19 60.8 19 69.9 19 77 25.7 77 35.7 77 52.8 53.6 70.7 48 75.5Z" stroke="#E5BD83" stroke-width="4.8" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M34 45.5c0-5.4 3.6-9.3 8.2-9.3 3.3 0 5.7 1.7 6.8 4.5 1.1-2.8 3.5-4.5 6.8-4.5 4.6 0 8.2 3.9 8.2 9.3 0 8.3-11.1 16.4-15 19.2-3.9-2.8-15-10.9-15-19.2Z" fill="#D98291"/>
-  <path d="M48 47.5c-3.4-4.2-9.7-2.2-9.7 2.9 0 4.4 5.4 8.4 9.7 11.5 4.3-3.1 9.7-7.1 9.7-11.5 0-5.1-6.3-7.1-9.7-2.9Z" fill="#FFF8F4"/>
-  <circle cx="48" cy="15.5" r="2.5" fill="#E5BD83"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="JoyHeart">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#8f0b35"/>
+      <stop offset=".52" stop-color="#4d0018"/>
+      <stop offset="1" stop-color="#27000e"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff0d8"/>
+      <stop offset=".45" stop-color="#e6a77e"/>
+      <stop offset="1" stop-color="#ffd9b5"/>
+    </linearGradient>
+    <linearGradient id="rose" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffd0c7"/>
+      <stop offset=".55" stop-color="#e77f91"/>
+      <stop offset="1" stop-color="#b92f58"/>
+    </linearGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="5" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <rect x="8" y="8" width="496" height="496" rx="104" fill="none" stroke="#d77b68" stroke-opacity=".42" stroke-width="5"/>
+  <path d="M256 420C216 386 92 294 92 190c0-65 43-111 103-111 29 0 49 12 61 35 12-23 32-35 61-35 60 0 103 46 103 111 0 104-124 196-164 230Z" fill="none" stroke="url(#gold)" stroke-width="20" stroke-linecap="round" stroke-linejoin="round" filter="url(#glow)"/>
+  <path d="M147 212c0-48 31-78 73-78 18 0 33 7 42 21 9-14 24-21 42-21 42 0 73 30 73 78 0 56-62 103-115 140-53-37-115-84-115-140Z" fill="#3b0015" fill-opacity=".5"/>
+  <path d="M161 185c-4 26 1 47 13 63 9 13 23 22 42 27-10 10-16 23-16 39 0 30 20 54 55 75-56-16-104-61-119-112-11-39-4-74 25-92Z" fill="url(#rose)"/>
+  <path d="M351 185c4 26-1 47-13 63-9 13-23 22-42 27 10 10 16 23 16 39 0 30-20 54-55 75 56-16 104-61 119-112 11-39 4-74-25-92Z" fill="url(#rose)"/>
+  <path d="M215 175c-18 4-30 17-30 37 0 16 9 29 24 37-8 6-13 14-13 24 0 13 9 22 24 25 10 2 18-2 23-10 4-7 4-16-2-23 14-8 22-21 22-37 0-32-19-56-48-53Z" fill="#ffe0d5"/>
+  <path d="M297 175c18 4 30 17 30 37 0 16-9 29-24 37 8 6 13 14 13 24 0 13-9 22-24 25-10 2-18-2-23-10-4-7-4-16 2-23-14-8-22-21-22-37 0-32 19-56 48-53Z" fill="#f3b2a9"/>
+  <path d="M256 353c-17-13-48-35-48-57 0-17 12-28 28-28 9 0 16 4 20 12 4-8 11-12 20-12 16 0 28 11 28 28 0 22-31 44-48 57Z" fill="url(#rose)" stroke="#ffd6c0" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M166 117c23-20 55-30 90-30s67 10 90 30" fill="none" stroke="#f7c6a2" stroke-opacity=".38" stroke-width="6" stroke-linecap="round"/>
 </svg>

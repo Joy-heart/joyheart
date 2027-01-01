@@ -30,7 +30,10 @@ export const metadata: Metadata = {
     statusBarStyle: "default",
   },
   icons: {
-    icon: "/joyheart-mark.svg",
+    icon: [
+      { url: "/joyheart-mark.svg", sizes: "any", type: "image/svg+xml" },
+      { url: "/pwa-512.svg", sizes: "512x512", type: "image/svg+xml" },
+    ],
     shortcut: "/joyheart-mark.svg",
     apple: "/pwa-192.svg",
   },
