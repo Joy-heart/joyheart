@@ -30,9 +30,12 @@ export const metadata: Metadata = {
     statusBarStyle: "default",
   },
   icons: {
-    icon: "/joyheart-mark.svg",
-    shortcut: "/joyheart-mark.svg",
-    apple: "/pwa-192.svg",
+    icon: [
+      { url: "/pwa-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/pwa-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    shortcut: "/favicon-32.png",
+    apple: "/apple-touch-icon.png",
   },
   keywords: [
     "JoyHeart",
@@ -68,7 +71,7 @@ const structuredData = {
       url: siteUrl,
       logo: {
         "@type": "ImageObject",
-        url: `${siteUrl}/joyheart-mark.svg`,
+        url: `${siteUrl}/pwa-512.png`,
       },
       description:
         "JoyHeart is an international dating and matchmaking platform focused on genuine connections, trust, safety and meaningful relationships.",
@@ -86,32 +89,21 @@ const structuredData = {
 
 export default function RootLayout({
   children,
-}: Readonly<{ children: React.ReactNode }>) {
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
   return (
     <html lang="en">
       <body>
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `window.addEventListener("beforeinstallprompt", function (event) {
-              event.preventDefault();
-              window.__joyheartInstallPrompt = event;
-              window.dispatchEvent(new Event("joyheart:pwa-install-available"));
-            });`,
-          }}
-        />
+        <SiteHeader />
+        <main>{children}</main>
+        <SiteFooter />
+        <ConsentManager />
+        <PWARegister />
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{
-            __html: JSON.stringify(structuredData).replace(/</g, "\\u003c"),
-          }}
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
         />
-        <SiteHeader />
-        {children}
-        <SiteFooter />
-        <div className="joyheart-notices">
-          <PWARegister />
-          <ConsentManager />
-        </div>
       </body>
     </html>
   );
