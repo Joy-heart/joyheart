@@ -80,7 +80,18 @@ A payment is not successful merely because a checkout URL was opened or a client
 - Add rate limits and abuse controls to checkout initiation and promotional flows.
 - Run Supabase security advisors and database-level negative tests before any production release.
 
-## 6. Provider decision gate
+## 6. Server-side entitlement policy (implemented on feature branch)
+
+- `app/lib/billing/entitlements.ts` provides a pure server-side policy function. It accepts records supplied by a trusted repository; it does not read client-submitted billing state or connect to the database.
+- Subscription-backed grants are accepted only when the subscription belongs to the same member, is `active` or `trialing`, and has a valid current period that has not ended.
+- Cancel-at-period-end does not revoke access early; the current paid period remains valid until its end.
+- Revoked, not-yet-started, expired, malformed, cross-member, and invalid subscription-backed grants fail closed.
+- Non-subscription sources (promotion, admin grant, free plan, one-time purchase) are evaluated only against their own entitlement window and revocation state.
+- Duplicate entitlement keys are deduplicated.
+- Unit tests cover active access, cancellation timing, invalid states, member isolation, time windows, revocation, and malformed keys.
+- This is the policy layer only. A trusted authenticated server repository/API, payment verification, and member-facing subscription summary remain future work. No service-role key or production database access was introduced.
+
+## 7. Provider decision gate
 
 The architecture is provider-neutral. Before implementing a live payment adapter, confirm:
 - Kenyan mobile money provider and merchant onboarding (M-Pesa / Daraja or an approved aggregator).
@@ -91,7 +102,7 @@ The architecture is provider-neutral. Before implementing a live payment adapter
 
 Do not assume M-Pesa supports card-style recurring billing. If a payment method cannot safely support automatic renewals, use a clear manual-renewal flow rather than simulating recurring billing.
 
-## 7. Implementation sequence
+## 8. Implementation sequence
 
 1. Finalise provider and pricing decisions.
 2. Implement migration(s) and database-level security tests on an isolated database / CI only.
@@ -103,7 +114,7 @@ Do not assume M-Pesa supports card-style recurring billing. If a payment method 
 8. Complete test-provider end-to-end tests, failure/replay tests, and security review.
 9. Request explicit production approval before any production migration, secret configuration, payment activation, merge, or deployment.
 
-## 8. Acceptance criteria
+## 9. Acceptance criteria
 
 - A member cannot self-upgrade by editing a request, profile, or browser state.
 - Duplicate, delayed, forged, and out-of-order webhook events cannot double-charge or grant incorrect access.
@@ -115,7 +126,7 @@ Do not assume M-Pesa supports card-style recurring billing. If a payment method 
 - No provider secret or sensitive payment instrument data is exposed to clients or logs.
 - Production remains unchanged until the user explicitly approves the release.
 
-## 9. Open decisions required before live payment implementation
+## 10. Open decisions required before live payment implementation
 
 1. Confirm payment provider(s) and merchant account readiness.
 2. Confirm whether KSh 799 / KSh 1,499 are acceptable launch prices or require a pricing test.
