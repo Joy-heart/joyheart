@@ -19,8 +19,10 @@ test("mobile member screens do not show overlays over conversations or member co
 });
 
 
-test("mobile chat uses the available viewport without an empty block below the composer", () => {
-  assert.match(css, /\.chat-layout\.member-panel\s*\{[^}]*height:\s*calc\(100dvh\s*-\s*80px\s*-\s*env\(safe-area-inset-bottom\)\)/s);
+test("mobile chat fills the viewport above the fixed member navigation", () => {
+  assert.match(css, /@media\s*\(max-width:\s*640px\)[\s\S]*?\.chat-layout\.member-panel\s*\{[^}]*height:\s*calc\(100dvh\s*-\s*66px\s*-\s*env\(safe-area-inset-bottom\)\)/s);
+  assert.match(css, /\.member-bottom-nav\s*\{[\s\S]*?min-height:\s*calc\(66px\s*\+\s*env\(safe-area-inset-bottom\)\)/s);
   assert.match(css, /\.chat-layout\.member-panel\s*>\s*\.chat-main-column\s*\{[^}]*min-height:\s*0\s*!important/s);
-  assert.match(css, /\.chat-layout\.member-panel\s*>\s*\.chat-main-column\s*>\s*\.chat-messages\s*\{[^}]*flex:\s*1\s*1\s*auto/s);
+  assert.match(css, /\.chat-layout\.member-panel\s*>\s*\.chat-main-column\s*>\s*\.chat-messages\s*\{[^}]*flex:\s*1\s*1\s*0\s*!important/s);
+  assert.match(css, /\.chat-layout\.member-panel\s*>\s*\.chat-main-column\s*>\s*\.chat-compose\s*\{[^}]*flex:\s*0\s*0\s*auto\s*!important/s);
 });
