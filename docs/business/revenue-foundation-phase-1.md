@@ -1,6 +1,6 @@
 # JoyHeart Revenue Foundation — Phase 1
 
-**Status:** Architecture baseline; implementation not yet approved for production  
+**Status:** Provider-neutral database foundation implemented on the feature branch; CI validation pending; not approved for production  
 **Branch:** `feat/revenue-foundation-phase-1`  
 **Base:** `main`  
 **Scope:** Subscription catalogue, payment records, server-authoritative entitlements, billing lifecycle, and operational controls.
