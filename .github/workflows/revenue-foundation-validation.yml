@@ -8,6 +8,8 @@ on:
       - "supabase/tests/fixtures/joyheart_revenue_foundation_fixture.sql"
       - "supabase/tests/joyheart_revenue_foundation_security.sql"
       - ".github/workflows/revenue-foundation-validation.yml"
+      - "app/lib/billing/**"
+      - "tests/billing-entitlements.test.ts"
   push:
     branches: ["feat/**"]
     paths:
@@ -53,3 +55,5 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20270101090000_joyheart_revenue_foundation.sql
       - name: Verify billing schema and security boundaries
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/joyheart_revenue_foundation_security.sql
+      - name: Verify server-side entitlement policy
+        run: node --experimental-strip-types --test tests/billing-entitlements.test.ts
