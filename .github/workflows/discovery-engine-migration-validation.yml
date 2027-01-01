@@ -3,9 +3,9 @@ name: JoyHeart discovery and profile privacy validation
 on:
   pull_request:
     paths:
-      - "supabase/migrations/20261109160000_joyheart_member_compatibility_settings.sql"
-      - "supabase/migrations/20261110100000_joyheart_private_discovery_ranking.sql"
-      - "supabase/migrations/20261110170000_joyheart_profile_column_privileges.sql"
+      - "supabase/migrations/20261110060945_joyheart_member_compatibility_settings.sql"
+      - "supabase/migrations/20261110072824_joyheart_private_discovery_ranking.sql"
+      - "supabase/migrations/20261111042444_joyheart_profile_column_privileges.sql"
       - "supabase/tests/joyheart_discovery_engine_smoke.sql"
       - "supabase/tests/joyheart_profile_column_security.sql"
       - "supabase/tests/fixtures/joyheart_discovery_engine_fixture.sql"
@@ -16,7 +16,7 @@ on:
       - "supabase/tests/round5a3_capture_rollback_guard_state.sql"
       - "supabase/tests/round5a3_verify_rollback_guard_state.sql"
       - "supabase/tests/round5a3_application_database_contracts.sql"
-      - "supabase/migrations/20261110190000_joyheart_secure_photo_pipeline.sql"
+      - "supabase/migrations/20261111042459_joyheart_secure_photo_pipeline.sql"
       - "supabase/tests/joyheart_photo_pipeline_security.sql"
       - "supabase/tests/fixtures/joyheart_photo_pipeline_fixture.sql"
       - ".github/workflows/photo-pipeline-validation.yml"
@@ -26,9 +26,9 @@ on:
       - "feat/**"
       - "phase-2/review-fixes"
     paths:
-      - "supabase/migrations/20261109160000_joyheart_member_compatibility_settings.sql"
-      - "supabase/migrations/20261110100000_joyheart_private_discovery_ranking.sql"
-      - "supabase/migrations/20261110170000_joyheart_profile_column_privileges.sql"
+      - "supabase/migrations/20261110060945_joyheart_member_compatibility_settings.sql"
+      - "supabase/migrations/20261110072824_joyheart_private_discovery_ranking.sql"
+      - "supabase/migrations/20261111042444_joyheart_profile_column_privileges.sql"
       - "supabase/tests/joyheart_discovery_engine_smoke.sql"
       - "supabase/tests/joyheart_profile_column_security.sql"
       - "supabase/tests/fixtures/joyheart_discovery_engine_fixture.sql"
@@ -39,7 +39,7 @@ on:
       - "supabase/tests/round5a3_capture_rollback_guard_state.sql"
       - "supabase/tests/round5a3_verify_rollback_guard_state.sql"
       - "supabase/tests/round5a3_application_database_contracts.sql"
-      - "supabase/migrations/20261110190000_joyheart_secure_photo_pipeline.sql"
+      - "supabase/migrations/20261111042459_joyheart_secure_photo_pipeline.sql"
       - "supabase/tests/joyheart_photo_pipeline_security.sql"
       - "supabase/tests/fixtures/joyheart_photo_pipeline_fixture.sql"
       - ".github/workflows/photo-pipeline-validation.yml"
@@ -81,15 +81,15 @@ jobs:
       - name: Apply private compatibility settings migration
         env:
           PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261109160000_joyheart_member_compatibility_settings.sql
+        run: psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261110060945_joyheart_member_compatibility_settings.sql
       - name: Apply discovery engine migration
         env:
           PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261110100000_joyheart_private_discovery_ranking.sql
+        run: psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261110072824_joyheart_private_discovery_ranking.sql
       - name: Apply proposed profile column privilege migration
         env:
           PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261110170000_joyheart_profile_column_privileges.sql
+        run: psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261111042444_joyheart_profile_column_privileges.sql
       - name: Verify discovery engine protections
         env:
           PGPASSWORD: postgres
