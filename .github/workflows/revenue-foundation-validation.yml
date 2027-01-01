@@ -1,0 +1,55 @@
+name: JoyHeart revenue foundation migration validation
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "supabase/migrations/20270101090000_joyheart_revenue_foundation.sql"
+      - "supabase/tests/fixtures/joyheart_revenue_foundation_fixture.sql"
+      - "supabase/tests/joyheart_revenue_foundation_security.sql"
+      - ".github/workflows/revenue-foundation-validation.yml"
+  push:
+    branches: ["feat/**"]
+    paths:
+      - "supabase/migrations/20270101090000_joyheart_revenue_foundation.sql"
+      - "supabase/tests/fixtures/joyheart_revenue_foundation_fixture.sql"
+      - "supabase/tests/joyheart_revenue_foundation_security.sql"
+      - ".github/workflows/revenue-foundation-validation.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate-revenue-foundation:
+    name: Validate billing schema and access controls
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: postgres
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Check PostgreSQL readiness
+        run: pg_isready -h localhost -p 5432 -U postgres
+      - name: Install disposable fixture
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/fixtures/joyheart_revenue_foundation_fixture.sql
+      - name: Apply revenue foundation migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20270101090000_joyheart_revenue_foundation.sql
+      - name: Verify billing schema and security boundaries
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/joyheart_revenue_foundation_security.sql
