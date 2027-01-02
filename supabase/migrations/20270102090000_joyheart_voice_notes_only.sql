@@ -42,17 +42,27 @@ create index if not exists conversation_voice_notes_conversation_created
 do $$
 declare c record;
 begin
-  for c in
-    select conname from pg_constraint
+  -- Replace only the known MIME constraint. Never drop unrelated or
+  -- custom CHECK constraints merely because their expression mentions mime_type.
+  if exists (
+    select 1 from pg_constraint
     where conrelid = 'public.conversation_voice_notes'::regclass
+      and conname = 'conversation_voice_notes_mime_type_check'
       and contype = 'c'
-      and pg_get_constraintdef(oid) ilike '%mime_type%'
-  loop
-    execute format('alter table public.conversation_voice_notes drop constraint %I', c.conname);
-  end loop;
-  alter table public.conversation_voice_notes
-    add constraint conversation_voice_notes_mime_type_check
-    check (mime_type in ('audio/webm','audio/mp4','audio/ogg','audio/aac'));
+  ) then
+    alter table public.conversation_voice_notes
+      drop constraint conversation_voice_notes_mime_type_check;
+  end if;
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.conversation_voice_notes'::regclass
+      and conname = 'conversation_voice_notes_mime_type_check'
+      and contype = 'c'
+  ) then
+    alter table public.conversation_voice_notes
+      add constraint conversation_voice_notes_mime_type_check
+      check (mime_type in ('audio/webm','audio/mp4','audio/ogg','audio/aac'));
+  end if;
 end $$;
 
 insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
