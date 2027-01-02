@@ -195,8 +195,7 @@ end
 $$;
 
 -- Payment attempts must preserve the selected catalogue amount and currency.
-do $
-declare
+do $1declare
   premium_price_id uuid;
 begin
   select id into premium_price_id
