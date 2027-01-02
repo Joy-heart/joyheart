@@ -17,6 +17,8 @@ on:
       - "tests/membership-summary-route.test.ts"
       - "tests/staff-billing-oversight*"
       - "package.json"
+      - "tests/staff-billing-oversight*"
+      - "package.json"
   push:
     branches: ["feat/**"]
     paths:
@@ -24,7 +26,6 @@ on:
       - "supabase/tests/fixtures/joyheart_revenue_foundation_fixture.sql"
       - "supabase/tests/joyheart_revenue_foundation_security.sql"
       - "app/lib/billing/**"
-      - "app/api/membership/**"
       - "tests/billing-entitlements.test.ts"
       - "tests/membership-summary-*.mjs"
       - "tests/membership-summary-route.test.ts"
