@@ -304,8 +304,7 @@ begin
   if new.source_type = 'one_time_purchase' then
     select status into payment_status
     from public.payment_attempts
-    where id = new.source_payment_attempt_id
-      and member_id = new.member_id;
+    where id = new.source_payment_attempt_id;
 
     if payment_status is distinct from 'succeeded' then
       raise exception 'One-time purchase entitlement requires a succeeded payment'
