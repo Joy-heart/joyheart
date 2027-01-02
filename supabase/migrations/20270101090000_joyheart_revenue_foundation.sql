@@ -53,7 +53,8 @@ create table public.membership_prices (
   constraint membership_prices_provider_check
     check (provider is null or provider in ('mpesa', 'card_processor', 'manual')),
   constraint membership_prices_provider_reference_check
-    check (provider_price_reference is null or (provider is not null and pg_catalog.char_length(provider_price_reference) between 1 and 200))
+    check (provider_price_reference is null or (provider is not null and pg_catalog.char_length(provider_price_reference) between 1 and 200)),
+  constraint membership_prices_id_plan_unique unique (id, plan_key)
 );
 
 create unique index membership_prices_provider_reference_unique
@@ -67,7 +68,7 @@ create table public.member_subscriptions (
   id uuid primary key default gen_random_uuid(),
   member_id uuid not null references auth.users(id) on delete restrict,
   plan_key text not null references public.membership_plans(plan_key) on delete restrict,
-  price_id uuid references public.membership_prices(id) on delete restrict,
+  price_id uuid,
   status text not null,
   provider text,
   provider_customer_reference text,
@@ -85,7 +86,10 @@ create table public.member_subscriptions (
   constraint member_subscriptions_period_check
     check (current_period_end is null or current_period_start is null or current_period_end > current_period_start),
   constraint member_subscriptions_paid_provider_check
-    check (status not in ('active', 'trialing') or plan_key = 'free' or provider is not null),
+    check (status not in ('active', 'trialing') or plan_key = 'free' or (provider is not null and price_id is not null)),
+  constraint member_subscriptions_price_plan_fk
+    foreign key (price_id, plan_key)
+    references public.membership_prices(id, plan_key) on delete restrict,
   constraint member_subscriptions_id_member_unique unique (id, member_id)
 );
 create unique index member_subscriptions_provider_reference_unique
