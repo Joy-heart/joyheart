@@ -15,7 +15,7 @@ const view = readFileSync(new URL("../app/components/staff/StaffDashboard.tsx", 
 const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
 
 test("admin navigation and metrics omit staff management", () => {
-  assert.deepEqual(staffConsoleNavigation("admin").map((item) => item.href), ["/staff/dashboard", "/staff/photos", "/staff/profiles", "/staff/reports", "/staff/openings"]);
+  assert.deepEqual(staffConsoleNavigation("admin").map((item) => item.href), ["/staff/dashboard", "/staff/photos", "/staff/profiles", "/staff/reports", "/staff/openings", "/staff/billing"]);
   const metrics = staffDashboardMetrics({
     role: "admin",
     pendingPhotos: { available: true, count: 0 },
