@@ -29,6 +29,7 @@ values ('joyheart-private-voice-notes', :'voice_note_path');
 select public.joyheart_server_complete_voice_note_upload(
  :'voice_note_id'::uuid,'11111111-1111-4111-8111-111111111111'
 );
+select set_config('test.voice_note_id', :'voice_note_id', true);
 
 -- Both active participants can read the metadata row through RLS and authorize playback.
 set local role authenticated;
@@ -36,11 +37,11 @@ select set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111'
 do $$
 begin
   if (select count(*) from public.conversation_voice_notes
-      where id=:'voice_note_id'::uuid) <> 1 then
+      where id=current_setting('test.voice_note_id')::uuid) <> 1 then
     raise exception 'sender cannot read active conversation voice note';
   end if;
   if not exists(select 1 from public.joyheart_authorize_voice_note(
-      :'voice_note_id'::uuid)) then
+      current_setting('test.voice_note_id')::uuid)) then
     raise exception 'sender playback authorization failed';
   end if;
 end $$;
@@ -49,16 +50,16 @@ select set_config('request.jwt.claim.sub','22222222-2222-4222-8222-222222222222'
 do $$
 begin
   if (select count(*) from public.conversation_voice_notes
-      where id=:'voice_note_id'::uuid) <> 1 then
+      where id=current_setting('test.voice_note_id')::uuid) <> 1 then
     raise exception 'receiver cannot read active conversation voice note';
   end if;
   if not exists(select 1 from public.joyheart_authorize_voice_note(
-      :'voice_note_id'::uuid)) then
+      current_setting('test.voice_note_id')::uuid)) then
     raise exception 'receiver playback authorization failed';
   end if;
   begin
     perform * from public.joyheart_authorize_voice_note_delete(
-      :'voice_note_id'::uuid);
+      current_setting('test.voice_note_id')::uuid);
     raise exception 'receiver unexpectedly authorized to delete sender recording';
   exception when insufficient_privilege then
     null;
@@ -69,12 +70,12 @@ select set_config('request.jwt.claim.sub','33333333-3333-4333-8333-333333333333'
 do $$
 begin
   if (select count(*) from public.conversation_voice_notes
-      where id=:'voice_note_id'::uuid) <> 0 then
+      where id=current_setting('test.voice_note_id')::uuid) <> 0 then
     raise exception 'unrelated user can read voice-note metadata';
   end if;
   begin
     perform * from public.joyheart_authorize_voice_note(
-      :'voice_note_id'::uuid);
+      current_setting('test.voice_note_id')::uuid);
     raise exception 'unrelated user unexpectedly authorized for playback';
   exception when insufficient_privilege then
     null;
@@ -89,7 +90,7 @@ reset role;
 do $$
 begin
   if (select deleted_at is null from public.conversation_voice_notes
-      where id=:'voice_note_id'::uuid) then
+      where id=current_setting('test.voice_note_id')::uuid) then
     raise exception 'sender deletion RPC did not soft-delete the note';
   end if;
 end $$;
