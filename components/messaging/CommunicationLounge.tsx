@@ -9,7 +9,7 @@ type CallPermission = "none" | "audio" | "video";
 const MAX_RECORDING_MS = 120_000;
 const RECORDING_TYPES = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus", "audio/aac"];
 
-export default function CommunicationLounge({ conversationId, currentUserId, otherMemberId, closed, otherName, otherPhotoUrl, otherMemberOnline, callRequest, open, onDraft, onClose }: { conversationId: string; currentUserId: string; otherMemberId: string; otherMemberOnline: boolean; closed: boolean; otherName: string; otherPhotoUrl?: string | null; callRequest: { type: "audio" | "video"; id: number } | null; open: boolean; onDraft: (text: string) => void; onClose: () => void }) {
+export default function CommunicationLounge({ voiceNotesExpanded = false, conversationId, currentUserId, otherMemberId, closed, otherName, otherPhotoUrl, otherMemberOnline, callRequest, open, onDraft, onClose }: { voiceNotesExpanded?: boolean; conversationId: string; currentUserId: string; otherMemberId: string; otherMemberOnline: boolean; closed: boolean; otherName: string; otherPhotoUrl?: string | null; callRequest: { type: "audio" | "video"; id: number } | null; open: boolean; onDraft: (text: string) => void; onClose: () => void }) {
  const [myCallPermission]=useState<CallPermission>("video");
  const [partnerCallPermission]=useState<CallPermission>("video");
  const [permissionsLoaded]=useState(true);
@@ -56,7 +56,7 @@ export default function CommunicationLounge({ conversationId, currentUserId, oth
   {open ? <>
   <div className="communication-lounge-heading"><div><span className="communication-eyebrow">JOYHEART CONNECTION</span><h2>Calls and voice notes</h2></div><button type="button" className="communication-lounge-close" onClick={onClose} aria-label="Close connection lounge">Close ×</button></div>
   {!closed?<details className="communication-accordion"><summary>Opening Acts · Get to know {otherName}</summary><OpeningActs conversationId={conversationId} otherName={otherName} onDraft={onDraft} onClose={onClose}/></details>:<p className="communication-notice" role="status">This conversation is closed. You can still remove voice notes you sent.</p>}
-  <details className="communication-accordion communication-voice-notes"><summary>Private voice notes · Record or listen</summary><div><span>Record up to 2 minutes or choose an audio file. Only active members of this match can play it.</span>
+  <details className="communication-accordion communication-voice-notes" open={voiceNotesExpanded}><summary>Private voice notes · Record or listen</summary><div><span>Record up to 2 minutes or choose an audio file. Only active members of this match can play it.</span>
    <div className="communication-actions" role="group" aria-label="Record or upload a private voice note">
     {!recording?<button type="button" className="member-action secondary" disabled={closed||voiceBusy||!voiceNotesAvailable} onClick={()=>void startRecording()}>{voiceBusy?"Working…":voiceNotesAvailable?"Record voice note":"Voice notes unavailable"}</button>:<><button type="button" className="member-action secondary" onClick={()=>stopRecording(false)}>Stop and send</button><button type="button" className="member-action secondary" onClick={()=>stopRecording(true)}>Discard</button></>}
     <label className={"member-action secondary"+(!voiceNotesAvailable||closed||voiceBusy?" disabled":"")} htmlFor="communication-voice-file" aria-disabled={!voiceNotesAvailable||closed||voiceBusy}>{voiceBusy?"Working…":"Choose audio"}</label>
