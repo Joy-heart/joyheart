@@ -47,6 +47,11 @@ begin
     end if;
   end loop;
 
+  if pg_catalog.has_table_privilege('service_role', 'public.billing_audit_events', 'UPDATE')
+     or pg_catalog.has_table_privilege('service_role', 'public.billing_audit_events', 'DELETE') then
+    raise exception 'Billing audit events must be append-only for service_role';
+  end if;
+
   if (select count(*) from public.membership_plans) <> 3 then
     raise exception 'Expected exactly three initial membership plans';
   end if;
