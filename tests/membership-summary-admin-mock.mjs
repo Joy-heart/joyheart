@@ -13,8 +13,8 @@ export function createSupabaseAdminClient() {
         order(column, options) { query.orders.push([column, options]); return chain; },
         limit() { return chain; },
         range(from, to) { query.range = [from, to]; return chain; },
-        maybeSingle() { membershipAdmin.queries.push(query); const error = membershipAdmin.errors[table]; return Promise.resolve({ data: query.result.data?.[0] ?? null, error: error ?? query.result.error ?? null }); },
-        then(resolve, reject) { membershipAdmin.queries.push(query); const error = membershipAdmin.errors[table]; const rows = query.result.data ?? [];
+        maybeSingle() { membershipAdmin.queries.push(query); const configuredError = membershipAdmin.errors[table]; const error = typeof configuredError === "function" ? configuredError(query) : configuredError; return Promise.resolve({ data: query.result.data?.[0] ?? null, error: error ?? query.result.error ?? null }); },
+        then(resolve, reject) { membershipAdmin.queries.push(query); const configuredError = membershipAdmin.errors[table]; const error = typeof configuredError === "function" ? configuredError(query) : configuredError; const rows = query.result.data ?? [];
           const data = query.range ? rows.slice(query.range[0], query.range[1] + 1) : rows;
           return Promise.resolve({ data, error: error ?? query.result.error ?? null }).then(resolve, reject); },
       };
