@@ -209,7 +209,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = pg_catalog, public
-as $
+as $$
 begin
   if new.provider is distinct from old.provider
      or new.provider_event_reference is distinct from old.provider_event_reference
