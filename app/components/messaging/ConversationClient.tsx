@@ -83,6 +83,30 @@ export default function ConversationClient({ conversationId, matchId, currentUse
   const lastTypingSent = useRef(0);
   const typingLink = useRef<TypingLink>("joining");
 
+
+  // Android keyboards can shrink the visual viewport without updating 100dvh.
+  // Publish the live visual viewport height so the composer stays directly above the keyboard.
+  useEffect(() => {
+    const root = document.documentElement;
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const updateViewport = () => {
+      root.style.setProperty("--joyheart-visual-viewport-height", Math.round(viewport.height) + "px");
+      root.style.setProperty("--joyheart-visual-viewport-offset-top", Math.round(viewport.offsetTop) + "px");
+    };
+    updateViewport();
+    viewport.addEventListener("resize", updateViewport);
+    viewport.addEventListener("scroll", updateViewport);
+    window.addEventListener("resize", updateViewport);
+    return () => {
+      viewport.removeEventListener("resize", updateViewport);
+      viewport.removeEventListener("scroll", updateViewport);
+      window.removeEventListener("resize", updateViewport);
+      root.style.removeProperty("--joyheart-visual-viewport-height");
+      root.style.removeProperty("--joyheart-visual-viewport-offset-top");
+    };
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
     let urls: string[] = [];
