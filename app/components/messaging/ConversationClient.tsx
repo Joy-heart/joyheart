@@ -13,7 +13,8 @@ import { isSupportedPhotoFile } from "@/app/lib/photos/photo-mime";
 import ConversationMenu from "@/app/components/messaging/ConversationMenu";
 import CommunicationLounge from "@/components/messaging/CommunicationLounge";
 
-type ChatImage = { id: string; messageId: string; position: number | null; width: number | null; height: number | null; caption: string };\ntype CallHistoryItem = { id: string; caller_id: string; callee_id: string; call_type: "audio" | "video"; status: "ended" | "rejected" | "missed"; created_at: string; started_at: string | null; ended_at: string | null };
+type ChatImage = { id: string; messageId: string; position: number | null; width: number | null; height: number | null; caption: string };
+type CallHistoryItem = { id: string; caller_id: string; callee_id: string; call_type: "audio" | "video"; status: "ended" | "rejected" | "missed"; created_at: string; started_at: string | null; ended_at: string | null };
 type ImageDraft = { key: string; previewUrl: string; status: "uploading" | "ready" | "error"; id?: string; width?: number; height?: number; file?: File };
 
 export type { ChatMessage };
@@ -60,7 +61,8 @@ export default function ConversationClient({ conversationId, matchId, currentUse
   const [prefs, setPrefs] = useState(initialPrefs);
   const [menuOpen, setMenuOpen] = useState(false);
   const [communicationOpen, setCommunicationOpen] = useState(false);
-  const [callRequest, setCallRequest] = useState<{ type: "audio" | "video"; id: number } | null>(null);\n  const [callHistory, setCallHistory] = useState<CallHistoryItem[]>([]);
+  const [callRequest, setCallRequest] = useState<{ type: "audio" | "video"; id: number } | null>(null);
+  const [callHistory, setCallHistory] = useState<CallHistoryItem[]>([]);
   const [otherMemberOnline, setOtherMemberOnline] = useState(false);
   const [undoPrefs, setUndoPrefs] = useState<ConversationPrefs | null>(null);
   const [reactions, setReactions] = useState<MessageReaction[]>([]);
