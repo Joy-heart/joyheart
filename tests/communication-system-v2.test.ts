@@ -109,7 +109,7 @@ test("communication lounge is integrated additively without replacing existing c
   assert.match(page, /@\/app\/components\/messaging\/ConversationClient/);
   assert.match(client, /import CommunicationLounge from "@\/components\/messaging\/CommunicationLounge"/);
   assert.doesNotMatch(client, /<OpeningActs /);
-  assert.match(client, /<CommunicationLounge open=\{communicationOpen\} conversationId=\{conversationId\}/);
+  assert.match(client, /<CommunicationLounge voiceNotesExpanded=\{voiceNotesExpanded\} open=\{communicationOpen\} conversationId=\{conversationId\}/);\n  assert.match(client, /setVoiceNotesExpanded\(true\); setCommunicationOpen\(true\)/);\n  assert.match(lounge, /<details className="communication-accordion communication-voice-notes" open=\{voiceNotesExpanded\}>/);
   assert.doesNotMatch(migration, /prompt_rounds|prompt_responses|joyheart_begin_prompt_round|joyheart_submit_prompt_response/);
   assert.match(client, /joyheart_send_message/);
   assert.match(client, /toggleReaction/);
