@@ -36,3 +36,13 @@ test("mobile inbox keeps matches horizontally scrollable and conversation action
   assert.match(css, /\.inbox-page \.inbox-row-actions \.member-action\s*\{[^}]*min-height:\s*32px\s*!important/s);
   assert.match(css, /\.inbox-page \.inbox-last-message\s*\{[\s\S]*?text-overflow:\s*ellipsis/s);
 });
+
+
+test("inbox previews are single tap targets with latest message and unread context", () => {
+  const desk = readFileSync(new URL("../app/components/messaging/ConversationDesk.tsx", import.meta.url), "utf8");
+  assert.match(desk, /className="inbox-row-main" href=\{["']?\/?/);
+  assert.match(desk, /className="inbox-preview-unread"/);
+  assert.match(css, /\.inbox-row-main\s*\{/);
+  assert.match(css, /\.inbox-row-main \.inbox-last-message\s*\{[^}]*text-overflow:\s*ellipsis/s);
+  assert.match(css, /\.inbox-row-actions\s*\{\s*display:\s*none\s*!important;/);
+});
