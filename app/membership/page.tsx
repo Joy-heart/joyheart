@@ -1,4 +1,13 @@
-import PublicPage from "@/app/components/public/PublicPage";
+import PricingProposalPage from "@/app/components/public/PricingProposalPage";
 import { createPublicPageMetadata } from "@/app/lib/public-page-metadata";
-export const metadata = createPublicPageMetadata("Membership Plans", "Explore JoyHeart membership information and confirmed subscription details.", "/membership", false);
-export default function Page() { return <PublicPage page="membership" />; }
+
+export const metadata = createPublicPageMetadata(
+  "JoyHeart Membership & Boost Pricing",
+  "Compare proposed JoyHeart Free, Premium and Elite membership plans and optional profile Boost packages. Payments are not yet available.",
+  "/membership",
+  false,
+);
+
+export default function Page() {
+  return <PricingProposalPage />;
+}
