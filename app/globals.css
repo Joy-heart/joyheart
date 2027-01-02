@@ -4761,3 +4761,13 @@ body:has(.chat-layout) .joyheart-notices > * { pointer-events:auto; }
     white-space: nowrap !important;
   }
 }
+
+
+/* Keep the final message or call-history card scrollable fully above the mobile composer. */
+@media (max-width: 760px) {
+  .chat-layout .chat-messages {
+    padding-bottom: calc(132px + env(safe-area-inset-bottom)) !important;
+    scroll-padding-bottom: calc(132px + env(safe-area-inset-bottom));
+    overscroll-behavior-y: contain;
+  }
+}
