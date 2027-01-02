@@ -5,6 +5,10 @@ do $$
 declare
   table_name text;
 begin
+  if not exists (select 1 from pg_catalog.pg_roles where rolname = 'service_role' and rolbypassrls) then
+    raise exception 'service_role must retain BYPASSRLS for server-only billing access';
+  end if;
+
   foreach table_name in array array[
     'membership_plans',
     'membership_prices',
@@ -22,6 +26,13 @@ begin
         and c.relrowsecurity is true and c.relforcerowsecurity is true
     ) then
       raise exception 'RLS not enabled and forced for %', table_name;
+    end if;
+
+    if not pg_catalog.has_table_privilege('service_role', 'public.' || table_name, 'SELECT')
+       or not pg_catalog.has_table_privilege('service_role', 'public.' || table_name, 'INSERT')
+       or not pg_catalog.has_table_privilege('service_role', 'public.' || table_name, 'UPDATE')
+       or not pg_catalog.has_table_privilege('service_role', 'public.' || table_name, 'DELETE') then
+      raise exception 'service_role is missing explicit server access on %', table_name;
     end if;
 
     if pg_catalog.has_table_privilege('anon', 'public.' || table_name, 'SELECT')
