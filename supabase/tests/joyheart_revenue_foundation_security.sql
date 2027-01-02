@@ -426,4 +426,49 @@ begin
 end
 $;
 
+-- Replaying the same source cannot create duplicate entitlement grants.
+do $
+begin
+  insert into public.member_entitlements(
+    member_id, entitlement_key, source_type, source_subscription_id, starts_at
+  ) values (
+    '11111111-1111-4111-8111-111111111111',
+    'premium.discovery', 'subscription',
+    'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', pg_catalog.now()
+  );
+
+  begin
+    insert into public.member_entitlements(
+      member_id, entitlement_key, source_type, source_subscription_id, starts_at
+    ) values (
+      '11111111-1111-4111-8111-111111111111',
+      'premium.discovery', 'subscription',
+      'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', pg_catalog.now()
+    );
+    raise exception 'Duplicate subscription entitlement grant unexpectedly accepted';
+  exception when unique_violation then null;
+  end;
+
+  insert into public.member_entitlements(
+    member_id, entitlement_key, source_type, source_payment_attempt_id, starts_at
+  ) values (
+    '11111111-1111-4111-8111-111111111111',
+    'premium.one_time', 'one_time_purchase',
+    'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', pg_catalog.now()
+  );
+
+  begin
+    insert into public.member_entitlements(
+      member_id, entitlement_key, source_type, source_payment_attempt_id, starts_at
+    ) values (
+      '11111111-1111-4111-8111-111111111111',
+      'premium.one_time', 'one_time_purchase',
+      'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', pg_catalog.now()
+    );
+    raise exception 'Duplicate one-time payment entitlement unexpectedly accepted';
+  exception when unique_violation then null;
+  end;
+end
+$;
+
 select 'JOYHEART_REVENUE_FOUNDATION_SECURITY_OK' as result;
