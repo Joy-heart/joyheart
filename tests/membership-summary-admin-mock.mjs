@@ -4,7 +4,7 @@ export function createSupabaseAdminClient() {
   if (membershipAdmin.throws) throw new Error("service role unavailable");
   return {
     from(table) {
-      const query = { table, filters: [], result: membershipAdmin.results[table] ?? { data: [], error: null } };
+      const query = { table, filters: [], range: null, result: membershipAdmin.results[table] ?? { data: [], error: null } };
       const chain = {
         select() { return chain; },
         eq(column, value) { query.filters.push([column, "eq", value]); return chain; },
@@ -12,8 +12,11 @@ export function createSupabaseAdminClient() {
         is(column, value) { query.filters.push([column, "is", value]); return chain; },
         order() { return chain; },
         limit() { return chain; },
+        range(from, to) { query.range = [from, to]; return chain; },
         maybeSingle() { membershipAdmin.queries.push(query); const error = membershipAdmin.errors[table]; return Promise.resolve({ data: query.result.data?.[0] ?? null, error: error ?? query.result.error ?? null }); },
-        then(resolve, reject) { membershipAdmin.queries.push(query); const error = membershipAdmin.errors[table]; return Promise.resolve({ data: query.result.data ?? [], error: error ?? query.result.error ?? null }).then(resolve, reject); },
+        then(resolve, reject) { membershipAdmin.queries.push(query); const error = membershipAdmin.errors[table]; const rows = query.result.data ?? [];
+          const data = query.range ? rows.slice(query.range[0], query.range[1] + 1) : rows;
+          return Promise.resolve({ data, error: error ?? query.result.error ?? null }).then(resolve, reject); },
       };
       return chain;
     },
