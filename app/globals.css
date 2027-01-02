@@ -4771,3 +4771,28 @@ body:has(.chat-layout) .joyheart-notices > * { pointer-events:auto; }
     overscroll-behavior-y: contain;
   }
 }
+
+
+/* Android keyboard-aware chat sizing: follow the visual viewport, not the layout viewport. */
+@media (max-width: 640px) {
+  .chat-layout.member-panel {
+    height: calc(var(--joyheart-visual-viewport-height, 100dvh) - 80px - env(safe-area-inset-bottom)) !important;
+    max-height: calc(var(--joyheart-visual-viewport-height, 100dvh) - 80px - env(safe-area-inset-bottom)) !important;
+    min-height: 0 !important;
+  }
+  .chat-layout.member-panel > .chat-main-column {
+    height: 100% !important;
+    min-height: 0 !important;
+    max-height: 100% !important;
+  }
+  .chat-layout.member-panel > .chat-main-column > .chat-messages {
+    min-height: 0 !important;
+    max-height: none !important;
+    flex: 1 1 0 !important;
+  }
+  .chat-layout.member-panel > .chat-main-column > .chat-compose {
+    flex: 0 0 auto !important;
+    position: relative !important;
+    bottom: auto !important;
+  }
+}
