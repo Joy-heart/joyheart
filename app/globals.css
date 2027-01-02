@@ -4409,3 +4409,18 @@ body:has(.chat-layout) .joyheart-notices > * { pointer-events:auto; }
   .inbox-page .inbox-last-message { font-size: .8rem !important; }
   .inbox-page .inbox-status { font-size: .68rem !important; }
 }
+
+
+/* Keep the final inbox conversation fully reachable above the fixed member bar. */
+@media (max-width: 640px) {
+  .member-route-shell .inbox-page {
+    padding-bottom: calc(104px + env(safe-area-inset-bottom)) !important;
+    scroll-padding-bottom: calc(104px + env(safe-area-inset-bottom));
+  }
+  .member-route-shell .inbox-page .inbox-panel {
+    margin-bottom: 0 !important;
+  }
+  .member-route-shell .inbox-page .inbox-row:last-child {
+    margin-bottom: 8px !important;
+  }
+}
