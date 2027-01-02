@@ -150,7 +150,7 @@ export default function ConversationDesk({ items, prefsAvailable, userId }: { it
       <div className="inbox-section-heading"><h2 id="new-matches-heading">Your matches</h2><span>{rows.length}</span></div>
       <div className="new-match-strip">
         {recentMatches.map((item) => <Link className="new-match-person" href={"/messages/" + item.conversationId} key={item.conversationId} aria-label={"Open chat with " + item.displayName}>
-          <span className="new-match-avatar">{photos[item.otherMemberId] ? <img src={photos[item.otherMemberId]} alt="" /> : initials(item.displayName)}</span><span>{item.displayName}{(matchNameCounts.get(item.displayName) ?? 0) > 1 ? " · " + item.place : ""}</span>
+          <span className="new-match-avatar">{photos[item.otherMemberId] ? <img src={photos[item.otherMemberId]} alt="" /> : initials(item.displayName)}</span><span className="new-match-label"><strong>{item.displayName}</strong>{(matchNameCounts.get(item.displayName) ?? 0) > 1 ? <small>{item.place}</small> : null}</span>
         </Link>)}
       </div>
     </section> : null}
