@@ -1,0 +1,159 @@
+name: JoyHeart voice-notes-only migration validation
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "supabase/migrations/20270102090000_joyheart_voice_notes_only.sql"
+      - "supabase/migrations/20261220120000_joyheart_communication_system_v2_draft.sql"
+      - "supabase/tests/fixtures/communication_system_v2_fixture.sql"
+      - ".github/workflows/voice-notes-migration-validation.yml"
+  push:
+    branches:
+      - "feat/**"
+      - "fix/**"
+    paths:
+      - "supabase/migrations/20270102090000_joyheart_voice_notes_only.sql"
+      - "supabase/migrations/20261220120000_joyheart_communication_system_v2_draft.sql"
+      - "supabase/tests/fixtures/communication_system_v2_fixture.sql"
+      - ".github/workflows/voice-notes-migration-validation.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate-voice-notes-migration:
+    name: Clean and V2-upgraded database paths
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: joyheart_voice_notes_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d joyheart_voice_notes_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: joyheart_voice_notes_test
+    steps:
+      - name: Check out pull request branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+
+      - name: Apply voice-notes-only migration to clean prerequisite fixture
+        run: |
+          psql -v ON_ERROR_STOP=1 -f supabase/tests/fixtures/communication_system_v2_fixture.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20270102090000_joyheart_voice_notes_only.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20270102090000_joyheart_voice_notes_only.sql
+
+      - name: Verify clean-path schema, privacy, grants and isolation
+        run: |
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          do $$
+          begin
+            if to_regclass('public.conversation_voice_notes') is null then
+              raise exception 'voice-note table was not created';
+            end if;
+            if to_regclass('public.call_sessions') is not null
+               or to_regclass('public.conversation_call_permissions') is not null then
+              raise exception 'voice-note migration unexpectedly created call tables';
+            end if;
+            if not (select relrowsecurity and relforcerowsecurity
+                    from pg_class where oid='public.conversation_voice_notes'::regclass) then
+              raise exception 'voice-note RLS is not enabled and forced';
+            end if;
+            if (select public from storage.buckets
+                where id='joyheart-private-voice-notes') is distinct from false then
+              raise exception 'voice-note bucket is not private';
+            end if;
+            if not has_table_privilege('authenticated',
+                 'public.conversation_voice_notes','SELECT') then
+              raise exception 'authenticated read privilege missing';
+            end if;
+            if has_table_privilege('authenticated',
+                 'public.conversation_voice_notes','INSERT')
+               or has_table_privilege('authenticated',
+                 'public.conversation_voice_notes','UPDATE')
+               or has_table_privilege('authenticated',
+                 'public.conversation_voice_notes','DELETE') then
+              raise exception 'authenticated direct write privilege unexpectedly granted';
+            end if;
+            if not has_function_privilege('service_role',
+                 'public.joyheart_server_prepare_voice_note_upload(uuid,uuid,text,bigint,integer)','EXECUTE') then
+              raise exception 'service-role upload RPC privilege missing';
+            end if;
+            if has_function_privilege('authenticated',
+                 'public.joyheart_server_prepare_voice_note_upload(uuid,uuid,text,bigint,integer)','EXECUTE') then
+              raise exception 'authenticated can execute server upload RPC';
+            end if;
+            if not exists (
+              select 1 from pg_constraint
+              where conrelid='public.conversation_voice_notes'::regclass
+                and conname='conversation_voice_notes_mime_type_check'
+                and pg_get_constraintdef(oid) like '%audio/aac%'
+            ) then
+              raise exception 'AAC MIME constraint missing';
+            end if;
+          end $$;
+          SQL
+
+      - name: Create compatibility database with earlier V2 draft applied
+        run: |
+          createdb joyheart_voice_notes_v2_compat
+          psql -d joyheart_voice_notes_v2_compat -v ON_ERROR_STOP=1 \
+            -f supabase/tests/fixtures/communication_system_v2_fixture.sql
+          psql -d joyheart_voice_notes_v2_compat -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261220120000_joyheart_communication_system_v2_draft.sql
+
+      - name: Apply voice-notes-only migration over earlier V2 draft
+        run: |
+          psql -d joyheart_voice_notes_v2_compat -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20270102090000_joyheart_voice_notes_only.sql
+          psql -d joyheart_voice_notes_v2_compat -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20270102090000_joyheart_voice_notes_only.sql
+
+      - name: Verify compatibility path preserves call tables and voice-note security
+        run: |
+          psql -d joyheart_voice_notes_v2_compat -v ON_ERROR_STOP=1 <<'SQL'
+          do $$
+          begin
+            if to_regclass('public.call_sessions') is null
+               or to_regclass('public.conversation_call_permissions') is null then
+              raise exception 'earlier V2 call tables were not preserved';
+            end if;
+            if not (select relrowsecurity and relforcerowsecurity
+                    from pg_class where oid='public.conversation_voice_notes'::regclass) then
+              raise exception 'voice-note RLS is not enabled and forced';
+            end if;
+            if (select count(*) from pg_trigger
+                where tgrelid='public.conversation_voice_notes'::regclass
+                  and not tgisinternal
+                  and tgname in ('voice_notes_v2_write_guard','voice_notes_write_guard')) <> 1 then
+              raise exception 'expected exactly one active voice-note write guard';
+            end if;
+            if (select count(*) from pg_constraint
+                where conrelid='public.conversation_voice_notes'::regclass
+                  and contype='c'
+                  and pg_get_constraintdef(oid) ilike '%mime_type%') <> 1 then
+              raise exception 'unexpected MIME check constraints remain';
+            end if;
+          end $$;
+          SQL
