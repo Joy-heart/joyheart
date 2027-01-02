@@ -11,6 +11,8 @@ on:
       - "app/lib/billing/**"
       - "app/api/membership/**"
       - "app/api/staff/billing/**"
+      - "app/staff/billing/**"
+      - "app/components/staff/StaffBillingOversight.tsx"
       - "app/api/staff/billing/**"
       - "tests/billing-entitlements.test.ts"
       - "tests/membership-summary-*.mjs"
