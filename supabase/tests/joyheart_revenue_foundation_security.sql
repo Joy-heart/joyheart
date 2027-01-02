@@ -285,4 +285,90 @@ begin
 end
 $$;
 
+-- Webhook events are deduplicated and follow a guarded processing lifecycle.
+insert into public.payment_webhook_events(
+  provider, provider_event_reference, payload_sha256
+) values (
+  'mpesa', 'joyheart-webhook-fixture-processed-01',
+  'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+);
+
+do $
+declare
+  event_id uuid;
+begin
+  select id into event_id
+  from public.payment_webhook_events
+  where provider = 'mpesa'
+    and provider_event_reference = 'joyheart-webhook-fixture-processed-01';
+
+  begin
+    insert into public.payment_webhook_events(
+      provider, provider_event_reference, payload_sha256
+    ) values (
+      'mpesa', 'joyheart-webhook-fixture-processed-01',
+      'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'
+    );
+    raise exception 'Duplicate provider webhook event unexpectedly accepted';
+  exception when unique_violation then null;
+  end;
+
+  update public.payment_webhook_events
+  set processing_status = 'processing'
+  where id = event_id;
+
+  update public.payment_webhook_events
+  set processing_status = 'processed',
+      processed_at = pg_catalog.now()
+  where id = event_id;
+
+  begin
+    update public.payment_webhook_events
+    set payload_sha256 = 'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc'
+    where id = event_id;
+    raise exception 'Webhook payload digest unexpectedly changed';
+  exception when check_violation then null;
+  end;
+
+  begin
+    update public.payment_webhook_events
+    set processing_status = 'processing',
+        processed_at = null
+    where id = event_id;
+    raise exception 'Processed webhook unexpectedly reopened';
+  exception when check_violation then null;
+  end;
+end
+$;
+
+insert into public.payment_webhook_events(
+  provider, provider_event_reference, payload_sha256
+) values (
+  'mpesa', 'joyheart-webhook-fixture-retry-01',
+  'dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd'
+);
+
+do $
+declare
+  event_id uuid;
+begin
+  select id into event_id
+  from public.payment_webhook_events
+  where provider = 'mpesa'
+    and provider_event_reference = 'joyheart-webhook-fixture-retry-01';
+
+  update public.payment_webhook_events
+  set processing_status = 'failed',
+      processed_at = pg_catalog.now(),
+      safe_error_code = 'TEMPORARY_FAILURE'
+  where id = event_id;
+
+  update public.payment_webhook_events
+  set processing_status = 'processing',
+      processed_at = null,
+      safe_error_code = null
+  where id = event_id;
+end
+$;
+
 select 'JOYHEART_REVENUE_FOUNDATION_SECURITY_OK' as result;
