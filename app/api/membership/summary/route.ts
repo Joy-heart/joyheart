@@ -49,6 +49,7 @@ export async function GET(_request: NextRequest) {
         .eq("member_id", userId)
         .in("status", ["active", "trialing"])
         .order("created_at", { ascending: false })
+        .order("id", { ascending: true })
         .range(offset, offset + BILLING_PAGE_SIZE - 1);
       if (error) throw error;
       subscriptions.push(...(data ?? []));
@@ -77,9 +78,10 @@ export async function GET(_request: NextRequest) {
     for (let offset = 0; ; offset += BILLING_PAGE_SIZE) {
       const { data, error } = await admin
         .from("member_entitlements")
-        .select("member_id, entitlement_key, source_type, source_subscription_id, starts_at, ends_at, revoked_at")
+        .select("id, member_id, entitlement_key, source_type, source_subscription_id, starts_at, ends_at, revoked_at")
         .eq("member_id", userId)
         .is("revoked_at", null)
+        .order("id", { ascending: true })
         .range(offset, offset + BILLING_PAGE_SIZE - 1);
       if (error) throw error;
       entitlementRows.push(...(data ?? []));
