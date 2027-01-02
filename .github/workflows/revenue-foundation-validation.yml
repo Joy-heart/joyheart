@@ -17,6 +17,9 @@ on:
       - "supabase/migrations/20270101090000_joyheart_revenue_foundation.sql"
       - "supabase/tests/fixtures/joyheart_revenue_foundation_fixture.sql"
       - "supabase/tests/joyheart_revenue_foundation_security.sql"
+      - "app/lib/billing/**"
+      - "app/api/membership/**"
+      - "tests/billing-entitlements.test.ts"
       - ".github/workflows/revenue-foundation-validation.yml"
 
 permissions:
