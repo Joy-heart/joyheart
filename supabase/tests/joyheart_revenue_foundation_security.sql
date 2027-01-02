@@ -384,7 +384,7 @@ insert into public.payment_attempts(
   '12121212-1212-4121-8121-121212121212', 'joyheart-security-fixture-04'
 );
 
-do $
+do $$
 begin
   begin
     insert into public.member_entitlements(
@@ -411,7 +411,7 @@ insert into public.member_entitlements(
   'one_time_purchase', 'ffffffff-ffff-4fff-8fff-ffffffffffff', pg_catalog.now()
 );
 
-do $
+do $$
 begin
   begin
     insert into public.member_entitlements(
@@ -426,8 +426,22 @@ begin
 end
 $;
 
+-- Use a succeeded payment fixture so the trusted paid-entitlement guard
+-- permits the first grant; replay must then fail only on source idempotency.
+insert into public.payment_attempts(
+  id, member_id, price_id, provider, amount_minor, currency_code,
+  status, idempotency_key, merchant_reference
+) values (
+  'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+  '11111111-1111-4111-8111-111111111111',
+  (select id from public.membership_prices where plan_key = 'premium' limit 1),
+  'mpesa', 19900, 'KES', 'succeeded',
+  'ffffffff-ffff-4fff-8fff-ffffffffffff',
+  'joyheart-security-fixture-paid-04'
+);
+
 -- Replaying the same source cannot create duplicate entitlement grants.
-do $
+do $$
 begin
   insert into public.member_entitlements(
     member_id, entitlement_key, source_type, source_subscription_id, starts_at
@@ -454,7 +468,7 @@ begin
   ) values (
     '11111111-1111-4111-8111-111111111111',
     'premium.one_time', 'one_time_purchase',
-    'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', pg_catalog.now()
+    'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', pg_catalog.now()
   );
 
   begin
@@ -463,7 +477,7 @@ begin
     ) values (
       '11111111-1111-4111-8111-111111111111',
       'premium.one_time', 'one_time_purchase',
-      'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', pg_catalog.now()
+      'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', pg_catalog.now()
     );
     raise exception 'Duplicate one-time payment entitlement unexpectedly accepted';
   exception when unique_violation then null;
