@@ -111,6 +111,26 @@ test("finds a current subscription beyond the first 500 records", async () => {
   assert.ok(subscriptionQueries.every((item) => item.orders.some(([column]) => column === "created_at") && item.orders.some(([column]) => column === "id")));
 });
 
+test("fails closed when a later entitlement page fails", async () => {
+  membershipAuth.user = memberA;
+  membershipAdmin.results.member_entitlements = { data: Array.from({ length: 501 }, () => ({
+    member_id: memberA.id,
+    entitlement_key: "discovery.advanced_filters",
+    source_type: "promotion",
+    source_subscription_id: null,
+    starts_at: "2027-01-01T00:00:00Z",
+    ends_at: null,
+    revoked_at: null,
+  })) };
+  membershipAdmin.errors.member_entitlements = (query: { range: [number, number] | null }) =>
+    query.range?.[0] === 500 ? new Error("second page failed") : null;
+  membershipAdmin.results.membership_plans = { data: [{ plan_key: "free", display_name: "Free", is_active: true, feature_catalogue: {} }] };
+
+  const response = await GET(request() as never);
+  assert.equal(response.status, 503);
+  assert.match((await response.json()).error, /temporarily unavailable/i);
+});
+
 test("fails closed when the service-role client is unavailable", async () => {
   membershipAuth.user = memberA;
   membershipAdmin.throws = true;
