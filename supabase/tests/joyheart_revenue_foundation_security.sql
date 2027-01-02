@@ -194,4 +194,42 @@ begin
 end
 $$;
 
+-- Payment attempts must preserve the selected catalogue amount and currency.
+do $
+declare
+  premium_price_id uuid;
+begin
+  select id into premium_price_id
+  from public.membership_prices
+  where plan_key = 'premium'
+  limit 1;
+
+  begin
+    insert into public.payment_attempts(
+      member_id, price_id, provider, amount_minor, currency_code,
+      idempotency_key, merchant_reference
+    ) values (
+      '22222222-2222-4222-8222-222222222222',
+      premium_price_id, 'mpesa', 20000, 'KES',
+      'dddddddd-dddd-4ddd-8ddd-dddddddddddd', 'joyheart-security-fixture-02'
+    );
+    raise exception 'Payment attempt accepted an amount different from its price';
+  exception when foreign_key_violation then null;
+  end;
+
+  begin
+    insert into public.payment_attempts(
+      member_id, price_id, provider, amount_minor, currency_code,
+      idempotency_key, merchant_reference
+    ) values (
+      '22222222-2222-4222-8222-222222222222',
+      premium_price_id, 'mpesa', 19900, 'USD',
+      'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', 'joyheart-security-fixture-03'
+    );
+    raise exception 'Payment attempt accepted a currency different from its price';
+  exception when foreign_key_violation then null;
+  end;
+end
+$;
+
 select 'JOYHEART_REVENUE_FOUNDATION_SECURITY_OK' as result;
