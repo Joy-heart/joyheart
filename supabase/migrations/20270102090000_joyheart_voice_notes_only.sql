@@ -131,6 +131,9 @@ end;
 $$;
 alter function private.joyheart_voice_note_write_guard() owner to postgres;
 revoke all on function private.joyheart_voice_note_write_guard() from public,anon,authenticated,service_role;
+-- Remove the equivalent trigger name from the superseded V2 review draft so
+-- the two transaction-local write capabilities cannot conflict.
+drop trigger if exists voice_notes_v2_write_guard on public.conversation_voice_notes;
 drop trigger if exists voice_notes_write_guard on public.conversation_voice_notes;
 create trigger voice_notes_write_guard
 before insert or update or delete on public.conversation_voice_notes
