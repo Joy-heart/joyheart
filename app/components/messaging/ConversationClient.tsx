@@ -61,6 +61,7 @@ export default function ConversationClient({ conversationId, matchId, currentUse
   const [prefs, setPrefs] = useState(initialPrefs);
   const [menuOpen, setMenuOpen] = useState(false);
   const [communicationOpen, setCommunicationOpen] = useState(false);
+  const [voiceNotesExpanded, setVoiceNotesExpanded] = useState(false);
   const [callRequest, setCallRequest] = useState<{ type: "audio" | "video"; id: number } | null>(null);
   const [callHistory, setCallHistory] = useState<CallHistoryItem[]>([]);
   const [otherMemberOnline, setOtherMemberOnline] = useState(false);
@@ -543,7 +544,7 @@ export default function ConversationClient({ conversationId, matchId, currentUse
       <button type="button" className="chat-back" onClick={() => router.push("/matches")} aria-label="Back to matches">‹</button>
       <ChatAvatar name={otherDisplayName} src={avatarDisplay(photos[otherMemberId], photoFailed[otherMemberId] === true) === "photo" ? photos[otherMemberId] ?? null : null} onFail={() => setPhotoFailed((current) => ({ ...current, [otherMemberId]: true }))} />
       <div className="chat-topbar-copy"><strong>{otherDisplayName}</strong>{otherTyping ? <span>typing…</span> : null}</div>
-      {!conversationClosed ? <div className="chat-call-actions" role="group" aria-label="Call this member"><button type="button" className="chat-call-button" aria-label="Start audio call" title="Audio call" onClick={() => { setCallRequest({ type: "audio", id: Date.now() }); setCommunicationOpen(true); }}><ChatIcon name="phone" /></button><button type="button" className="chat-call-button" aria-label="Start video call" title="Video call" onClick={() => { setCallRequest({ type: "video", id: Date.now() }); setCommunicationOpen(true); }}><ChatIcon name="video" /></button></div> : null}
+      {!conversationClosed ? <div className="chat-call-actions" role="group" aria-label="Call this member"><button type="button" className="chat-call-button" aria-label="Start audio call" title="Audio call" onClick={() => { setVoiceNotesExpanded(false); setCallRequest({ type: "audio", id: Date.now() }); setCommunicationOpen(true); }}><ChatIcon name="phone" /></button><button type="button" className="chat-call-button" aria-label="Start video call" title="Video call" onClick={() => { setVoiceNotesExpanded(false); setCallRequest({ type: "video", id: Date.now() }); setCommunicationOpen(true); }}><ChatIcon name="video" /></button></div> : null}
       <button type="button" className="chat-topbar-menu" aria-expanded={menuOpen} aria-controls="conversation-menu" onClick={() => setMenuOpen((open) => !open)} aria-label="Conversation options">⋮</button>
     </header>
     <div className="conversation-toolbar chat-simple-status">
@@ -611,7 +612,7 @@ export default function ConversationClient({ conversationId, matchId, currentUse
     </div>
     {notice && <p className="member-alert" role="status">{notice} {undoPrefs ? <button type="button" onClick={() => { const previous = undoPrefs; setUndoPrefs(null); void updatePrefs(previous); }}>Undo</button> : null}</p>}
     <p className="chat-typing" role="status" aria-live="polite">{otherTyping ? "Typing…" : ""}</p>
-    <CommunicationLounge open={communicationOpen} conversationId={conversationId} currentUserId={currentUserId} otherMemberId={otherMemberId} otherMemberOnline={otherMemberOnline} closed={conversationClosed} otherName={otherDisplayName} otherPhotoUrl={photos[otherMemberId] ?? null} callRequest={callRequest} onDraft={(text) => { setEditing(null); setReplyTo(null); setBody(text); setCommunicationOpen(false); }} onClose={() => setCommunicationOpen(false)} />
+    <CommunicationLounge voiceNotesExpanded={voiceNotesExpanded} open={communicationOpen} conversationId={conversationId} currentUserId={currentUserId} otherMemberId={otherMemberId} otherMemberOnline={otherMemberOnline} closed={conversationClosed} otherName={otherDisplayName} otherPhotoUrl={photos[otherMemberId] ?? null} callRequest={callRequest} onDraft={(text) => { setEditing(null); setReplyTo(null); setBody(text); setCommunicationOpen(false); }} onClose={() => { setCommunicationOpen(false); setVoiceNotesExpanded(false); }} />
     {!conversationClosed && <form className="chat-compose" onSubmit={editing ? saveEdit : sendMessage}>
       {(replyTo || editing) && <div className="chat-compose-context">
         <div className="chat-compose-context-copy">
@@ -627,7 +628,7 @@ export default function ConversationClient({ conversationId, matchId, currentUse
         {draft.status === "error" && draft.file ? <button type="button" onClick={() => void uploadDraft(draft.key, draft.file as File)}>Retry</button> : null}
       </div>)}</div>}
       <textarea aria-label={editing ? "Edit message" : "Your message"} maxLength={4000} placeholder={editing ? "Edit your message…" : "Write a message…"} value={body} onBlur={() => stopTyping()} onChange={(event) => { setBody(event.target.value); noteTyping(); }} />
-      {!editing ? <button type="button" className="member-action secondary chat-voice-open" aria-label="Voice note and call options" title="Voice note" onClick={() => setCommunicationOpen(true)}><ChatIcon name="mic" /></button> : null}
+      {!editing ? <button type="button" className="member-action secondary chat-voice-open" aria-label="Record a voice note" title="Record voice note" onClick={() => { setCallRequest(null); setVoiceNotesExpanded(true); setCommunicationOpen(true); }}><ChatIcon name="mic" /></button> : null}
       {!editing ? <label className="member-action secondary chat-image-picker" aria-label="Add photos" title="Add photos"><ChatIcon name="plus" /><input ref={fileRef} type="file" accept="image/*" multiple onChange={(event) => addImages(event.target.files)} /></label> : null}
       {!editing && images.length > 0 ? <button className="member-action secondary chat-gallery-button" type="button" aria-label="Open conversation photos" title="Open conversation photos" onClick={() => setGalleryOpen(true)}><ChatIcon name="image" /></button> : null}
       <button className="member-action chat-send-button" type="submit" aria-label={editing ? "Save edit" : "Send message"} title={editing ? "Save edit" : "Send message"} disabled={busy || (editing ? !body.trim() : !imageDraftsSendable(body, drafts))}>{busy ? "…" : editing ? "✓" : <ChatIcon name="send" />}</button>
