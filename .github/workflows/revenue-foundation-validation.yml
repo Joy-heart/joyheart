@@ -44,6 +44,8 @@ on:
       - "tests/membership-summary-*.mjs"
       - "tests/membership-summary-route.test.ts"
       - "tests/staff-billing-oversight*"
+      - "tests/staff-access.test.ts"
+      - "tests/staff-dashboard.test.ts"
       - "package.json"
 
 permissions:
@@ -89,3 +91,5 @@ jobs:
         run: npm run test:membership-summary
       - name: Verify staff billing oversight access and privacy
         run: npm run test:staff-billing-oversight
+      - name: Verify staff navigation and dashboard regression tests
+        run: node --experimental-strip-types --test tests/staff-access.test.ts tests/staff-dashboard.test.ts
