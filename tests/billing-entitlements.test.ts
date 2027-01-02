@@ -50,6 +50,11 @@ test("respects entitlement start, end, and revocation timestamps", () => {
   assert.deepEqual(resolveEffectiveEntitlements({ memberId: "member-1", entitlements: [{ ...entitlement, revoked_at: "2027-01-01T11:00:00.000Z" }], subscriptions: [subscription], now }), []);
 });
 
+test("fails closed for one-time purchases until successful payment is verified", () => {
+  const purchase = { ...entitlement, source_type: "one_time_purchase" as const, source_subscription_id: null };
+  assert.deepEqual(resolveEffectiveEntitlements({ memberId: "member-1", entitlements: [purchase], subscriptions: [], now }), []);
+});
+
 test("accepts current non-subscription grants without a subscription row", () => {
   const promo = { ...entitlement, source_type: "promotion" as const, source_subscription_id: null };
   assert.deepEqual(resolveEffectiveEntitlements({ memberId: "member-1", entitlements: [promo], subscriptions: [], now }), ["discovery.advanced_filters"]);
