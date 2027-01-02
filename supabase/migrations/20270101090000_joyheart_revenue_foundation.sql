@@ -85,7 +85,8 @@ create table public.member_subscriptions (
   constraint member_subscriptions_period_check
     check (current_period_end is null or current_period_start is null or current_period_end > current_period_start),
   constraint member_subscriptions_paid_provider_check
-    check (status not in ('active', 'trialing') or plan_key = 'free' or provider is not null)
+    check (status not in ('active', 'trialing') or plan_key = 'free' or provider is not null),
+  constraint member_subscriptions_id_member_unique unique (id, member_id)
 );
 create unique index member_subscriptions_provider_reference_unique
   on public.member_subscriptions(provider, provider_subscription_reference)
@@ -121,7 +122,8 @@ create table public.payment_attempts (
   constraint payment_attempts_provider_reference_check
     check (provider_transaction_reference is null or pg_catalog.char_length(provider_transaction_reference) between 1 and 200),
   unique (provider, idempotency_key),
-  unique (provider, merchant_reference)
+  unique (provider, merchant_reference),
+  constraint payment_attempts_id_member_unique unique (id, member_id)
 );
 create unique index payment_attempts_provider_transaction_unique
   on public.payment_attempts(provider, provider_transaction_reference)
@@ -156,8 +158,8 @@ create table public.member_entitlements (
   member_id uuid not null references auth.users(id) on delete restrict,
   entitlement_key text not null,
   source_type text not null,
-  source_subscription_id uuid references public.member_subscriptions(id) on delete restrict,
-  source_payment_attempt_id uuid references public.payment_attempts(id) on delete restrict,
+  source_subscription_id uuid,
+  source_payment_attempt_id uuid,
   starts_at timestamptz not null,
   ends_at timestamptz,
   revoked_at timestamptz,
@@ -172,7 +174,13 @@ create table public.member_entitlements (
       or (source_type = 'one_time_purchase' and source_payment_attempt_id is not null and source_subscription_id is null)
       or (source_type in ('admin_grant', 'promotion', 'free_plan') and source_subscription_id is null and source_payment_attempt_id is null)
     ),
-  constraint member_entitlements_window_check check (ends_at is null or ends_at > starts_at)
+  constraint member_entitlements_window_check check (ends_at is null or ends_at > starts_at),
+  constraint member_entitlements_subscription_member_fk
+    foreign key (source_subscription_id, member_id)
+    references public.member_subscriptions(id, member_id) on delete restrict,
+  constraint member_entitlements_payment_member_fk
+    foreign key (source_payment_attempt_id, member_id)
+    references public.payment_attempts(id, member_id) on delete restrict
 );
 create index member_entitlements_member_key_window_idx
   on public.member_entitlements(member_id, entitlement_key, starts_at, ends_at)
