@@ -87,7 +87,17 @@ export default function ConversationDesk({ items, prefsAvailable, userId }: { it
   const [listName, setListName] = useState("");
   const labels = listLabels(rows);
   const visible = useMemo(() => filterConversations(rows, query, filter), [rows, query, filter]);
-  const recentMatches = useMemo(() => [...rows].sort((a, b) => Date.parse(b.matchedAt) - Date.parse(a.matchedAt)).slice(0, 12), [rows]);
+  // Show each matched member once in the horizontal match strip, even if legacy
+  // data contains more than one conversation for the same pair.
+  const recentMatches = useMemo(() => {
+    const sorted = [...rows].sort((a, b) => Date.parse(b.matchedAt) - Date.parse(a.matchedAt));
+    const seen = new Set<string>();
+    return sorted.filter((item) => {
+      if (seen.has(item.otherMemberId)) return false;
+      seen.add(item.otherMemberId);
+      return true;
+    }).slice(0, 12);
+  }, [rows]);
 
   async function commit(next: DeskConversation[], previous: DeskConversation[], label: string) {
     if (!supabase || !prefsAvailable) {
