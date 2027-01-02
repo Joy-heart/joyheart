@@ -339,7 +339,7 @@ begin
   exception when check_violation then null;
   end;
 end
-$;
+$$;
 
 insert into public.payment_webhook_events(
   provider, provider_event_reference, payload_sha256
@@ -369,6 +369,6 @@ begin
       safe_error_code = null
   where id = event_id;
 end
-$;
+$$;
 
 select 'JOYHEART_REVENUE_FOUNDATION_SECURITY_OK' as result;
