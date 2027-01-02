@@ -276,17 +276,6 @@ create table public.member_entitlements (
     foreign key (source_payment_attempt_id, member_id)
     references public.payment_attempts(id, member_id) on delete restrict
 );
--- One source event can grant a given entitlement only once. These
--- constraints make retries harmless even if application-level idempotency
--- is accidentally bypassed. Revoked grants remain in history and cannot be
--- duplicated by replaying the original source.
-create unique index member_entitlements_subscription_source_unique
-  on public.member_entitlements(source_subscription_id, entitlement_key)
-  where source_type = 'subscription' and source_subscription_id is not null;
-create unique index member_entitlements_payment_source_unique
-  on public.member_entitlements(source_payment_attempt_id, entitlement_key)
-  where source_type = 'one_time_purchase' and source_payment_attempt_id is not null;
-
 create index member_entitlements_member_key_window_idx
   on public.member_entitlements(member_id, entitlement_key, starts_at, ends_at)
   where revoked_at is null;
