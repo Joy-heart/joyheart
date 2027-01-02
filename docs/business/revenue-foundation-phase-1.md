@@ -24,13 +24,13 @@
 
 ## 2. Product decisions proposed for Phase 1
 
-| Plan key | Display name | Draft weekly price (Kenya) | Draft monthly price (Kenya) | Billing |
-| --- | --- | ---: | ---: | --- |
-| `free` | Free | KSh 0 | KSh 0 | No payment |
-| `premium` | Premium | KSh 200 | KSh 799 | Weekly or monthly |
-| `elite` | Elite | KSh 400 | KSh 1,499 | Weekly or monthly |
+| Plan key | Display name | Weekly (Kenya) | Monthly (Kenya) | 3 months (Kenya) | Review status |
+| --- | --- | ---: | ---: | ---: | --- |
+| `free` | Free | KSh 0 | KSh 0 | KSh 0 | No payment |
+| `premium` | Premium | KSh 199 | KSh 599 | KSh 1,499 | Proposed launch price |
+| `elite` | Elite | KSh 400 | KSh 999 | KSh 2,499 | Proposed launch price |
 
-All paid prices above are draft proposals, not published offers or active database price rows. Weekly and monthly options must be separate price records. Three-month and annual offers, if introduced, must also be separate price records rather than hard-coded discounts. International prices must be country/currency-specific and approved before display.
+**Pricing decision for review:** The recommended affordable Kenya launch price matrix above is accepted as the current product proposal. It is not yet a published offer, active database price, checkout amount, or permission to charge members. Weekly, monthly, and three-month options must be represented as separate price records if later approved for launch. The migration intentionally seeds no price rows and keeps Premium and Elite inactive. International prices must be country/currency-specific and separately approved before display.
 
 Principles:
 - Free remains a useful product, not a crippled trial.
@@ -104,7 +104,7 @@ Do not assume M-Pesa supports card-style recurring billing. If a payment method 
 
 ## 8. Implementation sequence
 
-1. Finalise provider and pricing decisions.
+1. Pricing proposal documented for review; final publication and provider decisions remain gated.
 2. Implement migration(s) and database-level security tests on an isolated database / CI only.
 3. Implement server-side billing domain functions and provider adapter behind disabled feature flags.
 4. Implement webhook verification, idempotency, reconciliation, and expiry handling.
@@ -129,6 +129,15 @@ Do not assume M-Pesa supports card-style recurring billing. If a payment method 
 ## 10. Open decisions required before live payment implementation
 
 1. Confirm payment provider(s) and merchant account readiness.
-2. Confirm whether KSh 799 / KSh 1,499 are acceptable launch prices or require a pricing test.
+2. Confirm the proposed Premium and Elite price matrix, including weekly, monthly, and three-month amounts, before any price rows or public offers are created.
 3. Confirm the first launch markets and currencies.
 4. Confirm monthly renewal is automatic where supported, with manual renewal where it is not.
+
+
+## 11. Current implementation boundary — pricing review only
+
+- The accepted proposal is Premium: KSh 199 weekly, KSh 599 monthly, KSh 1,499 per three months; Elite: KSh 400 weekly, KSh 999 monthly, KSh 2,499 per three months.
+- Free remains KSh 0.
+- No price rows are seeded in the migration. Premium and Elite remain inactive.
+- No checkout endpoint, payment initiation, provider adapter, webhook activation, auto-renewal, charge, production migration, or deployment is authorised by this pricing decision.
+- Any future live pricing or payment release requires a separate review and explicit approval.
