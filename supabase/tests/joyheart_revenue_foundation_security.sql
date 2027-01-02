@@ -160,4 +160,38 @@ begin
 end
 $;
 
+-- Subscription price references must match the subscription plan.
+do $
+declare
+  premium_price_id uuid;
+begin
+  select id into premium_price_id
+  from public.membership_prices
+  where plan_key = 'premium'
+  limit 1;
+
+  begin
+    insert into public.member_subscriptions(
+      member_id, plan_key, price_id, status
+    ) values (
+      '22222222-2222-4222-8222-222222222222',
+      'free', premium_price_id, 'active'
+    );
+    raise exception 'Subscription accepted a price from a different plan';
+  exception when foreign_key_violation then null;
+  end;
+
+  begin
+    insert into public.member_subscriptions(
+      member_id, plan_key, status, provider
+    ) values (
+      '22222222-2222-4222-8222-222222222222',
+      'premium', 'active', 'mpesa'
+    );
+    raise exception 'Paid active subscription accepted without a price';
+  exception when check_violation then null;
+  end;
+end
+$;
+
 select 'JOYHEART_REVENUE_FOUNDATION_SECURITY_OK' as result;
