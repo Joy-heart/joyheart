@@ -4,13 +4,13 @@ export function createSupabaseAdminClient() {
   if (membershipAdmin.throws) throw new Error("service role unavailable");
   return {
     from(table) {
-      const query = { table, filters: [], range: null, result: membershipAdmin.results[table] ?? { data: [], error: null } };
+      const query = { table, filters: [], orders: [], range: null, result: membershipAdmin.results[table] ?? { data: [], error: null } };
       const chain = {
         select() { return chain; },
         eq(column, value) { query.filters.push([column, "eq", value]); return chain; },
         in(column, value) { query.filters.push([column, "in", value]); return chain; },
         is(column, value) { query.filters.push([column, "is", value]); return chain; },
-        order() { return chain; },
+        order(column, options) { query.orders.push([column, options]); return chain; },
         limit() { return chain; },
         range(from, to) { query.range = [from, to]; return chain; },
         maybeSingle() { membershipAdmin.queries.push(query); const error = membershipAdmin.errors[table]; return Promise.resolve({ data: query.result.data?.[0] ?? null, error: error ?? query.result.error ?? null }); },
