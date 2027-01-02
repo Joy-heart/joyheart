@@ -147,7 +147,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = pg_catalog, public
-as $
+as $$
 begin
   if new.member_id is distinct from old.member_id
      or new.price_id is distinct from old.price_id
@@ -171,7 +171,7 @@ begin
 
   return new;
 end
-$;
+$$;
 
 create trigger payment_attempts_integrity_before_update
 before update on public.payment_attempts
