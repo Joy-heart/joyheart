@@ -139,6 +139,44 @@ create unique index payment_attempts_provider_transaction_unique
 create index payment_attempts_member_created_idx
   on public.payment_attempts(member_id, created_at desc);
 
+-- Payment intent identity and price snapshot are immutable after creation.
+-- Status changes follow a deliberately small state machine so a failed or
+-- cancelled attempt cannot be silently reopened or rewritten as paid.
+create or replace function private.enforce_payment_attempt_integrity()
+returns trigger
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $
+begin
+  if new.member_id is distinct from old.member_id
+     or new.price_id is distinct from old.price_id
+     or new.provider is distinct from old.provider
+     or new.amount_minor is distinct from old.amount_minor
+     or new.currency_code is distinct from old.currency_code
+     or new.idempotency_key is distinct from old.idempotency_key
+     or new.merchant_reference is distinct from old.merchant_reference then
+    raise exception 'Payment attempt identity and price snapshot are immutable'
+      using errcode = '23514';
+  end if;
+
+  if new.status is distinct from old.status and not (
+    (old.status = 'pending' and new.status in ('processing', 'succeeded', 'failed', 'cancelled'))
+    or (old.status = 'processing' and new.status in ('succeeded', 'failed', 'cancelled'))
+    or (old.status = 'succeeded' and new.status in ('refunded', 'reversed'))
+  ) then
+    raise exception 'Invalid payment attempt status transition: % to %', old.status, new.status
+      using errcode = '23514';
+  end if;
+
+  return new;
+end
+$;
+
+create trigger payment_attempts_integrity_before_update
+before update on public.payment_attempts
+for each row execute function private.enforce_payment_attempt_integrity();
+
 create table public.payment_webhook_events (
   id uuid primary key default gen_random_uuid(),
   provider text not null,
