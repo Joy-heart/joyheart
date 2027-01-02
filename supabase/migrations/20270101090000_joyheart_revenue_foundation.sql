@@ -218,11 +218,13 @@ begin
     execute pg_catalog.format('alter table public.%I enable row level security', table_name);
     execute pg_catalog.format('alter table public.%I force row level security', table_name);
     execute pg_catalog.format('revoke all on table public.%I from public, anon, authenticated', table_name);
+    execute pg_catalog.format('grant select, insert, update, delete on table public.%I to service_role', table_name);
   end loop;
 end
 $$;
 
 revoke all on sequence public.billing_audit_events_id_seq from public, anon, authenticated;
+grant usage, select on sequence public.billing_audit_events_id_seq to service_role;
 
 -- Only the Free plan is active initially. Paid plans remain inactive until
 -- prices, provider onboarding, checkout and verified webhook handling are ready.
