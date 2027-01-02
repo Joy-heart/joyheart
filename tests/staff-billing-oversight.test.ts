@@ -45,9 +45,17 @@ for (const role of ["admin", "super_admin"]) {
     assert.equal(payload.oversight.paymentsEnabled, false);
     assert.equal(payload.oversight.activePriceCount, 0);
     assert.deepEqual(payload.oversight.plans.map((plan: { planKey: string }) => plan.planKey), ["free", "premium"]);
-    assert.equal(payload.oversight.subscriptions.active, 4);
+    assert.equal(payload.oversight.subscriptions.active, 2);
+    assert.equal(payload.oversight.subscriptions.trialing, 1);
     assert.doesNotMatch(JSON.stringify(payload), /member_id|provider_reference|customer_reference|email|payment_attempt/i);
     assert.ok(staffBillingAdmin.calls.every((query: { table: string }) => ["membership_plans", "membership_prices", "member_subscriptions"].includes(query.table)));
+
+    const priceQuery = staffBillingAdmin.calls.find((query: { table: string }) => query.table === "membership_prices");
+    assert.ok(priceQuery?.filters.some(([column]: [string, unknown]) => column === "is_active"));
+    assert.equal(priceQuery?.orFilters.length, 2);
+    const activeQuery = staffBillingAdmin.calls.find((query: { table: string; filters: [string, unknown][] }) => query.table === "member_subscriptions" && query.filters.some(([column, value]) => column === "status" && value === "active"));
+    assert.ok(activeQuery?.filters.some(([column]) => column === "current_period_end"));
+    assert.equal(activeQuery?.orFilters.length, 1);
   });
 }
 
