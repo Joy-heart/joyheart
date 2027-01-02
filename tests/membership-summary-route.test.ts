@@ -75,6 +75,7 @@ test("reads entitlement rows beyond the first 500 records", async () => {
   assert.ok(payload.membership.entitlements.includes("discovery.advanced_filters"));
   const entitlementQueries = membershipAdmin.queries.filter((item) => item.table === "member_entitlements");
   assert.deepEqual(entitlementQueries.map((item) => item.range), [[0, 499], [500, 999]]);
+  assert.ok(entitlementQueries.every((item) => item.orders.some(([column]) => column === "id")));
 });
 
 test("finds a current subscription beyond the first 500 records", async () => {
@@ -107,6 +108,7 @@ test("finds a current subscription beyond the first 500 records", async () => {
   assert.equal(payload.membership.planKey, "premium");
   const subscriptionQueries = membershipAdmin.queries.filter((item) => item.table === "member_subscriptions");
   assert.deepEqual(subscriptionQueries.map((item) => item.range), [[0, 499], [500, 999]]);
+  assert.ok(subscriptionQueries.every((item) => item.orders.some(([column]) => column === "created_at") && item.orders.some(([column]) => column === "id")));
 });
 
 test("fails closed when the service-role client is unavailable", async () => {
