@@ -280,6 +280,48 @@ create index member_entitlements_member_key_window_idx
   on public.member_entitlements(member_id, entitlement_key, starts_at, ends_at)
   where revoked_at is null;
 
+-- A source record can grant a given entitlement only once. This is the
+-- database-level idempotency boundary even if an application retry races.
+create unique index member_entitlements_subscription_source_unique
+  on public.member_entitlements(source_subscription_id, entitlement_key)
+  where source_subscription_id is not null;
+
+create unique index member_entitlements_payment_source_unique
+  on public.member_entitlements(source_payment_attempt_id, entitlement_key)
+  where source_payment_attempt_id is not null;
+
+-- One-time purchase entitlements fail closed unless the linked payment attempt
+-- has already reached the trusted succeeded state.
+create or replace function private.enforce_paid_entitlement_source()
+returns trigger
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $
+declare
+  payment_status text;
+begin
+  if new.source_type = 'one_time_purchase' then
+    select status into payment_status
+    from public.payment_attempts
+    where id = new.source_payment_attempt_id
+      and member_id = new.member_id;
+
+    if payment_status is distinct from 'succeeded' then
+      raise exception 'One-time purchase entitlement requires a succeeded payment'
+        using errcode = '23514';
+    end if;
+  end if;
+
+  return new;
+end
+$;
+
+create trigger member_entitlements_paid_source_before_insert
+before insert or update of source_type, source_payment_attempt_id, member_id
+on public.member_entitlements
+for each row execute function private.enforce_paid_entitlement_source();
+
 create table public.billing_audit_events (
   id bigint generated always as identity primary key,
   actor_id uuid references auth.users(id) on delete set null,
