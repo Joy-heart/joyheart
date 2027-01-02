@@ -10,9 +10,13 @@ on:
       - ".github/workflows/revenue-foundation-validation.yml"
       - "app/lib/billing/**"
       - "app/api/membership/**"
+      - "app/api/staff/billing/**"
+      - "app/api/staff/billing/**"
       - "tests/billing-entitlements.test.ts"
       - "tests/membership-summary-*.mjs"
       - "tests/membership-summary-route.test.ts"
+      - "tests/staff-billing-oversight*"
+      - "package.json"
   push:
     branches: ["feat/**"]
     paths:
@@ -67,3 +71,5 @@ jobs:
         run: node --experimental-strip-types --test tests/billing-entitlements.test.ts
       - name: Verify authenticated membership summary route
         run: npm run test:membership-summary
+      - name: Verify staff billing oversight access and privacy
+        run: npm run test:staff-billing-oversight
