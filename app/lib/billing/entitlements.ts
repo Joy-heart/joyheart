@@ -49,6 +49,11 @@ function subscriptionIsCurrent(
   memberId: string,
   now: number,
 ): boolean {
+  // One-time purchase grants are not trusted until a payment-attempt lookup
+  // verifies a succeeded, non-refunded transaction. That repository path is
+  // intentionally not implemented yet, so fail closed rather than granting
+  // access from an entitlement row alone.
+  if (entitlement.source_type === "one_time_purchase") return false;
   if (entitlement.source_type !== "subscription") return true;
   if (!entitlement.source_subscription_id) return false;
 
