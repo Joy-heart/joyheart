@@ -169,11 +169,28 @@ $$;
 
 -- Payment intent snapshots cannot be rewritten and terminal states cannot reopen.
 update public.payment_attempts
-set status = 'processing'
+set status = 'processing',
+    provider_transaction_reference = 'mpesa-transaction-fixture-01'
 where id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 
-do $$
+do $
 begin
+  begin
+    update public.payment_attempts
+    set provider_transaction_reference = 'mpesa-transaction-fixture-02'
+    where id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    raise exception 'Provider transaction reference unexpectedly changed after assignment';
+  exception when check_violation then null;
+  end;
+
+  begin
+    update public.payment_attempts
+    set provider_transaction_reference = null
+    where id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    raise exception 'Provider transaction reference unexpectedly cleared after assignment';
+  exception when check_violation then null;
+  end;
+
   begin
     update public.payment_attempts
     set amount_minor = 20000
