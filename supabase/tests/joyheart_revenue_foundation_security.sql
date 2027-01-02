@@ -141,7 +141,21 @@ insert into public.payment_attempts(
   'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'joyheart-security-fixture-01'
 );
 
-do $$
+-- A succeeded payment is used for the cross-member FK test so the paid-source
+-- guard passes first and the composite member-ownership FK is what rejects it.
+insert into public.payment_attempts(
+  id, member_id, price_id, provider, amount_minor, currency_code, status,
+  idempotency_key, merchant_reference, completed_at
+) values (
+  '12121212-1212-4121-8121-121212121212',
+  '11111111-1111-4111-8111-111111111111',
+  (select id from public.membership_prices where plan_key = 'premium' limit 1),
+  'mpesa', 19900, 'KES', 'succeeded',
+  '13131313-1313-4131-8131-131313131313',
+  'joyheart-security-fixture-cross-member-02', pg_catalog.now()
+);
+
+do $
 begin
   begin
     insert into public.member_entitlements(
@@ -159,7 +173,7 @@ begin
       member_id, entitlement_key, source_type, source_payment_attempt_id, starts_at
     ) values (
       '22222222-2222-4222-8222-222222222222', 'premium.discovery', 'one_time_purchase',
-      'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', pg_catalog.now()
+      '12121212-1212-4121-8121-121212121212', pg_catalog.now()
     );
     raise exception 'Cross-member payment entitlement unexpectedly accepted';
   exception when foreign_key_violation then null;
