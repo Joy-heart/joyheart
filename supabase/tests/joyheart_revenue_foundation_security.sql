@@ -371,4 +371,59 @@ begin
 end
 $$;
 
+-- A payment entitlement requires succeeded payment state and is unique
+-- per payment source + entitlement key, preventing duplicate webhook grants.
+insert into public.payment_attempts(
+  id, member_id, price_id, provider, amount_minor, currency_code,
+  idempotency_key, merchant_reference
+) values (
+  'ffffffff-ffff-4fff-8fff-ffffffffffff',
+  '11111111-1111-4111-8111-111111111111',
+  (select id from public.membership_prices where plan_key = 'premium' limit 1),
+  'mpesa', 19900, 'KES',
+  '12121212-1212-4121-8121-121212121212', 'joyheart-security-fixture-04'
+);
+
+do $
+begin
+  begin
+    insert into public.member_entitlements(
+      member_id, entitlement_key, source_type, source_payment_attempt_id, starts_at
+    ) values (
+      '11111111-1111-4111-8111-111111111111', 'premium.discovery',
+      'one_time_purchase', 'ffffffff-ffff-4fff-8fff-ffffffffffff', pg_catalog.now()
+    );
+    raise exception 'Pending payment unexpectedly granted a purchase entitlement';
+  exception when check_violation then null;
+  end;
+end
+$;
+
+update public.payment_attempts
+set status = 'succeeded',
+    completed_at = pg_catalog.now()
+where id = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
+
+insert into public.member_entitlements(
+  member_id, entitlement_key, source_type, source_payment_attempt_id, starts_at
+) values (
+  '11111111-1111-4111-8111-111111111111', 'premium.discovery',
+  'one_time_purchase', 'ffffffff-ffff-4fff-8fff-ffffffffffff', pg_catalog.now()
+);
+
+do $
+begin
+  begin
+    insert into public.member_entitlements(
+      member_id, entitlement_key, source_type, source_payment_attempt_id, starts_at
+    ) values (
+      '11111111-1111-4111-8111-111111111111', 'premium.discovery',
+      'one_time_purchase', 'ffffffff-ffff-4fff-8fff-ffffffffffff', pg_catalog.now()
+    );
+    raise exception 'Duplicate payment entitlement unexpectedly accepted';
+  exception when unique_violation then null;
+  end;
+end
+$;
+
 select 'JOYHEART_REVENUE_FOUNDATION_SECURITY_OK' as result;
