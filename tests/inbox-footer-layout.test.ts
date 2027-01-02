@@ -20,9 +20,22 @@ test("mobile member screens do not show overlays over conversations or member co
 
 
 test("mobile chat fills the viewport above the fixed member navigation", () => {
-  assert.match(css, /@media\s*\(max-width:\s*640px\)[\s\S]*?\.chat-layout\.member-panel\s*\{[^}]*height:\s*calc\(100dvh\s*-\s*66px\s*-\s*env\(safe-area-inset-bottom\)\)/s);
+  assert.match(css, /@media\s*\(max-width:\s*640px\)[\s\S]*?\.chat-layout\.member-panel\s*\{[^}]*height:\\s*calc\\(100dvh\\s*-\\s*80px\\s*-\\s*env\\(safe-area-inset-bottom\\)\\)/s);
   assert.match(css, /\.member-bottom-nav\s*\{[\s\S]*?min-height:\s*calc\(66px\s*\+\s*env\(safe-area-inset-bottom\)\)/s);
   assert.match(css, /\.chat-layout\.member-panel\s*>\s*\.chat-main-column\s*\{[^}]*min-height:\s*0\s*!important/s);
   assert.match(css, /\.chat-layout\.member-panel\s*>\s*\.chat-main-column\s*>\s*\.chat-messages\s*\{[^}]*flex:\s*1\s*1\s*0\s*!important/s);
   assert.match(css, /\.chat-layout\.member-panel\s*>\s*\.chat-main-column\s*>\s*\.chat-compose\s*\{[^}]*flex:\s*0\s*0\s*auto\s*!important/s);
+});
+
+
+test("mobile chat composer stays above the complete fixed navigation footprint", () => {
+  assert.match(css, /height:\\s*calc\\(100dvh\\s*-\\s*80px\\s*-\\s*env\\(safe-area-inset-bottom\\)\\)\\s*!important/);
+  assert.match(css, /\.chat-layout\.member-panel[\\s\\S]*?\.chat-compose\\s*\\{[^}]*z-index:\\s*12\\s*!important/s);
+  assert.match(css, /\.chat-layout\.member-panel[\\s\\S]*?\.chat-messages\\s*\\{[^}]*overflow-y:\\s*auto\\s*!important/s);
+});
+
+test("mobile inbox keeps matches horizontally scrollable and conversation actions compact", () => {
+  assert.match(css, /\.new-match-strip\\s*\\{[^}]*overflow-x:\\s*auto\\s*!important/s);
+  assert.match(css, /\.inbox-page \.inbox-row-actions \.member-action\\s*\\{[^}]*min-height:\\s*32px\\s*!important/s);
+  assert.match(css, /\.inbox-page \.inbox-last-message\\s*\\{[^}]*text-overflow:\\s*ellipsis\\s*!important/s);
 });
