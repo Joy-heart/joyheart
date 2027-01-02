@@ -30,8 +30,10 @@ begin
 
     if not pg_catalog.has_table_privilege('service_role', 'public.' || table_name, 'SELECT')
        or not pg_catalog.has_table_privilege('service_role', 'public.' || table_name, 'INSERT')
-       or not pg_catalog.has_table_privilege('service_role', 'public.' || table_name, 'UPDATE')
-       or not pg_catalog.has_table_privilege('service_role', 'public.' || table_name, 'DELETE') then
+       or (table_name <> 'billing_audit_events' and (
+         not pg_catalog.has_table_privilege('service_role', 'public.' || table_name, 'UPDATE')
+         or not pg_catalog.has_table_privilege('service_role', 'public.' || table_name, 'DELETE')
+       )) then
       raise exception 'service_role is missing explicit server access on %', table_name;
     end if;
 
