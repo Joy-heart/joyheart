@@ -239,6 +239,9 @@ begin
 end
 $$;
 
+-- Audit events are append-only: even the server role cannot rewrite history.
+revoke update, delete on table public.billing_audit_events from service_role;
+
 revoke all on sequence public.billing_audit_events_id_seq from public, anon, authenticated;
 grant usage, select on sequence public.billing_audit_events_id_seq to service_role;
 
