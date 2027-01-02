@@ -12,7 +12,9 @@ import { resolveJoyheartTheme } from "../app/lib/staff/staff-theme.ts";
 
 const page = readFileSync(new URL("../app/staff/dashboard/page.tsx", import.meta.url), "utf8");
 const view = readFileSync(new URL("../app/components/staff/StaffDashboard.tsx", import.meta.url), "utf8");
-const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");\nconst billingPage = readFileSync(new URL("../app/staff/billing/page.tsx", import.meta.url), "utf8");\nconst billingView = readFileSync(new URL("../app/components/staff/StaffBillingOversight.tsx", import.meta.url), "utf8");
+const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+const billingPage = readFileSync(new URL("../app/staff/billing/page.tsx", import.meta.url), "utf8");
+const billingView = readFileSync(new URL("../app/components/staff/StaffBillingOversight.tsx", import.meta.url), "utf8");
 
 test("admin navigation and metrics omit staff management", () => {
   assert.deepEqual(staffConsoleNavigation("admin").map((item) => item.href), ["/staff/dashboard", "/staff/photos", "/staff/profiles", "/staff/reports", "/staff/openings", "/staff/billing"]);
