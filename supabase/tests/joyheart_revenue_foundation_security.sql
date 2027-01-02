@@ -172,7 +172,7 @@ update public.payment_attempts
 set status = 'processing'
 where id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 
-do $
+do $$
 begin
   begin
     update public.payment_attempts
@@ -194,7 +194,7 @@ begin
   exception when check_violation then null;
   end;
 end
-$;
+$$;
 
 -- Subscription price references must match the subscription plan.
 do $$
