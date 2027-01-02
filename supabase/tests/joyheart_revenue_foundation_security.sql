@@ -108,4 +108,56 @@ begin
 end
 $$;
 
+
+-- Entitlement source records must belong to the same member as the grant.
+insert into auth.users(id, email) values
+  ('11111111-1111-4111-8111-111111111111', 'billing-a@example.invalid'),
+  ('22222222-2222-4222-8222-222222222222', 'billing-b@example.invalid');
+insert into public.membership_prices(
+  plan_key, market_code, currency_code, amount_minor, billing_interval, is_active
+) values ('premium', 'KE', 'KES', 19900, 'week', false);
+insert into public.member_subscriptions(
+  id, member_id, plan_key, status, current_period_start, current_period_end
+) values (
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  '11111111-1111-4111-8111-111111111111',
+  'free', 'active', pg_catalog.now(), pg_catalog.now() + interval '7 days'
+);
+insert into public.payment_attempts(
+  id, member_id, price_id, provider, amount_minor, currency_code,
+  idempotency_key, merchant_reference
+) values (
+  'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+  '11111111-1111-4111-8111-111111111111',
+  (select id from public.membership_prices where plan_key = 'premium' limit 1),
+  'mpesa', 19900, 'KES',
+  'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'joyheart-security-fixture-01'
+);
+
+do $
+begin
+  begin
+    insert into public.member_entitlements(
+      member_id, entitlement_key, source_type, source_subscription_id, starts_at
+    ) values (
+      '22222222-2222-4222-8222-222222222222', 'premium.discovery', 'subscription',
+      'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', pg_catalog.now()
+    );
+    raise exception 'Cross-member subscription entitlement unexpectedly accepted';
+  exception when foreign_key_violation then null;
+  end;
+
+  begin
+    insert into public.member_entitlements(
+      member_id, entitlement_key, source_type, source_payment_attempt_id, starts_at
+    ) values (
+      '22222222-2222-4222-8222-222222222222', 'premium.discovery', 'one_time_purchase',
+      'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', pg_catalog.now()
+    );
+    raise exception 'Cross-member payment entitlement unexpectedly accepted';
+  exception when foreign_key_violation then null;
+  end;
+end
+$;
+
 select 'JOYHEART_REVENUE_FOUNDATION_SECURITY_OK' as result;
