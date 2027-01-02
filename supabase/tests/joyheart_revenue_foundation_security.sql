@@ -195,7 +195,8 @@ end
 $$;
 
 -- Payment attempts must preserve the selected catalogue amount and currency.
-do $1declare
+do $
+declare
   premium_price_id uuid;
 begin
   select id into premium_price_id
@@ -229,6 +230,6 @@ begin
   exception when foreign_key_violation then null;
   end;
 end
-$;
+$$;
 
 select 'JOYHEART_REVENUE_FOUNDATION_SECURITY_OK' as result;
