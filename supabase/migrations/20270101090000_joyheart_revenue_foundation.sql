@@ -155,7 +155,9 @@ begin
      or new.amount_minor is distinct from old.amount_minor
      or new.currency_code is distinct from old.currency_code
      or new.idempotency_key is distinct from old.idempotency_key
-     or new.merchant_reference is distinct from old.merchant_reference then
+     or new.merchant_reference is distinct from old.merchant_reference
+     or (old.provider_transaction_reference is not null
+         and new.provider_transaction_reference is distinct from old.provider_transaction_reference) then
     raise exception 'Payment attempt identity and price snapshot are immutable'
       using errcode = '23514';
   end if;
