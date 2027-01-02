@@ -46,3 +46,10 @@ test("inbox previews are single tap targets with latest message and unread conte
   assert.match(css, /\.inbox-row-main \.inbox-last-message\s*\{[^}]*text-overflow:\s*ellipsis/s);
   assert.match(css, /\.inbox-row-actions\s*\{\s*display:\s*none\s*!important;/);
 });
+
+
+test("live inbox previews reorder conversations when a new message arrives", () => {
+  const desk = readFileSync(new URL("../app/components/messaging/ConversationDesk.tsx", import.meta.url), "utf8");
+  assert.match(desk, /\.map\(\(item\) => item\.conversationId !== conversationId/);
+  assert.match(desk, /\.sort\(\(a, b\) => Date\.parse\(b\.lastMessageAt\) - Date\.parse\(a\.lastMessageAt\)\)/);
+});
