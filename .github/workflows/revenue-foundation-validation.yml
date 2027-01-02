@@ -21,6 +21,8 @@ on:
       - "tests/membership-summary-*.mjs"
       - "tests/membership-summary-route.test.ts"
       - "tests/staff-billing-oversight*"
+      - "tests/staff-access.test.ts"
+      - "tests/staff-dashboard.test.ts"
       - "package.json"
   push:
     branches: ["feat/**"]
