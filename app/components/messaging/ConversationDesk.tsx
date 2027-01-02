@@ -70,14 +70,13 @@ export default function ConversationDesk({ items, prefsAvailable, userId }: { it
           ]);
           if (!active || unread.error || latest.error) return;
           const message = latest.data;
-          setRows((current) => current
+          setRows((current) => sortConversations(current
             .map((item) => item.conversationId !== conversationId ? item : {
               ...item,
               unreadCount: unread.count ?? 0,
               lastMessage: message?.deleted_at ? "Message deleted" : message?.body || "Say hello and start your conversation.",
               lastMessageAt: message?.created_at || item.matchedAt,
-            })
-            .sort((a, b) => sortConversations([a, b])[0] === a ? -1 : 1));
+            })));
         })();
       })
       .subscribe();
