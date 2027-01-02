@@ -9,6 +9,7 @@ on:
       - "supabase/tests/joyheart_revenue_foundation_security.sql"
       - ".github/workflows/revenue-foundation-validation.yml"
       - "app/lib/billing/**"
+      - "app/api/membership/**"
       - "tests/billing-entitlements.test.ts"
   push:
     branches: ["feat/**"]
