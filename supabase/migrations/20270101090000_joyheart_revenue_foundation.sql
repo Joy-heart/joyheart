@@ -297,7 +297,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = pg_catalog, public
-as $
+as $$
 declare
   payment_status text;
 begin
@@ -315,7 +315,7 @@ begin
 
   return new;
 end
-$;
+$$;
 
 create trigger member_entitlements_paid_source_before_insert
 before insert or update of source_type, source_payment_attempt_id, member_id
