@@ -4667,3 +4667,47 @@ body:has(.chat-layout) .joyheart-notices > * { pointer-events:auto; }
     -webkit-line-clamp: 2;
   }
 }
+
+
+/* Match strip labels use separate name and location lines to prevent collisions. */
+@media (max-width: 640px) {
+  .inbox-route-shell .new-match-person {
+    flex: 0 0 88px !important;
+    width: 88px !important;
+    min-width: 88px !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    gap: 5px !important;
+    text-align: center !important;
+  }
+  .inbox-route-shell .new-match-person .new-match-label {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    gap: 2px !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere !important;
+    line-height: 1.15 !important;
+  }
+  .inbox-route-shell .new-match-person .new-match-label strong {
+    display: block !important;
+    max-width: 100% !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+    font-size: .78rem !important;
+  }
+  .inbox-route-shell .new-match-person .new-match-label small {
+    display: block !important;
+    max-width: 100% !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+    color: var(--joy-muted, #777) !important;
+    font-size: .65rem !important;
+    font-weight: 500 !important;
+  }
+}
