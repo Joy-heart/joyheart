@@ -116,6 +116,33 @@ export default function ConversationClient({ conversationId, matchId, currentUse
   }, [conversationId, currentUserId, otherMemberId]);
 
   useEffect(() => {
+    let active = true;
+    const loadCallHistory = async () => {
+      try {
+        const response = await fetch("/api/conversations/" + conversationId + "/call-history", {
+          credentials: "same-origin",
+          cache: "no-store",
+          headers: { accept: "application/json" },
+        });
+        if (!response.ok) return;
+        const payload = await response.json() as { calls?: CallHistoryItem[] };
+        if (active && Array.isArray(payload.calls)) setCallHistory(payload.calls);
+      } catch {
+        // Call history is supplementary; messaging remains available if it cannot load.
+      }
+    };
+    void loadCallHistory();
+    const refreshOnFocus = () => { if (document.visibilityState === "visible") void loadCallHistory(); };
+    window.addEventListener("focus", refreshOnFocus);
+    document.addEventListener("visibilitychange", refreshOnFocus);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", refreshOnFocus);
+      document.removeEventListener("visibilitychange", refreshOnFocus);
+    };
+  }, [conversationId]);
+
+  useEffect(() => {
     if (!prefs.markedUnreadAt || !prefsAvailable || !supabase) return;
     const next = applyPrefsPatch(prefs, { markedUnreadAt: null });
     setPrefs(next);
