@@ -91,7 +91,9 @@ export async function POST(request: NextRequest) {
     return voiceJsonError("Choose one voice note and a valid conversation.", 400);
   }
   const mime = file.type.toLowerCase().split(";")[0].trim();
-  if (!(VOICE_NOTE_MIMES as readonly string[]).includes(mime)) return voiceJsonError("Use WebM, MP4 or Ogg audio.", 415);
+  if (!(VOICE_NOTE_MIMES as readonly string[]).includes(mime)) {
+    return voiceJsonError("Use WebM, MP4, Ogg or AAC audio.", 415);
+  }
   if (file.size < 1 || file.size > VOICE_NOTE_MAX_BYTES) return voiceJsonError("Voice notes must be between 1 byte and 10 MB.", 413);
 
   let bytes: Uint8Array;
