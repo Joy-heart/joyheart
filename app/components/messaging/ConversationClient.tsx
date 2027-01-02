@@ -14,6 +14,7 @@ import ConversationMenu from "@/app/components/messaging/ConversationMenu";
 import CommunicationLounge from "@/components/messaging/CommunicationLounge";
 
 type ChatImage = { id: string; messageId: string; position: number | null; width: number | null; height: number | null; caption: string };
+type CallHistoryItem = { id: string; caller_id: string; callee_id: string; call_type: "audio" | "video"; status: "ended" | "rejected" | "missed"; created_at: string; started_at: string | null; ended_at: string | null };
 type ImageDraft = { key: string; previewUrl: string; status: "uploading" | "ready" | "error"; id?: string; width?: number; height?: number; file?: File };
 
 export type { ChatMessage };
@@ -61,6 +62,7 @@ export default function ConversationClient({ conversationId, matchId, currentUse
   const [menuOpen, setMenuOpen] = useState(false);
   const [communicationOpen, setCommunicationOpen] = useState(false);
   const [callRequest, setCallRequest] = useState<{ type: "audio" | "video"; id: number } | null>(null);
+  const [callHistory, setCallHistory] = useState<CallHistoryItem[]>([]);
   const [otherMemberOnline, setOtherMemberOnline] = useState(false);
   const [undoPrefs, setUndoPrefs] = useState<ConversationPrefs | null>(null);
   const [reactions, setReactions] = useState<MessageReaction[]>([]);
@@ -112,6 +114,33 @@ export default function ConversationClient({ conversationId, matchId, currentUse
     });
     return () => { setOtherMemberOnline(false); void channel.untrack(); void supabase.removeChannel(channel); };
   }, [conversationId, currentUserId, otherMemberId]);
+
+  useEffect(() => {
+    let active = true;
+    const loadCallHistory = async () => {
+      try {
+        const response = await fetch("/api/conversations/" + conversationId + "/call-history", {
+          credentials: "same-origin",
+          cache: "no-store",
+          headers: { accept: "application/json" },
+        });
+        if (!response.ok) return;
+        const payload = await response.json() as { calls?: CallHistoryItem[] };
+        if (active && Array.isArray(payload.calls)) setCallHistory(payload.calls);
+      } catch {
+        // Call history is supplementary; messaging remains available if it cannot load.
+      }
+    };
+    void loadCallHistory();
+    const refreshOnFocus = () => { if (document.visibilityState === "visible") void loadCallHistory(); };
+    window.addEventListener("focus", refreshOnFocus);
+    document.addEventListener("visibilitychange", refreshOnFocus);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", refreshOnFocus);
+      document.removeEventListener("visibilitychange", refreshOnFocus);
+    };
+  }, [conversationId]);
 
   useEffect(() => {
     if (!prefs.markedUnreadAt || !prefsAvailable || !supabase) return;
@@ -505,7 +534,24 @@ export default function ConversationClient({ conversationId, matchId, currentUse
     }} aria-live="polite">
       {hasMore ? <button type="button" className="member-action secondary" onClick={() => void loadEarlier()} disabled={loadingEarlier}>{loadingEarlier ? "Loading earlier messages…" : "Load earlier messages"}</button> : null}
       {historyError ? <p className="member-alert chat-history-status" role="status">{historyError}</p> : null}
-      {messages.length === 0 ? <div className="member-empty"><div className="empty-mark">♡</div><h2>Say hello</h2><p>Start with a kind message. Respect and kindness make every connection better.</p></div> : shown.length === 0 ? <div className="member-empty"><h2>Hidden from your view</h2><p>Older messages are hidden for you only. Your match can still see them, and JoyHeart keeps them for safety review.</p></div> : shown.map((message) => {
+      {messages.length === 0 && callHistory.length === 0 ? <div className="member-empty"><div className="empty-mark">♡</div><h2>Say hello</h2><p>Start with a kind message. Respect and kindness make every connection better.</p></div> : shown.length === 0 && messages.length > 0 ? <div className="member-empty"><h2>Hidden from your view</h2><p>Older messages are hidden for you only. Your match can still see them, and JoyHeart keeps them for safety review.</p></div> : [...shown.map((message) => ({ kind: "message" as const, at: message.created_at, message })), ...callHistory.map((call) => ({ kind: "call" as const, at: call.created_at, call }))].sort((a, b) => a.at.localeCompare(b.at)).map((entry) => {
+        if (entry.kind === "call") {
+          const call = entry.call;
+          const outgoing = call.caller_id === currentUserId;
+          const missed = call.status === "missed" || call.status === "rejected";
+          const duration = call.started_at && call.ended_at ? Math.max(0, Math.round((Date.parse(call.ended_at) - Date.parse(call.started_at)) / 1000)) : 0;
+          const durationLabel = duration > 0 ? Math.floor(duration / 60) + ":" + String(duration % 60).padStart(2, "0") : "";
+          const label = missed ? (call.status === "missed" ? "Missed " : "Declined ") + call.call_type + " call" : call.call_type === "video" ? "Video call" : "Audio call";
+          return <div key={"call-" + call.id} className={"chat-row chat-call-row" + (outgoing ? " mine" : "")}>
+            <div className={"chat-call-card" + (missed ? " is-missed" : "")}>
+              <span className="chat-call-card-icon" aria-hidden="true"><ChatIcon name={call.call_type === "video" ? "video" : "phone"} /></span>
+              <span className="chat-call-card-copy"><strong>{label}</strong><span>{missed ? "Tap to call back" : durationLabel ? "Call · " + durationLabel : "Call ended"}</span></span>
+              <time dateTime={call.created_at}>{new Date(call.created_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</time>
+              {missed && !conversationClosed ? <button type="button" className="chat-call-back-action" aria-label={"Call " + otherDisplayName + " back"} onClick={() => { setCallRequest({ type: call.call_type, id: Date.now() }); setCommunicationOpen(true); }}>Call back</button> : null}
+            </div>
+          </div>;
+        }
+        const message = entry.message;
         const placement = messagePhotoPlacement(message.sender_id, currentUserId);
         const own = placement.own;
         const name = own ? currentDisplayName : otherDisplayName;
