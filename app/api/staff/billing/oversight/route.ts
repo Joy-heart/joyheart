@@ -37,14 +37,26 @@ export async function GET() {
 
   try {
     const admin = createSupabaseAdminClient();
+    const nowIso = new Date().toISOString();
+    const currentPeriod = (status: "active" | "trialing") =>
+      admin.from("member_subscriptions")
+        .select("id", { count: "exact", head: true })
+        .eq("status", status)
+        .gt("current_period_end", nowIso)
+        .or(`current_period_start.is.null,current_period_start.lte.${nowIso}`);
+
     const [plans, activePrices, pending, trialing, active, pastDue, paused, cancelled, expired] = await Promise.all([
       admin.from("membership_plans")
         .select("plan_key, display_name, description, is_active, display_order")
         .order("display_order", { ascending: true }),
-      admin.from("membership_prices").select("id", { count: "exact", head: true }).eq("is_active", true),
+      admin.from("membership_prices")
+        .select("id", { count: "exact", head: true })
+        .eq("is_active", true)
+        .or(`effective_from.is.null,effective_from.lte.${nowIso}`)
+        .or(`effective_until.is.null,effective_until.gt.${nowIso}`),
       admin.from("member_subscriptions").select("id", { count: "exact", head: true }).eq("status", "pending"),
-      admin.from("member_subscriptions").select("id", { count: "exact", head: true }).eq("status", "trialing"),
-      admin.from("member_subscriptions").select("id", { count: "exact", head: true }).eq("status", "active"),
+      currentPeriod("trialing"),
+      currentPeriod("active"),
       admin.from("member_subscriptions").select("id", { count: "exact", head: true }).eq("status", "past_due"),
       admin.from("member_subscriptions").select("id", { count: "exact", head: true }).eq("status", "paused"),
       admin.from("member_subscriptions").select("id", { count: "exact", head: true }).eq("status", "cancelled"),
