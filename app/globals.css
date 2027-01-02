@@ -4551,3 +4551,70 @@ body:has(.chat-layout) .joyheart-notices > * { pointer-events:auto; }
     line-height: 1.25;
   }
 }
+
+
+/* Clean mobile inbox spacing: tighter vertical rhythm without shrinking
+   tap targets or changing the approved JoyHeart styling. */
+@media (max-width: 640px) {
+  .inbox-route-shell {
+    padding-bottom: calc(82px + env(safe-area-inset-bottom)) !important;
+  }
+  .inbox-route-shell .inbox-page {
+    padding-bottom: 8px !important;
+    margin-top: 6px !important;
+  }
+  .inbox-route-shell .inbox-panel {
+    padding-top: 10px !important;
+    padding-bottom: 10px !important;
+  }
+  .inbox-route-shell .inbox-redesign {
+    gap: 7px !important;
+  }
+  .inbox-route-shell .inbox-heading {
+    gap: 5px !important;
+    margin-bottom: 2px !important;
+  }
+  .inbox-route-shell .inbox-heading h1 {
+    margin: 0 !important;
+    line-height: 1.05 !important;
+  }
+  .inbox-route-shell .inbox-heading p:not(.inbox-eyebrow) {
+    margin: 3px 0 0 !important;
+    line-height: 1.25 !important;
+  }
+  .inbox-route-shell .inbox-eyebrow {
+    margin: 0 0 3px !important;
+    line-height: 1.1 !important;
+  }
+  .inbox-route-shell .new-matches {
+    gap: 0 !important;
+    margin: 0 !important;
+  }
+  .inbox-route-shell .new-matches .inbox-section-heading {
+    margin: 0 0 2px !important;
+  }
+  .inbox-route-shell .new-match-strip {
+    gap: 9px !important;
+    padding: 1px 2px 3px !important;
+  }
+  .inbox-route-shell .new-match-person {
+    gap: 3px !important;
+  }
+  .inbox-route-shell .new-match-avatar {
+    width: 46px !important;
+    height: 46px !important;
+  }
+  .inbox-route-shell .inbox-messages {
+    gap: 5px !important;
+    margin-top: 0 !important;
+  }
+  .inbox-route-shell .inbox-messages .inbox-section-heading {
+    margin: 0 !important;
+  }
+  .inbox-route-shell .inbox-search {
+    min-height: 42px !important;
+  }
+  .inbox-route-shell .inbox-organize {
+    padding-bottom: 1px !important;
+  }
+}
