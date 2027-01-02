@@ -18,6 +18,7 @@ on:
       - "app/components/staff/StaffDashboard.tsx"
       - "app/globals.css"
       - "tests/billing-entitlements.test.ts"
+      - "tests/pricing-proposal.test.ts"
       - "tests/membership-summary-*.mjs"
       - "tests/membership-summary-route.test.ts"
       - "tests/staff-billing-oversight*"
@@ -87,6 +88,8 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/joyheart_revenue_foundation_security.sql
       - name: Verify server-side entitlement policy
         run: node --experimental-strip-types --test tests/billing-entitlements.test.ts
+      - name: Verify launch pricing proposal and payment-disabled guard
+        run: npm run test:pricing-proposal
       - name: Verify authenticated membership summary route
         run: npm run test:membership-summary
       - name: Verify staff billing oversight access and privacy
