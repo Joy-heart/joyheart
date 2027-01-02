@@ -8,6 +8,7 @@ on:
       - "supabase/migrations/20270102090000_joyheart_voice_notes_only.sql"
       - "supabase/migrations/20261220120000_joyheart_communication_system_v2_draft.sql"
       - "supabase/tests/fixtures/communication_system_v2_fixture.sql"
+      - "supabase/tests/voice_notes_authorization.sql"
       - ".github/workflows/voice-notes-migration-validation.yml"
   push:
     branches:
@@ -114,6 +115,10 @@ jobs:
             end if;
           end $$;
           SQL
+
+      - name: Verify participant RLS and sender-only deletion on clean database
+        run: |
+          psql -v ON_ERROR_STOP=1 -f supabase/tests/voice_notes_authorization.sql
 
       - name: Create compatibility database with earlier V2 draft applied
         run: |
