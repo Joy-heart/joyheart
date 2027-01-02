@@ -53,3 +53,11 @@ test("live inbox previews reorder conversations when a new message arrives", () 
   assert.match(desk, /\.map\(\(item\) => item\.conversationId !== conversationId/);
   assert.match(desk, /\.sort\(\(a, b\) => Date\.parse\(b\.lastMessageAt\) - Date\.parse\(a\.lastMessageAt\)\)/);
 });
+
+
+test("live inbox refresh preserves pinned ordering and uses compact recent timestamps", () => {
+  const desk = readFileSync(new URL("../app/components/messaging/ConversationDesk.tsx", import.meta.url), "utf8");
+  assert.match(desk, /sortConversations\(current[\s\S]*?lastMessageAt/);
+  assert.match(desk, /if \(dayDelta === 0\)/);
+  assert.match(desk, /if \(dayDelta === 1\) return "Yesterday"/);
+});
