@@ -397,7 +397,7 @@ begin
   exception when check_violation then null;
   end;
 end
-$;
+$$;
 
 update public.payment_attempts
 set status = 'succeeded',
@@ -424,7 +424,7 @@ begin
   exception when unique_violation then null;
   end;
 end
-$;
+$$;
 
 -- Use a succeeded payment fixture so the trusted paid-entitlement guard
 -- permits the first grant; replay must then fail only on source idempotency.
@@ -483,6 +483,6 @@ begin
   exception when unique_violation then null;
   end;
 end
-$;
+$$;
 
 select 'JOYHEART_REVENUE_FOUNDATION_SECURITY_OK' as result;
