@@ -42,6 +42,7 @@ on:
       - "app/components/staff/StaffDashboard.tsx"
       - "app/globals.css"
       - "tests/billing-entitlements.test.ts"
+      - "tests/pricing-proposal.test.ts"
       - "tests/membership-summary-*.mjs"
       - "tests/membership-summary-route.test.ts"
       - "tests/staff-billing-oversight*"
