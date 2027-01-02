@@ -11,6 +11,7 @@ import {
   filterConversations,
   listLabels,
   saveConversationPrefs,
+  sortConversations,
   type ConversationPrefs,
   type DeskConversation,
 } from "@/app/lib/messaging/conversation-desk";
@@ -26,9 +27,12 @@ function initials(name: string) {
 function messageTime(value: string) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";
-  const today = new Date();
-  const sameDay = date.getFullYear() === today.getFullYear() && date.getMonth() === today.getMonth() && date.getDate() === today.getDate();
-  return sameDay ? date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : date.toLocaleDateString([], { month: "short", day: "numeric" });
+  const now = new Date();
+  const startOfDay = (day: Date) => new Date(day.getFullYear(), day.getMonth(), day.getDate()).getTime();
+  const dayDelta = Math.round((startOfDay(now) - startOfDay(date)) / 86400000);
+  if (dayDelta === 0) return date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  if (dayDelta === 1) return "Yesterday";
+  return date.toLocaleDateString([], { month: "short", day: "numeric" });
 }
 
 export default function ConversationDesk({ items, prefsAvailable, userId }: { items: DeskConversation[]; prefsAvailable: boolean; userId: string }) {
@@ -66,12 +70,13 @@ export default function ConversationDesk({ items, prefsAvailable, userId }: { it
           ]);
           if (!active || unread.error || latest.error) return;
           const message = latest.data;
-          setRows((current) => current.map((item) => item.conversationId !== conversationId ? item : {
-            ...item,
-            unreadCount: unread.count ?? 0,
-            lastMessage: message?.deleted_at ? "Message deleted" : message?.body || "Say hello and start your conversation.",
-            lastMessageAt: message?.created_at || item.matchedAt,
-          }));
+          setRows((current) => sortConversations(current
+            .map((item) => item.conversationId !== conversationId ? item : {
+              ...item,
+              unreadCount: unread.count ?? 0,
+              lastMessage: message?.deleted_at ? "Message deleted" : message?.body || "Say hello and start your conversation.",
+              lastMessageAt: message?.created_at || item.matchedAt,
+            })));
         })();
       })
       .subscribe();
@@ -87,7 +92,22 @@ export default function ConversationDesk({ items, prefsAvailable, userId }: { it
   const [listName, setListName] = useState("");
   const labels = listLabels(rows);
   const visible = useMemo(() => filterConversations(rows, query, filter), [rows, query, filter]);
-  const recentMatches = useMemo(() => [...rows].sort((a, b) => Date.parse(b.matchedAt) - Date.parse(a.matchedAt)).slice(0, 12), [rows]);
+  // Show each matched member once in the horizontal match strip, even if legacy
+  // data contains more than one conversation for the same pair.
+  const recentMatches = useMemo(() => {
+    const sorted = [...rows].sort((a, b) => Date.parse(b.matchedAt) - Date.parse(a.matchedAt));
+    const seen = new Set<string>();
+    return sorted.filter((item) => {
+      if (seen.has(item.otherMemberId)) return false;
+      seen.add(item.otherMemberId);
+      return true;
+    }).slice(0, 12);
+  }, [rows]);
+  const matchNameCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const item of recentMatches) counts.set(item.displayName, (counts.get(item.displayName) ?? 0) + 1);
+    return counts;
+  }, [recentMatches]);
 
   async function commit(next: DeskConversation[], previous: DeskConversation[], label: string) {
     if (!supabase || !prefsAvailable) {
@@ -130,7 +150,7 @@ export default function ConversationDesk({ items, prefsAvailable, userId }: { it
       <div className="inbox-section-heading"><h2 id="new-matches-heading">Your matches</h2><span>{rows.length}</span></div>
       <div className="new-match-strip">
         {recentMatches.map((item) => <Link className="new-match-person" href={"/messages/" + item.conversationId} key={item.conversationId} aria-label={"Open chat with " + item.displayName}>
-          <span className="new-match-avatar">{photos[item.otherMemberId] ? <img src={photos[item.otherMemberId]} alt="" /> : initials(item.displayName)}</span><span>{item.displayName}</span>
+          <span className="new-match-avatar">{photos[item.otherMemberId] ? <img src={photos[item.otherMemberId]} alt="" /> : initials(item.displayName)}</span><span className="new-match-label"><strong>{item.displayName}</strong>{(matchNameCounts.get(item.displayName) ?? 0) > 1 ? <small>{item.place}</small> : null}</span>
         </Link>)}
       </div>
     </section> : null}
@@ -164,8 +184,14 @@ export default function ConversationDesk({ items, prefsAvailable, userId }: { it
         const unread = conversationIsUnread(item);
         return <article className="member-list-item conversation-desk-item inbox-row" key={item.conversationId}>
           <label className="conversation-select"><input type="checkbox" checked={selected.includes(item.conversationId)} onChange={() => toggle(item.conversationId)} aria-label={"Select conversation with " + item.displayName} /></label>
-          <Link className="inbox-person-avatar" href={"/messages/" + item.conversationId} aria-hidden="true" tabIndex={-1}>{photos[item.otherMemberId] ? <img src={photos[item.otherMemberId]} alt="" /> : initials(item.displayName)}</Link>
-          <div className="inbox-person-details"><div className="inbox-person-heading"><strong>{item.displayName}</strong><time dateTime={item.lastMessageAt}>{messageTime(item.lastMessageAt)}</time></div><small className="inbox-last-message">{item.lastMessage || "Say hello and start your conversation."}</small><div className="inbox-status">{item.prefs.pinnedAt ? "Pinned · " : ""}{item.prefs.favoritedAt ? "Favorite · " : ""}{item.prefs.notifications === "muted" ? "Muted · " : ""}{item.place}</div></div>
+          <Link className="inbox-row-main" href={"/messages/" + item.conversationId} aria-label={"Open conversation with " + item.displayName}>
+            <span className="inbox-person-avatar">{photos[item.otherMemberId] ? <img src={photos[item.otherMemberId]} alt="" /> : initials(item.displayName)}</span>
+            <span className="inbox-person-details">
+              <span className="inbox-person-heading"><strong>{item.displayName}</strong><time dateTime={item.lastMessageAt}>{messageTime(item.lastMessageAt)}</time></span>
+              <span className="inbox-last-message">{item.lastMessage || "Say hello and start your conversation."}</span>
+              <span className="inbox-status">{item.unreadCount > 0 ? <span className="inbox-preview-unread">{item.unreadCount} new</span> : null}{item.prefs.pinnedAt ? "Pinned · " : ""}{item.prefs.favoritedAt ? "Favorite · " : ""}{item.prefs.notifications === "muted" ? "Muted · " : ""}{item.place}</span>
+            </span>
+          </Link>
           <div className="inbox-row-actions"><Link className="member-action" href={"/messages/" + item.conversationId}>Open chat{item.unreadCount > 0 ? <span className="inbox-unread-count">{item.unreadCount}</span> : null}</Link><MemberShareButton memberId={item.otherMemberId} /></div>
         </article>;
       })}</div>}
