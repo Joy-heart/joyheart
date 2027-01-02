@@ -18,6 +18,7 @@ on:
       - "supabase/migrations/20270102090000_joyheart_voice_notes_only.sql"
       - "supabase/migrations/20261220120000_joyheart_communication_system_v2_draft.sql"
       - "supabase/tests/fixtures/communication_system_v2_fixture.sql"
+      - "supabase/tests/voice_notes_authorization.sql"
       - ".github/workflows/voice-notes-migration-validation.yml"
 
 permissions:
