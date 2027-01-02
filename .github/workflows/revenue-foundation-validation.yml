@@ -1,0 +1,99 @@
+name: JoyHeart revenue foundation migration validation
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "supabase/migrations/20270101090000_joyheart_revenue_foundation.sql"
+      - "supabase/tests/fixtures/joyheart_revenue_foundation_fixture.sql"
+      - "supabase/tests/joyheart_revenue_foundation_security.sql"
+      - ".github/workflows/revenue-foundation-validation.yml"
+      - "app/lib/billing/**"
+      - "app/api/membership/**"
+      - "app/api/staff/billing/**"
+      - "app/staff/billing/**"
+      - "app/components/staff/StaffBillingOversight.tsx"
+      - "app/lib/staff/staff-access.ts"
+      - "app/lib/staff/staff-dashboard.ts"
+      - "app/components/staff/StaffDashboard.tsx"
+      - "app/globals.css"
+      - "tests/billing-entitlements.test.ts"
+      - "tests/pricing-proposal.test.ts"
+      - "tests/membership-summary-*.mjs"
+      - "tests/membership-summary-route.test.ts"
+      - "tests/staff-billing-oversight*"
+      - "tests/staff-access.test.ts"
+      - "tests/staff-dashboard.test.ts"
+      - "package.json"
+  push:
+    branches: ["feat/**"]
+    paths:
+      - "supabase/migrations/20270101090000_joyheart_revenue_foundation.sql"
+      - "supabase/tests/fixtures/joyheart_revenue_foundation_fixture.sql"
+      - "supabase/tests/joyheart_revenue_foundation_security.sql"
+      - ".github/workflows/revenue-foundation-validation.yml"
+      - "app/lib/billing/**"
+      - "app/api/membership/**"
+      - "app/api/staff/billing/**"
+      - "app/staff/billing/**"
+      - "app/components/staff/StaffBillingOversight.tsx"
+      - "app/lib/staff/staff-access.ts"
+      - "app/lib/staff/staff-dashboard.ts"
+      - "app/components/staff/StaffDashboard.tsx"
+      - "app/globals.css"
+      - "tests/billing-entitlements.test.ts"
+      - "tests/pricing-proposal.test.ts"
+      - "tests/membership-summary-*.mjs"
+      - "tests/membership-summary-route.test.ts"
+      - "tests/staff-billing-oversight*"
+      - "tests/staff-access.test.ts"
+      - "tests/staff-dashboard.test.ts"
+      - "package.json"
+
+permissions:
+  contents: read
+
+jobs:
+  validate-revenue-foundation:
+    name: Validate billing schema and access controls
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: postgres
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Check PostgreSQL readiness
+        run: pg_isready -h localhost -p 5432 -U postgres
+      - name: Install disposable fixture
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/fixtures/joyheart_revenue_foundation_fixture.sql
+      - name: Apply revenue foundation migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20270101090000_joyheart_revenue_foundation.sql
+      - name: Verify billing schema and security boundaries
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/joyheart_revenue_foundation_security.sql
+      - name: Verify server-side entitlement policy
+        run: node --experimental-strip-types --test tests/billing-entitlements.test.ts
+      - name: Verify launch pricing proposal and payment-disabled guard
+        run: npm run test:pricing-proposal
+      - name: Verify authenticated membership summary route
+        run: npm run test:membership-summary
+      - name: Verify staff billing oversight access and privacy
+        run: npm run test:staff-billing-oversight
+      - name: Verify staff navigation and dashboard regression tests
+        run: node --experimental-strip-types --test tests/staff-access.test.ts tests/staff-dashboard.test.ts

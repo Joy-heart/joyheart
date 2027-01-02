@@ -4843,3 +4843,46 @@ body:has(.chat-layout) .joyheart-notices > * { pointer-events:auto; }
     bottom: calc(100vh - var(--joyheart-visual-viewport-height, 100dvh)) !important;
   }
 }
+
+
+/* Staff membership oversight */
+.staff-billing-safety {
+  display: grid;
+  gap: 5px;
+  margin-top: 24px;
+  padding: 17px 19px;
+  border: 1px solid rgba(82, 125, 104, .25);
+  border-left: 4px solid var(--joy-sage);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, .8);
+}
+.staff-billing-safety strong { color: #315c46; }
+.staff-billing-safety span,.staff-billing-note,.staff-billing-refresh { color: var(--joy-muted); font-size: .88rem; line-height: 1.55; }
+.staff-billing-panel-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.staff-billing-panel-heading > span { color:var(--joy-muted); font-size:.8rem; }
+.staff-billing-plan-list,.staff-billing-status-list { display:grid; gap:10px; }
+.staff-billing-plan { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:14px 0; border-top:1px solid rgba(100,29,59,.09); }
+.staff-billing-plan:first-child { border-top:0; }
+.staff-billing-plan h3 { margin:0; color:var(--joy-burgundy); font-size:1rem; }
+.staff-billing-plan p { margin:5px 0 0; }
+.staff-billing-state { flex:0 0 auto; padding:6px 10px; border:1px solid rgba(100,29,59,.14); border-radius:999px; color:var(--joy-muted); font-size:.75rem; font-weight:800; }
+.staff-billing-state.active { border-color:rgba(82,125,104,.3); color:#315c46; background:rgba(82,125,104,.08); }
+.staff-billing-note { margin:12px 0 0; }
+.staff-billing-status-row { display:flex; justify-content:space-between; align-items:center; gap:14px; padding:10px 0; border-top:1px solid rgba(100,29,59,.08); }
+.staff-billing-status-row:first-child { border-top:0; }
+.staff-billing-status-row strong { min-width:36px; text-align:right; color:var(--joy-burgundy); font-size:1.05rem; }
+.staff-billing-refresh { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; margin-top:18px; }
+.staff-billing-refresh button { min-height:44px; padding:0 16px; border:1px solid rgba(100,29,59,.2); border-radius:999px; color:var(--joy-burgundy); background:#fff; font:inherit; font-size:.84rem; font-weight:750; cursor:pointer; }
+.staff-billing-refresh button:disabled { opacity:.6; cursor:wait; }
+.staff-console-panel .button { cursor:pointer; }
+@media(max-width:600px) {
+  .staff-billing-plan { align-items:flex-start; }
+  .staff-billing-panel-heading { align-items:flex-start; }
+  .staff-billing-refresh { align-items:flex-start; flex-direction:column; }
+  .staff-billing-refresh button { width:100%; }
+}
+html[data-theme="dark"] .staff-billing-safety { background:#26352d; border-color:rgba(132,190,153,.35); }
+html[data-theme="dark"] .staff-billing-safety strong,html[data-theme="dark"] .staff-billing-state.active { color:#bce7c9; }
+html[data-theme="dark"] .staff-billing-safety span,html[data-theme="dark"] .staff-billing-note,html[data-theme="dark"] .staff-billing-refresh,html[data-theme="dark"] .staff-billing-panel-heading > span { color:#efe4e8; }
+html[data-theme="dark"] .staff-billing-plan h3,html[data-theme="dark"] .staff-billing-status-row strong { color:#f3c6d1; }
+html[data-theme="dark"] .staff-billing-refresh button { color:#f3c6d1; background:#342b31; border-color:rgba(229,189,131,.28); }

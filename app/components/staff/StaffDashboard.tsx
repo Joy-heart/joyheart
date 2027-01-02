@@ -8,6 +8,7 @@ const TOOL_COPY: Record<string, string> = {
   "/staff/profiles": "Publish a complete profile that is waiting for review. Moderators cannot publish.",
   "/staff/reports": "Review member reports. Deleted-message evidence is limited to a Super Admin.",
   "/staff/openings": "Read or curate Guided Opening Acts prompts. Only a Super Admin can activate one.",
+  "/staff/billing": "View plan availability and aggregate subscription counts. Read-only; no payment or membership changes.",
   "/staff/roles": "Appoint staff, change a role, or remove access. Super Admin only.",
 };
 

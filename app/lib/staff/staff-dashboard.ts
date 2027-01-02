@@ -49,6 +49,7 @@ export function staffConsoleNavigation(role: LeadershipRole, currentHref = "/sta
     { href: "/staff/profiles", label: "Profile publication", current: false },
     { href: "/staff/reports", label: "Member reports", current: false },
     { href: "/staff/openings", label: "Opening prompts", current: false },
+    { href: "/staff/billing", label: "Membership oversight", current: false },
   ];
   if (role === "super_admin") {
     links.push({ href: "/staff/roles", label: "Staff roles", current: false });

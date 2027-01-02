@@ -16,6 +16,7 @@ export function staffDashboardTools(role: LeadershipRole) {
     { href: "/staff/profiles", label: "Publish profiles" },
     { href: "/staff/reports", label: "Review member reports" },
     { href: "/staff/openings", label: "Opening prompts" },
+    { href: "/staff/billing", label: "Membership oversight" },
   ];
   if (role === "super_admin") tools.push({ href: "/staff/roles", label: "Manage staff roles" });
   return tools;
