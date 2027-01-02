@@ -429,7 +429,7 @@ test("incoming call polling stays mounted while the connection lounge is collaps
   const conversation = readFileSync(new URL("../app/components/messaging/ConversationClient.tsx", import.meta.url), "utf8");
   const lounge = readFileSync(new URL("../components/messaging/CommunicationLounge.tsx", import.meta.url), "utf8");
   const controls = readFileSync(new URL("../components/messaging/LiveCallControls.tsx", import.meta.url), "utf8");
-  assert.match(conversation, /<CommunicationLounge open=\{communicationOpen\}/);
+  assert.match(conversation, /<CommunicationLounge voiceNotesExpanded=\{voiceNotesExpanded\} open=\{communicationOpen\}/);
   assert.doesNotMatch(conversation, /\{communicationOpen \? <CommunicationLounge/);
   assert.match(lounge, /<LiveCallControls open=\{open\}/);
   assert.match(controls, /setInterval\(\(\)=>void refresh\(\),2500\)/);
