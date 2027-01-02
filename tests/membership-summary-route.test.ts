@@ -46,6 +46,69 @@ test("returns the Free membership when no active subscription exists", async () 
   assert.equal(payload.membership.currentPeriodEnd, null);
 });
 
+test("reads entitlement rows beyond the first 500 records", async () => {
+  membershipAuth.user = memberA;
+  const rows = Array.from({ length: 500 }, () => ({
+    member_id: memberA.id,
+    entitlement_key: "discovery.basic_filters",
+    source_type: "promotion",
+    source_subscription_id: null,
+    starts_at: "2027-01-01T00:00:00Z",
+    ends_at: null,
+    revoked_at: null,
+  }));
+  rows.push({
+    member_id: memberA.id,
+    entitlement_key: "discovery.advanced_filters",
+    source_type: "promotion",
+    source_subscription_id: null,
+    starts_at: "2027-01-01T00:00:00Z",
+    ends_at: null,
+    revoked_at: null,
+  });
+  membershipAdmin.results.member_entitlements = { data: rows };
+  membershipAdmin.results.membership_plans = { data: [{ plan_key: "free", display_name: "Free", is_active: true, feature_catalogue: {} }] };
+
+  const response = await GET(request() as never);
+  const payload = await response.json();
+  assert.equal(response.status, 200);
+  assert.ok(payload.membership.entitlements.includes("discovery.advanced_filters"));
+  const entitlementQueries = membershipAdmin.queries.filter((item) => item.table === "member_entitlements");
+  assert.deepEqual(entitlementQueries.map((item) => item.range), [[0, 499], [500, 999]]);
+});
+
+test("finds a current subscription beyond the first 500 records", async () => {
+  membershipAuth.user = memberA;
+  const subscriptions = Array.from({ length: 500 }, (_, index) => ({
+    id: `expired-${index}`,
+    member_id: memberA.id,
+    plan_key: "premium",
+    status: "active",
+    current_period_start: "2026-01-01T00:00:00Z",
+    current_period_end: "2026-02-01T00:00:00Z",
+    cancel_at_period_end: false,
+  }));
+  const now = Date.now();
+  subscriptions.push({
+    id: "current-subscription",
+    member_id: memberA.id,
+    plan_key: "premium",
+    status: "active",
+    current_period_start: new Date(now - 60_000).toISOString(),
+    current_period_end: new Date(now + 86_400_000).toISOString(),
+    cancel_at_period_end: false,
+  });
+  membershipAdmin.results.member_subscriptions = { data: subscriptions };
+  membershipAdmin.results.membership_plans = { data: [{ plan_key: "premium", display_name: "Premium", is_active: true, feature_catalogue: {} }] };
+
+  const response = await GET(request() as never);
+  const payload = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(payload.membership.planKey, "premium");
+  const subscriptionQueries = membershipAdmin.queries.filter((item) => item.table === "member_subscriptions");
+  assert.deepEqual(subscriptionQueries.map((item) => item.range), [[0, 499], [500, 999]]);
+});
+
 test("fails closed when the service-role client is unavailable", async () => {
   membershipAuth.user = memberA;
   membershipAdmin.throws = true;
