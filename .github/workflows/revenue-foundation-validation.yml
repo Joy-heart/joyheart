@@ -22,6 +22,8 @@ on:
       - "app/lib/billing/**"
       - "app/api/membership/**"
       - "tests/billing-entitlements.test.ts"
+      - "tests/membership-summary-*.mjs"
+      - "tests/membership-summary-route.test.ts"
       - ".github/workflows/revenue-foundation-validation.yml"
 
 permissions:
