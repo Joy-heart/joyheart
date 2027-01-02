@@ -241,7 +241,7 @@ begin
 
   return new;
 end
-$;
+$$;
 
 create trigger payment_webhook_events_integrity_before_update
 before update on public.payment_webhook_events
