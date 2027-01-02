@@ -5,6 +5,8 @@ import { resolveEffectiveEntitlements } from "@/app/lib/billing/entitlements";
 
 export const dynamic = "force-dynamic";
 
+const BILLING_PAGE_SIZE = 500;
+
 const HEADERS = {
   "Cache-Control": "private, no-store",
   "Referrer-Policy": "no-referrer",
@@ -36,15 +38,22 @@ export async function GET(_request: NextRequest) {
     const admin = createSupabaseAdminClient();
     const now = new Date();
 
-    const { data: subscriptions, error: subscriptionError } = await admin
-      .from("member_subscriptions")
-      .select("id, member_id, plan_key, status, current_period_start, current_period_end, cancel_at_period_end")
-      .eq("member_id", userId)
-      .in("status", ["active", "trialing"])
-      .order("created_at", { ascending: false })
-      .limit(5);
-
-    if (subscriptionError) throw subscriptionError;
+    // Page through the complete member-scoped result sets. A fixed small
+    // limit could hide an older-but-still-current subscription or a valid
+    // entitlement after enough historical rows accumulate.
+    const subscriptions = [];
+    for (let offset = 0; ; offset += BILLING_PAGE_SIZE) {
+      const { data, error } = await admin
+        .from("member_subscriptions")
+        .select("id, member_id, plan_key, status, current_period_start, current_period_end, cancel_at_period_end")
+        .eq("member_id", userId)
+        .in("status", ["active", "trialing"])
+        .order("created_at", { ascending: false })
+        .range(offset, offset + BILLING_PAGE_SIZE - 1);
+      if (error) throw error;
+      subscriptions.push(...(data ?? []));
+      if (!data || data.length < BILLING_PAGE_SIZE) break;
+    }
 
     const currentSubscription = (subscriptions ?? []).find((row) => {
       if (!row.current_period_end) return false;
@@ -64,19 +73,23 @@ export async function GET(_request: NextRequest) {
     if (planError) throw planError;
 
     const effectivePlan = plan?.is_active ? plan : null;
-    const { data: entitlementRows, error: entitlementError } = await admin
-      .from("member_entitlements")
-      .select("member_id, entitlement_key, source_type, source_subscription_id, starts_at, ends_at, revoked_at")
-      .eq("member_id", userId)
-      .is("revoked_at", null)
-      .limit(500);
-
-    if (entitlementError) throw entitlementError;
+    const entitlementRows = [];
+    for (let offset = 0; ; offset += BILLING_PAGE_SIZE) {
+      const { data, error } = await admin
+        .from("member_entitlements")
+        .select("member_id, entitlement_key, source_type, source_subscription_id, starts_at, ends_at, revoked_at")
+        .eq("member_id", userId)
+        .is("revoked_at", null)
+        .range(offset, offset + BILLING_PAGE_SIZE - 1);
+      if (error) throw error;
+      entitlementRows.push(...(data ?? []));
+      if (!data || data.length < BILLING_PAGE_SIZE) break;
+    }
 
     const entitlements = resolveEffectiveEntitlements({
       memberId: userId,
-      entitlements: entitlementRows ?? [],
-      subscriptions: subscriptions ?? [],
+      entitlements: entitlementRows,
+      subscriptions,
       now,
     });
 
