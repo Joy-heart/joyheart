@@ -155,7 +155,7 @@ insert into public.payment_attempts(
   'joyheart-security-fixture-cross-member-02', pg_catalog.now()
 );
 
-do $
+do $$
 begin
   begin
     insert into public.member_entitlements(
