@@ -4527,3 +4527,27 @@ body:has(.chat-layout) .joyheart-notices > * { pointer-events:auto; }
     font-size: .88rem;
   }
 }
+
+
+/* Reserve scroll room for all content following the inbox, including the
+   sent-likes panel, so the fixed navigation never masks the final row. */
+@media (max-width: 640px) {
+  .inbox-route-shell {
+    display: block !important;
+    padding-bottom: calc(132px + env(safe-area-inset-bottom)) !important;
+  }
+  .inbox-route-shell .inbox-page {
+    margin-bottom: 0 !important;
+    padding-bottom: 12px !important;
+  }
+  .inbox-route-shell .sent-likes-panel {
+    margin-bottom: 12px !important;
+  }
+  .new-match-person > span:last-child {
+    max-width: 94px !important;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    line-height: 1.25;
+  }
+}
