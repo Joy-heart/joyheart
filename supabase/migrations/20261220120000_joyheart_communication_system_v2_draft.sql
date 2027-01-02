@@ -53,7 +53,7 @@ create table if not exists public.conversation_voice_notes (
   conversation_id uuid not null references public.conversations(id) on delete cascade,
   sender_id uuid not null references auth.users(id) on delete cascade,
   object_path text not null unique,
-  mime_type text not null check (mime_type in ('audio/webm', 'audio/mp4', 'audio/ogg')),
+  mime_type text not null check (mime_type in ('audio/webm', 'audio/mp4', 'audio/ogg', 'audio/aac')),
   byte_size bigint not null check (byte_size between 1 and 10485760),
   duration_ms integer not null check (duration_ms between 1 and 120000),
   created_at timestamptz not null default now(),
@@ -67,7 +67,7 @@ create index if not exists conversation_voice_notes_conversation_created
 -- server routes using the service-role client may write/read these objects.
 insert into storage.buckets(id, name, public, file_size_limit, allowed_mime_types)
 values ('joyheart-private-voice-notes', 'joyheart-private-voice-notes', false, 10485760,
-        array['audio/webm', 'audio/mp4', 'audio/ogg'])
+        array['audio/webm', 'audio/mp4', 'audio/ogg', 'audio/aac'])
 on conflict (id) do update set public = false, file_size_limit = 10485760,
   allowed_mime_types = excluded.allowed_mime_types;
 
@@ -350,7 +350,7 @@ as $$
 declare v_pair record; v_actor uuid := (select auth.uid()); v_id uuid := gen_random_uuid(); v_path text;
 begin
   select * into v_pair from private.joyheart_lock_v2_conversation(p_conversation_id);
-  if p_mime_type not in ('audio/webm', 'audio/mp4', 'audio/ogg')
+  if p_mime_type not in ('audio/webm', 'audio/mp4', 'audio/ogg', 'audio/aac')
      or p_byte_size not between 1 and 10485760
      or p_duration_ms not between 1 and 120000 then
     raise exception 'Invalid voice note' using errcode = '22023';
@@ -526,7 +526,7 @@ as $voice$
 declare v_pair record; v_id uuid := gen_random_uuid(); v_path text;
 begin
   select * into v_pair from private.joyheart_server_voice_pair(p_conversation_id,p_actor_id);
-  if p_mime_type not in ('audio/webm','audio/mp4','audio/ogg')
+  if p_mime_type not in ('audio/webm','audio/mp4','audio/ogg','audio/aac')
      or p_byte_size not between 1 and 10485760
      or p_duration_ms not between 1 and 120000 then
     raise exception 'Invalid voice note' using errcode = '22023';
