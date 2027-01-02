@@ -4370,3 +4370,42 @@ body:has(.chat-layout) .joyheart-notices > * { pointer-events:auto; }
   }
   .inbox-page .inbox-organize { padding-bottom: 2px !important; }
 }
+
+
+/* Final mobile inbox density pass: one visible match per person and less
+   button chrome in the conversation list. Bulk actions remain available. */
+@media (max-width: 640px) {
+  .inbox-page .conversation-select { display: none !important; }
+  .member-route-shell .inbox-page .inbox-row {
+    grid-template-columns: 46px minmax(0, 1fr) !important;
+    align-items: center !important;
+    gap: 10px !important;
+    padding: 10px 2px !important;
+  }
+  .member-route-shell .inbox-page .inbox-row .inbox-person-avatar {
+    grid-column: 1 !important;
+    grid-row: 1 !important;
+    width: 44px !important;
+    height: 44px !important;
+  }
+  .member-route-shell .inbox-page .inbox-row .inbox-person-details {
+    grid-column: 2 !important;
+    grid-row: 1 !important;
+  }
+  .member-route-shell .inbox-page .inbox-row .inbox-row-actions {
+    grid-column: 2 !important;
+    grid-row: 2 !important;
+    margin: 1px 0 0 !important;
+  }
+  .inbox-page .inbox-row-actions .member-action:not(a) {
+    display: none !important;
+  }
+  .inbox-page .inbox-row-actions a.member-action {
+    min-height: 30px !important;
+    padding: 0 11px !important;
+    font-size: .72rem !important;
+  }
+  .inbox-page .inbox-person-heading strong { font-size: .94rem !important; }
+  .inbox-page .inbox-last-message { font-size: .8rem !important; }
+  .inbox-page .inbox-status { font-size: .68rem !important; }
+}
