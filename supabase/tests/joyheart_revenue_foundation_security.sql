@@ -173,7 +173,7 @@ set status = 'processing',
     provider_transaction_reference = 'mpesa-transaction-fixture-01'
 where id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 
-do $
+do $$
 begin
   begin
     update public.payment_attempts
