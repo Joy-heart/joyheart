@@ -293,7 +293,7 @@ insert into public.payment_webhook_events(
   'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
 );
 
-do $
+do $$
 declare
   event_id uuid;
 begin
@@ -348,7 +348,7 @@ insert into public.payment_webhook_events(
   'dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd'
 );
 
-do $
+do $$
 declare
   event_id uuid;
 begin
