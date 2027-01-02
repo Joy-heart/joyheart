@@ -11,6 +11,7 @@ import {
   filterConversations,
   listLabels,
   saveConversationPrefs,
+  sortConversations,
   type ConversationPrefs,
   type DeskConversation,
 } from "@/app/lib/messaging/conversation-desk";
@@ -26,9 +27,12 @@ function initials(name: string) {
 function messageTime(value: string) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";
-  const today = new Date();
-  const sameDay = date.getFullYear() === today.getFullYear() && date.getMonth() === today.getMonth() && date.getDate() === today.getDate();
-  return sameDay ? date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : date.toLocaleDateString([], { month: "short", day: "numeric" });
+  const now = new Date();
+  const startOfDay = (day: Date) => new Date(day.getFullYear(), day.getMonth(), day.getDate()).getTime();
+  const dayDelta = Math.round((startOfDay(now) - startOfDay(date)) / 86400000);
+  if (dayDelta === 0) return date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  if (dayDelta === 1) return "Yesterday";
+  return date.toLocaleDateString([], { month: "short", day: "numeric" });
 }
 
 export default function ConversationDesk({ items, prefsAvailable, userId }: { items: DeskConversation[]; prefsAvailable: boolean; userId: string }) {
@@ -73,7 +77,7 @@ export default function ConversationDesk({ items, prefsAvailable, userId }: { it
               lastMessage: message?.deleted_at ? "Message deleted" : message?.body || "Say hello and start your conversation.",
               lastMessageAt: message?.created_at || item.matchedAt,
             })
-            .sort((a, b) => Date.parse(b.lastMessageAt) - Date.parse(a.lastMessageAt)));
+            .sort((a, b) => sortConversations([a, b])[0] === a ? -1 : 1));
         })();
       })
       .subscribe();
