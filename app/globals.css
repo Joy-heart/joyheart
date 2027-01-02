@@ -4796,3 +4796,32 @@ body:has(.chat-layout) .joyheart-notices > * { pointer-events:auto; }
     bottom: auto !important;
   }
 }
+
+
+/* Anchor the composer and privacy note to the live keyboard edge on Android. */
+@media (max-width: 640px) {
+  .chat-layout.member-panel > .chat-main-column > .chat-compose {
+    position: fixed !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: calc(100vh - var(--joyheart-visual-viewport-height, 100dvh) + 34px) !important;
+    z-index: 30 !important;
+    box-sizing: border-box !important;
+    width: 100% !important;
+    margin: 0 !important;
+  }
+  .chat-layout.member-panel > .chat-main-column > .chat-privacy-note {
+    position: fixed !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: calc(100vh - var(--joyheart-visual-viewport-height, 100dvh)) !important;
+    z-index: 29 !important;
+    box-sizing: border-box !important;
+    width: 100% !important;
+    background: #fffdfc !important;
+  }
+  .chat-layout.member-panel > .chat-main-column > .chat-messages {
+    padding-bottom: 190px !important;
+    scroll-padding-bottom: 190px !important;
+  }
+}
