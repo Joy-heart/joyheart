@@ -54,7 +54,8 @@ create table public.membership_prices (
     check (provider is null or provider in ('mpesa', 'card_processor', 'manual')),
   constraint membership_prices_provider_reference_check
     check (provider_price_reference is null or (provider is not null and pg_catalog.char_length(provider_price_reference) between 1 and 200)),
-  constraint membership_prices_id_plan_unique unique (id, plan_key)
+  constraint membership_prices_id_plan_unique unique (id, plan_key),
+  constraint membership_prices_id_amount_currency_unique unique (id, amount_minor, currency_code)
 );
 
 create unique index membership_prices_provider_reference_unique
@@ -101,7 +102,7 @@ create index member_subscriptions_member_status_idx
 create table public.payment_attempts (
   id uuid primary key default gen_random_uuid(),
   member_id uuid not null references auth.users(id) on delete restrict,
-  price_id uuid not null references public.membership_prices(id) on delete restrict,
+  price_id uuid not null,
   provider text not null,
   amount_minor bigint not null,
   currency_code text not null,
@@ -127,7 +128,10 @@ create table public.payment_attempts (
     check (provider_transaction_reference is null or pg_catalog.char_length(provider_transaction_reference) between 1 and 200),
   unique (provider, idempotency_key),
   unique (provider, merchant_reference),
-  constraint payment_attempts_id_member_unique unique (id, member_id)
+  constraint payment_attempts_id_member_unique unique (id, member_id),
+  constraint payment_attempts_price_snapshot_fk
+    foreign key (price_id, amount_minor, currency_code)
+    references public.membership_prices(id, amount_minor, currency_code) on delete restrict
 );
 create unique index payment_attempts_provider_transaction_unique
   on public.payment_attempts(provider, provider_transaction_reference)
