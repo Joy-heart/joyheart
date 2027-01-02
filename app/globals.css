@@ -4618,3 +4618,19 @@ body:has(.chat-layout) .joyheart-notices > * { pointer-events:auto; }
     padding-bottom: 1px !important;
   }
 }
+
+
+/* WhatsApp-style call events inside the JoyHeart message timeline. */
+.chat-call-row { width: 100%; display: flex; justify-content: flex-start; margin: 10px 0; }
+.chat-call-row.mine { justify-content: flex-end; }
+.chat-call-card { display: flex; align-items: center; gap: 11px; width: min(100%, 430px); min-height: 76px; padding: 12px 15px; border-radius: 22px; background: var(--chat-incoming, #fff); color: var(--chat-text, #202124); box-shadow: 0 1px 2px rgb(0 0 0 / 7%); }
+.chat-call-card.is-missed .chat-call-card-icon { color: #d4144b; background: #fff0f3; }
+.chat-call-card-icon { display: grid; place-items: center; flex: 0 0 42px; width: 42px; height: 42px; border-radius: 50%; background: rgb(20 160 105 / 10%); color: #169b68; }
+.chat-call-card-icon svg { width: 21px; height: 21px; }
+.chat-call-card-copy { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 3px; }
+.chat-call-card-copy strong { font-size: 15px; line-height: 1.25; }
+.chat-call-card-copy span { font-size: 13px; opacity: .72; }
+.chat-call-card time { align-self: flex-end; flex: 0 0 auto; font-size: 11px; opacity: .65; }
+.chat-call-back-action { flex: 0 0 auto; border: 0; border-radius: 999px; padding: 7px 10px; background: #fce7ed; color: #b20d3d; font-size: 12px; font-weight: 700; }
+.chat-call-row.mine .chat-call-card { background: #dcf8d4; }
+@media (max-width: 600px) { .chat-call-card { width: min(100%, 360px); gap: 9px; padding: 10px 12px; } .chat-call-back-action { padding: 6px 8px; } }
