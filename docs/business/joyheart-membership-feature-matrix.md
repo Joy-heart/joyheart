@@ -67,14 +67,15 @@
 
 ## Pricing and experiment rules
 
-Proposed Kenya price hypotheses (not approved or published):
+Recommended Kenya launch pricing — accepted as the current proposal for review, but not published or activated:
 
-| Tier | Weekly | Monthly |
-| --- | ---: | ---: |
-| Premium | KSh 200 | KSh 799 |
-| Elite | KSh 400 | KSh 1,499 |
+| Tier | Weekly | Monthly | 3 months |
+| --- | ---: | ---: | ---: |
+| Free | KSh 0 | KSh 0 | KSh 0 |
+| Premium | KSh 199 | KSh 599 | KSh 1,499 |
+| Elite | KSh 400 | KSh 999 | KSh 2,499 |
 
-Weekly and monthly options must be represented as separate price records. These figures are not currently seeded as active prices in the database. Validate willingness to pay, provider fees, renewal behaviour, refunds, and churn before publishing any offer.
+Each paid billing period must become a separate price record only after a later release approval. No price rows are currently seeded. Premium and Elite remain inactive. These figures are not checkout amounts and do not authorise collection, recurring billing, or public advertising. Validate willingness to pay, provider fees, renewal behaviour, refunds, and churn before publishing any offer.
 
 Before publishing prices:
 - Validate willingness to pay with Kenyan members and a small controlled experiment.
@@ -105,8 +106,12 @@ Before publishing prices:
 ## Approval gates
 
 This matrix is a proposal. It does not approve:
-- The draft monthly prices.
+- Publication or activation of the proposed prices.
 - Exact daily or monthly usage limits.
 - Launching or advertising any paid feature.
 - Payment provider selection or merchant onboarding.
 - Production migrations, secrets, activation, merge, or deployment.
+
+## Current review decision
+
+The recommended price matrix above is the selected proposal for JoyHeart's Kenya launch. It is prepared for product and engineering review only. No payment provider has been selected, no checkout or renewal flow is enabled, no member is charged, and no production database or deployment change is authorised.
