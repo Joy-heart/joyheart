@@ -134,7 +134,7 @@ insert into public.payment_attempts(
   'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'joyheart-security-fixture-01'
 );
 
-do $
+do $$
 begin
   begin
     insert into public.member_entitlements(
@@ -158,10 +158,10 @@ begin
   exception when foreign_key_violation then null;
   end;
 end
-$;
+$$;
 
 -- Subscription price references must match the subscription plan.
-do $
+do $$
 declare
   premium_price_id uuid;
 begin
@@ -192,6 +192,6 @@ begin
   exception when check_violation then null;
   end;
 end
-$;
+$$;
 
 select 'JOYHEART_REVENUE_FOUNDATION_SECURITY_OK' as result;
