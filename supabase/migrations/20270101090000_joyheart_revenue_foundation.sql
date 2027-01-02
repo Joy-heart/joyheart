@@ -201,6 +201,52 @@ create table public.payment_webhook_events (
   unique (provider, provider_event_reference)
 );
 
+-- Webhook identity and payload digest are immutable. Processing is idempotent:
+-- received events may be claimed once; failed events may be retried; processed
+-- and ignored events are terminal. Terminal outcomes require processed_at.
+create or replace function private.enforce_payment_webhook_event_integrity()
+returns trigger
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $
+begin
+  if new.provider is distinct from old.provider
+     or new.provider_event_reference is distinct from old.provider_event_reference
+     or new.payload_sha256 is distinct from old.payload_sha256 then
+    raise exception 'Webhook event identity and payload digest are immutable'
+      using errcode = '23514';
+  end if;
+
+  if new.processing_status is distinct from old.processing_status and not (
+    (old.processing_status = 'received' and new.processing_status in ('processing', 'ignored', 'failed'))
+    or (old.processing_status = 'processing' and new.processing_status in ('processed', 'ignored', 'failed'))
+    or (old.processing_status = 'failed' and new.processing_status = 'processing')
+  ) then
+    raise exception 'Invalid webhook processing transition: % to %', old.processing_status, new.processing_status
+      using errcode = '23514';
+  end if;
+
+  if new.processing_status in ('processed', 'ignored', 'failed')
+     and new.processed_at is null then
+    raise exception 'Terminal webhook outcomes require processed_at'
+      using errcode = '23514';
+  end if;
+
+  if new.processing_status in ('received', 'processing')
+     and new.processed_at is not null then
+    raise exception 'Non-terminal webhook events cannot have processed_at'
+      using errcode = '23514';
+  end if;
+
+  return new;
+end
+$;
+
+create trigger payment_webhook_events_integrity_before_update
+before update on public.payment_webhook_events
+for each row execute function private.enforce_payment_webhook_event_integrity();
+
 create table public.member_entitlements (
   id uuid primary key default gen_random_uuid(),
   member_id uuid not null references auth.users(id) on delete restrict,
