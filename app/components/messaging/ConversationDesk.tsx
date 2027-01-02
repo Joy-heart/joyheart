@@ -98,6 +98,11 @@ export default function ConversationDesk({ items, prefsAvailable, userId }: { it
       return true;
     }).slice(0, 12);
   }, [rows]);
+  const matchNameCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const item of recentMatches) counts.set(item.displayName, (counts.get(item.displayName) ?? 0) + 1);
+    return counts;
+  }, [recentMatches]);
 
   async function commit(next: DeskConversation[], previous: DeskConversation[], label: string) {
     if (!supabase || !prefsAvailable) {
@@ -140,7 +145,7 @@ export default function ConversationDesk({ items, prefsAvailable, userId }: { it
       <div className="inbox-section-heading"><h2 id="new-matches-heading">Your matches</h2><span>{rows.length}</span></div>
       <div className="new-match-strip">
         {recentMatches.map((item) => <Link className="new-match-person" href={"/messages/" + item.conversationId} key={item.conversationId} aria-label={"Open chat with " + item.displayName}>
-          <span className="new-match-avatar">{photos[item.otherMemberId] ? <img src={photos[item.otherMemberId]} alt="" /> : initials(item.displayName)}</span><span>{item.displayName}</span>
+          <span className="new-match-avatar">{photos[item.otherMemberId] ? <img src={photos[item.otherMemberId]} alt="" /> : initials(item.displayName)}</span><span>{item.displayName}{(matchNameCounts.get(item.displayName) ?? 0) > 1 ? " · " + item.place : ""}</span>
         </Link>)}
       </div>
     </section> : null}
