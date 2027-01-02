@@ -4825,3 +4825,21 @@ body:has(.chat-layout) .joyheart-notices > * { pointer-events:auto; }
     scroll-padding-bottom: 190px !important;
   }
 }
+
+
+/* When the keyboard is closed, keep the fixed composer above the 80px mobile nav.
+   When the editor is focused, switch back to the measured keyboard-edge offset. */
+@media (max-width: 640px) {
+  .chat-layout.member-panel > .chat-main-column > .chat-compose {
+    bottom: 114px !important;
+  }
+  .chat-layout.member-panel > .chat-main-column > .chat-privacy-note {
+    bottom: 80px !important;
+  }
+  .chat-layout.member-panel:has(.chat-compose textarea:focus, .chat-compose input:focus) > .chat-main-column > .chat-compose {
+    bottom: calc(100vh - var(--joyheart-visual-viewport-height, 100dvh) + 34px) !important;
+  }
+  .chat-layout.member-panel:has(.chat-compose textarea:focus, .chat-compose input:focus) > .chat-main-column > .chat-privacy-note {
+    bottom: calc(100vh - var(--joyheart-visual-viewport-height, 100dvh)) !important;
+  }
+}
