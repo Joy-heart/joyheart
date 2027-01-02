@@ -12,7 +12,7 @@ import { resolveJoyheartTheme } from "../app/lib/staff/staff-theme.ts";
 
 const page = readFileSync(new URL("../app/staff/dashboard/page.tsx", import.meta.url), "utf8");
 const view = readFileSync(new URL("../app/components/staff/StaffDashboard.tsx", import.meta.url), "utf8");
-const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");\nconst billingPage = readFileSync(new URL("../app/staff/billing/page.tsx", import.meta.url), "utf8");\nconst billingView = readFileSync(new URL("../app/components/staff/StaffBillingOversight.tsx", import.meta.url), "utf8");
 
 test("admin navigation and metrics omit staff management", () => {
   assert.deepEqual(staffConsoleNavigation("admin").map((item) => item.href), ["/staff/dashboard", "/staff/photos", "/staff/profiles", "/staff/reports", "/staff/openings", "/staff/billing"]);
@@ -158,4 +158,18 @@ test("the dashboard still authorizes on the server and only a super admin reads 
   assert.doesNotMatch(page.slice(0, page.indexOf('leadership === "super_admin"')), /joyheart_list_staff_roles/);
   assert.match(view, /activity.state === "hidden"/);
   assert.doesNotMatch(view, /coming soon|revenue|active users|member management/i);
+});
+
+test("membership oversight is leadership-only, read-only, and responsive", () => {
+  assert.match(billingPage, /joyheart_current_staff_role/);
+  assert.match(billingPage, /role !== "admin" && role !== "super_admin"/);
+  assert.match(billingPage, /index: false/);
+  assert.match(billingView, /fetch\("\/api\/staff\/billing\/oversight"/);
+  assert.match(billingView, /cache: "no-store"/);
+  assert.match(billingView, /Payments are not enabled/);
+  assert.match(billingView, /Read only/);
+  assert.match(billingView, /Refresh overview/);
+  assert.doesNotMatch(billingView, /joyheart_manage_staff|payment_attempts|provider_customer_reference|member_id/);
+  assert.match(css, /\.staff-billing-status-row/);
+  assert.match(css, /@media\(max-width:600px\)[\s\S]*\.staff-billing-refresh/);
 });
