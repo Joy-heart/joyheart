@@ -167,6 +167,35 @@ begin
 end
 $$;
 
+-- Payment intent snapshots cannot be rewritten and terminal states cannot reopen.
+update public.payment_attempts
+set status = 'processing'
+where id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+
+do $
+begin
+  begin
+    update public.payment_attempts
+    set amount_minor = 20000
+    where id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    raise exception 'Payment attempt amount unexpectedly changed after creation';
+  exception when check_violation then null;
+  end;
+
+  update public.payment_attempts
+  set status = 'failed'
+  where id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+
+  begin
+    update public.payment_attempts
+    set status = 'processing'
+    where id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    raise exception 'Terminal failed payment attempt unexpectedly reopened';
+  exception when check_violation then null;
+  end;
+end
+$;
+
 -- Subscription price references must match the subscription plan.
 do $$
 declare
